@@ -1,4 +1,4 @@
-/* Family Portfolio - core logic (pure functions, no DOM). Works in browser (window.Core) and node (module.exports). */
+/* Dugar Portfolio - core logic (pure functions, no DOM). Works in browser (window.Core) and node (module.exports). */
 (function (root) {
   'use strict';
 
@@ -238,8 +238,10 @@
   function summarize(state, ctx, opts) {
     opts = opts || {};
     var c = { members: state.members, quotes: ctx.quotes || {}, navs: ctx.navs || {} };
+    var idSet = null;
+    if (opts.memberIds) { idSet = {}; opts.memberIds.forEach(function (id) { idSet[id] = 1; }); }
     var rows = (state.holdings || [])
-      .filter(function (h) { return !opts.memberId || h.memberId === opts.memberId; })
+      .filter(function (h) { return (!opts.memberId || h.memberId === opts.memberId) && (!idSet || idSet[h.memberId]); })
       .map(function (h) { return holdingRow(h, c, opts.asOf); });
     var t = { invested: 0, value: 0, pnl: 0, dayChange: 0, byClass: {}, byMember: {}, unpriced: 0, unpricedValue: 0, stale: 0, staleValue: 0, priced: 0 };
     rows.forEach(function (r) {
@@ -287,6 +289,7 @@
         else if (r.cls !== f.cls) return false;
       }
       if (f.memberId && r.memberId !== f.memberId) return false;
+      if (f.memberIds && f.memberIds.indexOf(r.memberId) < 0) return false;
       if (f.pnl === 'gain' && r.pnl < 0) return false;
       if (f.pnl === 'loss' && r.pnl >= 0) return false;
       if (f.position && r.type === 'stock' && (r.h.position || 'long') !== f.position) return false;
@@ -697,8 +700,23 @@
   // ---------- misc ----------
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
+  var STATE_VERSION = 2;
+  // Suggested persons (seeded only when there are no persons yet; fully editable / removable)
+  var SEED_PERSONS = [
+    ['p_rajiv', 'Rajiv Dugar', 'Individual', 'Self', '#3d6bff'],
+    ['p_rajiv_huf', 'Rajiv Dugar HUF', 'HUF', '', '#f39c12'],
+    ['p_priya', 'Priya', 'Individual', '', '#00b894'],
+    ['p_rhythm', 'Rhythm', 'Individual', '', '#a685ff']
+  ];
+  function seedPersons() { return SEED_PERSONS.map(function (x) { return { id: x[0], name: x[1], entity: x[2], relation: x[3], color: x[4], profile: {}, suggested: true }; }); }
   function emptyState() {
-    return { version: 1, members: [{ id: 'self', name: 'Me', relation: 'Self', color: '#4f7cff' }], holdings: [], settings: { theme: 'auto', autoRefresh: true, sort: 'value', sortDir: 'desc' } };
+    return {
+      version: STATE_VERSION,
+      persons: seedPersons(),
+      members: [{ id: 'self', name: 'Rajiv Dugar · Main', relation: 'Self', color: '#4f7cff', personId: 'p_rajiv', kind: 'demat', broker: '' }],
+      holdings: [],
+      settings: { theme: 'auto', autoRefresh: true, sort: 'value', sortDir: 'desc', liveExchange: true }
+    };
   }
 
   function validateBackup(obj) {
@@ -706,6 +724,233 @@
     var s = obj.state || obj;
     if (!Array.isArray(s.members) || !Array.isArray(s.holdings)) return 'Missing members/holdings';
     return null;
+  }
+
+  // ---------- brokers / sources ----------
+  // [label, regex on file name or statement text, folder kind]
+  var BROKERS = [
+    ['Angel One', /angel\s*one|angelone|angel\s*broking|\bangel\b/i, 'demat'],
+    ['Zerodha', /zerodha|\bkite\b|\bconsole\b/i, 'demat'],
+    ['Groww', /groww/i, 'demat'],
+    ['Upstox', /upstox|rksv/i, 'demat'],
+    ['ICICI Direct', /icici\s*(direct|securities|sec)|icicidirect/i, 'demat'],
+    ['HDFC Securities', /hdfc\s*sec(urities)?|hdfcsec/i, 'demat'],
+    ['Kotak Securities', /kotak\s*(sec(urities)?|neo)/i, 'demat'],
+    ['Motilal Oswal', /motilal/i, 'demat'],
+    ['Sharekhan', /sharekhan/i, 'demat'],
+    ['5paisa', /5\s*paisa/i, 'demat'],
+    ['Dhan', /\bdhan\b/i, 'demat'],
+    ['Paytm Money', /paytm\s*money/i, 'demat'],
+    ['IIFL', /\biifl\b/i, 'demat'],
+    ['Fyers', /fyers/i, 'demat'],
+    ['Alice Blue', /alice\s*blue/i, 'demat'],
+    ['Axis Direct', /axis\s*direct|axis\s*sec/i, 'demat'],
+    ['SBI Securities', /sbi\s*(cap|sec)/i, 'demat'],
+    ['Nuvama', /nuvama|edelweiss/i, 'demat'],
+    ['CAMS', /\bcams\b|computer age management/i, 'mf'],
+    ['KFintech', /kfin|karvy/i, 'mf'],
+    ['CDSL CAS', /\bcdsl\b/i, 'demat'],
+    ['NSDL CAS', /\bnsdl\b/i, 'demat'],
+    ['MF Central', /mf\s*central|mfcentral/i, 'mf'],
+    ['Coin (Zerodha)', /\bcoin\b/i, 'mf']
+  ];
+  function brokerLabels() { return BROKERS.map(function (b) { return b[0]; }); }
+  // Which broker / RTA a statement comes from: file name first, then the first part of its text
+  function detectSource(fileName, text) {
+    var fn = String(fileName || '').replace(/[_\-.]+/g, ' ');
+    var i;
+    for (i = 0; i < BROKERS.length; i++) if (BROKERS[i][1].test(fn)) return BROKERS[i][0];
+    var t = String(text || '').slice(0, 6000);
+    if (/consolidated account statement/i.test(t)) {
+      if (/\bcdsl\b/i.test(t)) return 'CDSL CAS';
+      if (/\bnsdl\b/i.test(t)) return 'NSDL CAS';
+      if (/kfin|karvy/i.test(t)) return 'KFintech';
+      if (/\bcams\b/i.test(t)) return 'CAMS';
+    }
+    for (i = 0; i < BROKERS.length; i++) if (BROKERS[i][0] !== 'Coin (Zerodha)' && BROKERS[i][1].test(t)) return BROKERS[i][0];
+    return '';
+  }
+  function normKey(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+  var FOLDER_WORDS = /\b(angel\s*one|angelone|angel|zerodha|kite|groww|upstox|icici(\s*direct)?|hdfc(\s*sec(urities)?)?|kotak(\s*sec(urities)?)?|motilal(\s*oswal)?|sharekhan|5\s*paisa|dhan|paytm(\s*money)?|iifl|fyers|alice\s*blue|axis(\s*direct)?|sbi(\s*sec)?|nuvama|edelweiss|cams|kfin(tech)?|karvy|cdsl|nsdl|cas|mutual\s*funds?|mf|fds?|fixed\s*deposits?|demat|account|a\/c|portfolio|stocks?|shares?|equity|ppf|epf|nps|gold|bonds?|trading|holdings?)\b/gi;
+  // "Rajiv Dugar - Angel One" -> "Rajiv Dugar"; returns '' when nothing personal is left
+  function personNameGuess(folderName) {
+    var s = String(folderName || '').replace(FOLDER_WORDS, ' ').replace(/[-_|·:()\[\]\/,]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return s.length >= 2 ? s : '';
+  }
+  // Persons are grouped by the EXACT holder name (case/spacing ignored). "Rajiv Dugar HUF" is its own entity,
+  // never merged into "Rajiv Dugar": only broker/account words are removed from folder names, never HUF/entity words.
+  var ENTITIES = ['Individual', 'HUF', 'Minor', 'Joint', 'Trust', 'Company', 'Other'];
+  function entityGuess(name) { return /\bHUF\b/i.test(String(name || '')) ? 'HUF' : 'Individual'; }
+  function personKey(name) { return normKey(name); }
+  function folderKindGuess(name) {
+    var n = String(name || '');
+    if (/\b(mf|mutual|cams|kfin|karvy|coin)\b/i.test(n)) return 'mf';
+    if (/\b(fd|fds|fixed)\b/i.test(n)) return 'fd';
+    if (/\b(ppf|epf|nps|gold|bond|property|real)\b/i.test(n)) return 'other';
+    return 'demat';
+  }
+  function folderBrokerGuess(name) {
+    for (var i = 0; i < BROKERS.length; i++) if (BROKERS[i][1].test(String(name || ''))) return BROKERS[i][0];
+    return '';
+  }
+
+  // ---------- state migration (v1 -> v2: persons, folder kind, holding source) ----------
+  // Old backups / old localStorage have only {members, holdings, settings}. Each member becomes a
+  // "folder" that belongs to a person; folders whose names differ only by broker words share a person.
+  function migrate(st) {
+    var s = st && typeof st === 'object' ? st : emptyState();
+    if (!Array.isArray(s.members) || !s.members.length) s.members = emptyState().members.slice();
+    if (!Array.isArray(s.holdings)) s.holdings = [];
+    if (!Array.isArray(s.persons) || !s.persons.length) s.persons = seedPersons();
+    s.settings = Object.assign(emptyState().settings, s.settings || {});
+    var byId = {}, byKey = {};
+    s.persons.forEach(function (p) { if (!p.id) p.id = 'p_' + uid(); p.profile = p.profile || {}; if (!p.entity) p.entity = entityGuess(p.name); byId[p.id] = p; byKey[normKey(p.name)] = p; });
+    s.members.forEach(function (m) {
+      if (!m.id) m.id = uid();
+      if (!m.kind) m.kind = folderKindGuess(m.name);
+      if (m.broker === undefined) m.broker = folderBrokerGuess(m.name);
+      if (m.personId && byId[m.personId]) return;
+      var base = personNameGuess(m.name) || m.name || 'Me';
+      var k = normKey(base), p = byKey[k];
+      if (!p) {
+        p = { id: 'p_' + uid(), name: base, entity: entityGuess(base), relation: m.relation === 'HUF' ? '' : (m.relation || ''), color: m.color, profile: {} };
+        s.persons.push(p); byKey[k] = p; byId[p.id] = p;
+      }
+      m.personId = p.id;
+    });
+    s.members.forEach(function (m) { if (byId[m.personId]) delete byId[m.personId].suggested; });
+    var mById = {}; s.members.forEach(function (m) { mById[m.id] = m; });
+    s.holdings.forEach(function (h) {
+      if (!h.id) h.id = uid();
+      if (h.source === undefined) {
+        var m = mById[h.memberId];
+        // older holdings: tag with the folder's broker when its name says which; otherwise untagged ('')
+        h.source = m && m.broker && (h.type === 'stock' || h.type === 'mf') ? m.broker : (h.type === 'stock' || h.type === 'mf' ? '' : 'Manual');
+      }
+    });
+    s.version = STATE_VERSION;
+    return s;
+  }
+
+  // ---------- snapshot sync (import replaces one source's holdings in one folder) ----------
+  function holdingKey(x) {
+    var t = x.type === 'mf' ? 'mf' : 'stock';
+    if (t === 'mf') return x.schemeCode ? 'M|' + String(x.schemeCode) : (x.isin ? 'MI|' + x.isin : 'MN|' + normKey(x.name));
+    var sym = cleanSymbol(x.symbol || '');
+    return sym ? 'S|' + sym + '|' + (x.position === 'short' ? 'S' : 'L') : (x.isin ? 'SI|' + x.isin : 'SN|' + normKey(x.name));
+  }
+  // merge duplicate rows of the same instrument (statements often split lots)
+  function mergeDrafts(drafts) {
+    var map = {}, out = [];
+    drafts.forEach(function (d) {
+      var k = holdingKey(d), e = map[k];
+      if (!e) { e = map[k] = Object.assign({}, d); out.push(e); return; }
+      var q1 = +e.qty || 0, q2 = +d.qty || 0, tot = q1 + q2;
+      var c1 = (+e.avgPrice || 0) * q1, c2 = (+d.avgPrice || 0) * q2;
+      e.avgPrice = tot && (e.avgPrice || d.avgPrice) ? (c1 + c2) / tot : 0;
+      e.invested = (+e.invested || 0) + (+d.invested || 0);
+      e.qty = tot;
+      if (!e.isin && d.isin) e.isin = d.isin;
+      if (!e.name && d.name) e.name = d.name;
+    });
+    return out;
+  }
+  function near(a, b) { a = +a || 0; b = +b || 0; return Math.abs(a - b) <= Math.max(1e-6, Math.abs(b) * 1e-6); }
+  /** Compare a statement (drafts) with the folder's current holdings from that source.
+   * existing: holdings already filtered to the folder + source (+ untagged if chosen).
+   * Only the instrument types present in the file are compared (an equity-only statement never removes MFs).
+   * Returns {added:[draft], updated:[{h,d,changes}], unchanged:[{h,d}], removed:[h], types:{stock,mf}} */
+  function snapshotDiff(existing, drafts) {
+    var inc = mergeDrafts(drafts), types = {};
+    inc.forEach(function (d) { types[d.type === 'mf' ? 'mf' : 'stock'] = 1; });
+    var pool = existing.filter(function (h) { return types[h.type]; });
+    var byKey = {}, byIsin = {}, byName = {};
+    pool.forEach(function (h) {
+      byKey[holdingKey(h)] = h; if (h.isin) byIsin[(h.type === 'mf' ? 'M' : 'S') + h.isin] = h;
+      var nk = normKey(h.name); if (nk) byName[(h.type === 'mf' ? 'M' : 'S') + nk] = h;
+    });
+    var used = {}, out = { added: [], updated: [], unchanged: [], removed: [], types: types };
+    inc.forEach(function (d) {
+      var h = byKey[holdingKey(d)];
+      var tp = d.type === 'mf' ? 'M' : 'S';
+      if ((!h || used[h.id]) && d.isin) h = byIsin[tp + d.isin];
+      if ((!h || used[h.id]) && normKey(d.name)) h = byName[tp + normKey(d.name)];
+      if (!h && tp === 'S' && d.symbol) h = pool.filter(function (x) { return x.type === 'stock' && !used[x.id] && cleanSymbol(x.symbol) === cleanSymbol(d.symbol); })[0];
+      if (!h || used[h.id]) { out.added.push(d); return; }
+      used[h.id] = 1;
+      var changes = [];
+      if (d.type === 'mf') {
+        if (!near(h.units, d.qty)) changes.push({ f: 'Units', from: h.units, to: d.qty });
+        var inv = +d.invested || (d.avgPrice ? d.avgPrice * d.qty : 0);
+        if (inv && !near(h.invested, inv)) changes.push({ f: 'Invested', from: h.invested, to: inv });
+      } else {
+        if (!near(h.qty, d.qty)) changes.push({ f: 'Qty', from: h.qty, to: d.qty });
+        if (+d.avgPrice > 0 && !near(h.avgPrice, d.avgPrice)) changes.push({ f: 'Avg', from: h.avgPrice, to: d.avgPrice });
+      }
+      (changes.length ? out.updated : out.unchanged).push(changes.length ? { h: h, d: d, changes: changes } : { h: h, d: d });
+    });
+    pool.forEach(function (h) { if (!used[h.id]) out.removed.push(h); });
+    return out;
+  }
+
+  // ---------- NSE / BSE quote parsers ----------
+  var MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+  function istMs(y, mo, d, hh, mi, ss) { return Date.UTC(y, mo, d, hh || 0, mi || 0, ss || 0) - 5.5 * 3600000; }
+  // "28-Nov-2026 15:41:12" (NSE) or "27 Nov 26 | 16:00" (BSE), both IST
+  function parseIstStamp(s) {
+    var m = String(s || '').match(/(\d{1,2})[\s\-]([A-Za-z]{3})[A-Za-z]*[\s\-](\d{2,4})\D+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+    if (!m || MON[m[2].toLowerCase()] === undefined) return NaN;
+    var y = +m[3]; if (y < 100) y += 2000;
+    return istMs(y, MON[m[2].toLowerCase()], +m[1], +m[4], +m[5], +(m[6] || 0));
+  }
+  function pnum(v) { var n = parseFloat(String(v === undefined || v === null ? '' : v).replace(/,/g, '')); return isFinite(n) ? n : NaN; }
+  function parseNseQuote(json) {
+    var j = typeof json === 'string' ? JSON.parse(json) : json;
+    // new NSE site API: /api/NextApi/apiClient/GetQuoteApi?functionName=getSymbolData -> {equityResponse:[{metaData, tradeInfo, priceInfo, lastUpdateTime}]}
+    if (j && Array.isArray(j.equityResponse)) {
+      var e = j.equityResponse[0] || {}, md = e.metaData || {}, ti = e.tradeInfo || {}, pi = e.priceInfo || {};
+      var lp = pnum(ti.lastPrice !== undefined ? ti.lastPrice : (e.orderBook && e.orderBook.lastPrice));
+      if (!isFinite(lp) || lp <= 0) lp = pnum(md.closePrice);
+      if (!isFinite(lp) || lp <= 0) throw new Error('No NSE price');
+      var t2 = parseIstStamp(e.lastUpdateTime);
+      return {
+        symbol: md.symbol, name: md.companyName, isin: md.isinCode, price: lp, prevClose: pnum(md.previousClose),
+        dayHigh: pnum(md.dayHigh), dayLow: pnum(md.dayLow), high52: pnum(pi.yearHigh), low52: pnum(pi.yearLow),
+        volume: pnum(ti.totalTradedVolume), time: isFinite(t2) ? t2 : Date.now(), src: 'nse'
+      };
+    }
+    var p = j && j.priceInfo;
+    if (!p || !isFinite(pnum(p.lastPrice))) throw new Error('No NSE price');
+    var hl = p.intraDayHighLow || {}, w = p.weekHighLow || {};
+    var t = parseIstStamp((j.metadata && j.metadata.lastUpdateTime) || (j.preOpenMarket && j.preOpenMarket.lastUpdateTime));
+    return {
+      symbol: j.info && j.info.symbol, name: j.info && j.info.companyName,
+      price: pnum(p.lastPrice), prevClose: pnum(p.previousClose), dayHigh: pnum(hl.max), dayLow: pnum(hl.min),
+      high52: pnum(w.max), low52: pnum(w.min), time: isFinite(t) ? t : Date.now(), src: 'nse'
+    };
+  }
+  function parseBseHeader(json) {
+    var s = typeof json === 'string' ? json : JSON.stringify(json);
+    var j = JSON.parse(s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1)), hd = j.Header || {}, cr = j.CurrRate || {};
+    var ltp = pnum(cr.LTP || hd.LTP);
+    if (!isFinite(ltp) || ltp <= 0) throw new Error('No BSE price');
+    var t = parseIstStamp(hd.Ason);
+    return {
+      name: j.Cmpname && j.Cmpname.FullN, price: ltp, prevClose: pnum(hd.PrevClose), open: pnum(hd.Open),
+      dayHigh: pnum(hd.High), dayLow: pnum(hd.Low), chg: pnum(cr.Chg), pct: pnum(cr.PcChg), asOn: hd.Ason || '',
+      time: isFinite(t) ? t : Date.now(), src: 'bse'
+    };
+  }
+  // BSE quote search (HTML-ish lines "SYMBOL  ISIN  CODE") -> 6-digit scrip code
+  function parseBseSearch(text, symbol, isin) {
+    var key = String(symbol || '').toUpperCase(), code = null, first = null;
+    String(text).replace(/<[^>]+>/g, '\n').split(/\n/).forEach(function (l) {
+      var m = l.trim().match(/^(\S+)\s+(IN[EF]\w{9})\s+(\d{6})$/);
+      if (!m) return;
+      if (!first) first = m[3];
+      if (!code && ((isin && m[2] === isin) || m[1].toUpperCase() === key)) code = m[3];
+    });
+    return code || (isin ? first : null);
   }
 
   var Core = {
@@ -719,7 +964,10 @@
     detectDelimiter: detectDelimiter, parseCSV: parseCSV, mapHeader: mapHeader, findHeaderRow: findHeaderRow, autoMapping: autoMapping,
     tableToDrafts: tableToDrafts, tableAuto: tableAuto, parsePlainText: parsePlainText, pdfItemsToLines: pdfItemsToLines,
     cleanSymbol: cleanSymbol, guessType: guessType, FIELD_ALIASES: FIELD_ALIASES,
-    uid: uid, emptyState: emptyState, validateBackup: validateBackup
+    uid: uid, emptyState: emptyState, validateBackup: validateBackup, migrate: migrate, STATE_VERSION: STATE_VERSION,
+    detectSource: detectSource, brokerLabels: brokerLabels, personNameGuess: personNameGuess, folderKindGuess: folderKindGuess, folderBrokerGuess: folderBrokerGuess,
+    ENTITIES: ENTITIES, entityGuess: entityGuess, personKey: personKey, holdingKey: holdingKey, mergeDrafts: mergeDrafts, snapshotDiff: snapshotDiff,
+    parseNseQuote: parseNseQuote, parseBseHeader: parseBseHeader, parseBseSearch: parseBseSearch, parseIstStamp: parseIstStamp
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Core;
