@@ -1,4 +1,4 @@
-/* Family Portfolio - analytics (pure functions, no DOM): reports, insights, events, shareholding, XIRR, treemap.
+/* Dugar Portfolio - analytics (pure functions, no DOM): reports, insights, events, shareholding, XIRR, treemap.
  * Browser: window.Analytics. Node: module.exports. Depends on Core (window.Core / require('./core.js')). */
 (function (root) {
   'use strict';
@@ -271,19 +271,19 @@
   // ---------- insights (rule-based, not advice) ----------
   function insights(state, ctx, opts) {
     opts = opts || {};
-    var t = C.summarize(state, ctx, { memberId: opts.memberId });
+    var t = C.summarize(state, ctx, { memberId: opts.memberId, memberIds: opts.memberIds });
     var R = buildReports(t.rows, ctx.quotes, ctx.stats);
     var out = [], val = t.value || 1;
     var fmt = C.fmtShort;
     // concentration
-    R.biggest.forEach(function (a) { var w = a.value / val * 100; if (w > 15) out.push({ level: 'warn', icon: '⚖️', title: 'Concentration: ' + a.symbol + ' is ' + w.toFixed(1) + '% of ' + (opts.memberId ? 'this portfolio' : 'the family portfolio'), detail: 'A single stock above 15% adds concentration risk.', sym: a.ys }); });
+    R.biggest.forEach(function (a) { var w = a.value / val * 100; if (w > 15) out.push({ level: 'warn', icon: '⚖️', title: 'Concentration: ' + a.symbol + ' is ' + w.toFixed(1) + '% of ' + (opts.memberId || opts.memberIds ? 'this portfolio' : 'the family portfolio'), detail: 'A single stock above 15% adds concentration risk.', sym: a.ys }); });
     // big losers vs cost
     var deep = R.nonPerformers.filter(function (a) { return a.pnlPct <= -30; });
     if (deep.length) out.push({ level: 'warn', icon: '📉', title: deep.length + ' stock' + (deep.length > 1 ? 's are' : ' is') + ' down more than 30% from cost', detail: deep.slice(0, 8).map(function (a) { return a.symbol + ' ' + C.fmtPct(a.pnlPct); }).join(', ') + (deep.length > 8 ? '…' : ''), list: deep.map(function (a) { return a.ys; }) });
     if (R.near52l.length) out.push({ level: 'info', icon: '🔻', title: R.near52l.length + ' near their 52-week low (within 5%)', detail: R.near52l.slice(0, 8).map(function (a) { return a.symbol; }).join(', ') });
     if (R.near52h.length) out.push({ level: 'good', icon: '🚀', title: R.near52h.length + ' near their 52-week high (within 5%)', detail: R.near52h.slice(0, 8).map(function (a) { return a.symbol; }).join(', ') });
     // duplicates across portfolios
-    if (!opts.memberId) {
+    if (!opts.memberId && !opts.memberIds) {
       var dup = R.stocks.filter(function (a) { return a.memberIds.length > 1; }).sort(function (a, b) { return b.memberIds.length - a.memberIds.length; });
       if (dup.length) out.push({ level: 'info', icon: '🔁', title: dup.length + ' stocks are held in more than one portfolio', detail: dup.slice(0, 8).map(function (a) { return a.symbol + ' (' + a.memberIds.length + ')'; }).join(', ') + (dup.length > 8 ? '…' : '') });
     }
@@ -298,7 +298,7 @@
     var acts = ev.filter(function (e) { return (e.type === 'bonus' || e.type === 'split' || e.type === 'demerger') && syms[e.sym] && e.date >= now - DAY && e.date <= now + 60 * DAY; });
     acts.forEach(function (e) { out.push({ level: 'warn', icon: '✂️', title: e.sym + ': ' + e.text, detail: 'Ex-date ' + new Date(e.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) + '. Update the quantity and average price after the ex-date so P&L stays right.' }); });
     if (opts.dividends && opts.dividends.total > 0) {
-      var payers = {}; opts.dividends.items.forEach(function (i) { if (!opts.memberId || i.memberId === opts.memberId) payers[i.sym] = (payers[i.sym] || 0) + i.amount; });
+      var payers = {}; opts.dividends.items.forEach(function (i) { if ((!opts.memberId || i.memberId === opts.memberId) && (!opts.memberIds || opts.memberIds.indexOf(i.memberId) >= 0)) payers[i.sym] = (payers[i.sym] || 0) + i.amount; });
       var top = Object.keys(payers).sort(function (a, b) { return payers[b] - payers[a]; });
       if (top.length) out.push({ level: 'good', icon: '💰', title: top.length + ' dividend payers in the last 12 months', detail: 'Top: ' + top.slice(0, 6).map(function (s) { return s + ' ' + fmt(payers[s]); }).join(', ') });
     }
