@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.0.0';
+  var APP_VERSION = '2.0.1';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
   var WEB = !(Bridge && Bridge.httpGet) && !!window.WebNet;
@@ -1876,19 +1876,39 @@
     openSheet('Backup & restore', function (body) {
       var x = '<div class="card soft"><b>Export backup</b><div class="hint">Persons, folders, holdings, profiles and settings in one JSON file' + '.</div>';
       x += '<label class="row check-row"><input type="checkbox" id="bkDocs"> <span>Include documents <small class="muted" id="bkDocInfo">(checking…)</small></span></label>';
-      x += '<button class="btn block" id="exportBtn">Export backup (JSON)</button><button class="btn ghost block mt" id="exportCsv">Export holdings (CSV)</button></div>';
-      x += '<div class="card soft"><b>Restore</b><div class="hint">Works with backups from this app and the older Family Portfolio app (they are upgraded automatically). Replaces the data on this device.</div><button class="btn ghost block mt" id="restoreBtn">Restore from backup</button><input type="file" id="restoreIn" accept=".json,application/json,text/*" hidden></div>';
+      x += '<button class="btn block" id="exportBtn">Download backup (JSON)</button><button class="btn ghost block mt" id="shareBtn">Share / save to Drive or WhatsApp</button><button class="btn ghost block mt" id="copyBtn">Copy backup as text</button><button class="btn ghost block mt" id="exportCsv">Export holdings (CSV)</button><div class="hint mt">If download does nothing (common inside in-app browsers), use Share or Copy.</div></div>';
+      x += '<div class="card soft"><b>Restore</b><div class="hint">Works with backups from this app and the older Family Portfolio app (they are upgraded automatically). Replaces the data on this device.</div><button class="btn ghost block mt" id="restoreBtn">Restore from backup file</button><input type="file" id="restoreIn" accept=".json,.txt,application/json,text/*" hidden><button class="btn ghost block mt" id="pasteBtn">Paste backup text</button><textarea id="pasteIn" rows="5" placeholder="Paste the copied backup text here" style="display:none;width:100%;margin-top:8px"></textarea><button class="btn block mt" id="pasteGo" style="display:none">Restore pasted backup</button></div>';
       x += '<p class="hint">⚠️ The backup file contains profile details (PAN, Aadhaar, bank accounts) in readable form. Keep it private (e.g. your own Google Drive), never share it.</p>';
       body.innerHTML = x;
       if (window.Vault) Vault.listDocs().then(function (l) { var sz = l.reduce(function (a, d) { return a + (d.size || 0); }, 0); $('#bkDocInfo', body).textContent = '(' + l.length + ' file' + (l.length === 1 ? '' : 's') + ', ' + fmtSize(sz) + (sz > 20 * 1048576 ? ', large' : '') + ')'; if (!l.length) $('#bkDocs', body).disabled = true; }).catch(function () { $('#bkDocInfo', body).textContent = '(unavailable)'; });
-      $('#exportBtn', body).onclick = function () {
+      function buildBackup() {
         var d = new Date(), name = 'dugar-portfolio-' + C.isoDate(d) + '.json';
         var obj = { app: 'DugarPortfolio', version: C.STATE_VERSION, appVersion: APP_VERSION, exportedAt: d.toISOString(), state: S };
         var withDocs = $('#bkDocs', body).checked && window.Vault;
-        (withDocs ? Vault.exportDocs().then(function (docs) { obj.docs = docs; }) : Promise.resolve()).then(function () {
-          saveFile(name, 'application/json', JSON.stringify(obj, null, withDocs ? 0 : 2));
-        }).catch(function (e) { toast('Backup failed: ' + e.message); });
+        return (withDocs ? Vault.exportDocs().then(function (docs) { obj.docs = docs; }) : Promise.resolve()).then(function () {
+          return { name: name, text: JSON.stringify(obj, null, withDocs ? 0 : 2) };
+        });
+      }
+      $('#exportBtn', body).onclick = function () {
+        buildBackup().then(function (b) { saveFile(b.name, 'application/json', b.text); }).catch(function (e) { toast('Backup failed: ' + e.message); });
       };
+      $('#shareBtn', body).onclick = function () {
+        buildBackup().then(function (b) {
+          var f = null;
+          try { f = new File([b.text], b.name.replace(/\.json$/, '.txt'), { type: 'text/plain' }); } catch (e) { }
+          if (f && navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: 'Dugar Portfolio backup' });
+          if (navigator.share) return navigator.share({ title: 'Dugar Portfolio backup', text: b.text });
+          saveFile(b.name, 'application/json', b.text);
+        }).catch(function (e) { if (e && e.name !== 'AbortError') toast('Share failed: ' + e.message + '. Try Copy.'); });
+      };
+      $('#copyBtn', body).onclick = function () {
+        buildBackup().then(function (b) {
+          if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(b.text).then(function () { toast('Backup copied. Paste it in WhatsApp/Notes/Drive to keep it.'); });
+          var ta = document.createElement('textarea'); ta.value = b.text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('Backup copied');
+        }).catch(function (e) { toast('Copy failed: ' + e.message); });
+      };
+      $('#pasteBtn', body).onclick = function () { $('#pasteIn', body).style.display = ''; $('#pasteGo', body).style.display = ''; $('#pasteIn', body).focus(); };
+      $('#pasteGo', body).onclick = function () { var t = $('#pasteIn', body).value.trim(); if (!t) return toast('Paste the backup text first'); restoreText(t); };
       $('#exportCsv', body).onclick = function () {
         var t = C.summarize(S, ctx(), {});
         var lines = [['Person', 'Folder', 'Source', 'Type', 'Name', 'Symbol/Code', 'ISIN', 'Exchange', 'Position', 'Qty/Units', 'Avg price', 'Invested', 'Current value', 'P&L', 'P&L %'].join(',')];
@@ -1901,7 +1921,11 @@
       $('#restoreBtn', body).onclick = function () { $('#restoreIn', body).click(); };
       $('#restoreIn', body).onchange = function (e) {
         var f = e.target.files[0]; e.target.value = ''; if (!f) return;
-        readAsText(f).then(function (t) {
+        readAsText(f).then(restoreText).catch(function (e2) { toast('Could not read backup: ' + e2.message); });
+      };
+      function restoreText(t) {
+        try {
+          var a = t.indexOf('{'), z = t.lastIndexOf('}'); if (a > 0 || z < t.length - 1) t = t.slice(a, z + 1);
           var obj = JSON.parse(t), err = C.validateBackup(obj);
           if (err) return toast('Invalid backup: ' + err);
           var st = JSON.parse(JSON.stringify(obj.state || obj)), docs = Array.isArray(obj.docs) ? obj.docs : null;
@@ -1912,8 +1936,8 @@
             p.then(function (n) { while (sheetStack.length) closeTop(); toast('Backup restored' + (n >= 0 ? ' · ' + n + ' documents' : '')); render(); renderDrawerScope(); refreshAll({ force: true }); })
               .catch(function (e2) { toast('Restored data, but documents failed: ' + e2.message); render(); });
           });
-        }).catch(function (e2) { toast('Could not read backup: ' + e2.message); });
-      };
+        } catch (e2) { toast('Could not read backup: ' + e2.message); }
+      }
     }, '', { size: 'form' });
   }
   function openAbout() {
