@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.7.0';
+  var APP_VERSION = '2.7.1';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
   var WEB = !(Bridge && Bridge.httpGet) && !!window.WebNet;
@@ -456,7 +456,7 @@
   var sheetStack = [];
 
   function toast(msg) {
-    var t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    var t = $('#toast'); t.textContent = msg; t.classList.remove('has-btn'); t.classList.add('show');
     clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 2400);
   }
   // Themes: id -> label, dark base?, status-bar colour, preview swatch [bg, accent, accent2]
@@ -2626,11 +2626,11 @@
             var pk = C.personKey(d.memberName);
             var pp = (S.persons || []).filter(function (p) { return pk && C.personKey(p.name) === pk; })[0];
             // 2.7: an old name that was organised into a sub-folder still finds that sub-folder
-            var viaFolder = !pp && pk && S.members.filter(function (m) { return m.fromName && C.personKey(m.fromName) === pk && (m.broker || '') === source; })[0] || (!pp && pk && S.members.filter(function (m) { return m.fromName && C.personKey(m.fromName) === pk; })[0]);
+            var viaFolder = !pp && pk && S.members.filter(function (m) { return m.fromName && C.personKey(m.fromName) === pk && C.sameSource(m.broker, source); })[0] || (!pp && pk && S.members.filter(function (m) { return m.fromName && C.personKey(m.fromName) === pk; })[0]);
             if (viaFolder && person(viaFolder.personId)) { memberId = viaFolder.id; if (!groups[memberId]) { groups[memberId] = { memberId: memberId, drafts: [] }; order.push(memberId); } groups[memberId].drafts.push(d); return; }
             if (!pp && pk) pp = (S.persons || []).filter(function (p) { return (p.aliases || []).some(function (a) { return C.personKey(a) === pk; }); })[0];
             if (!pp && d.memberName) { pp = { id: 'p_' + C.uid(), name: d.memberName.trim(), entity: C.entityGuess(d.memberName), relation: '', color: Charts.PALETTE[S.persons.length % Charts.PALETTE.length], profile: {} }; S.persons.push(pp); }
-            var mm = pp && S.members.filter(function (m) { return m.personId === pp.id && (m.broker || '') === source; })[0];
+            var mm = pp && S.members.filter(function (m) { return m.personId === pp.id && C.sameSource(m.broker, source); })[0];
             if (!mm && pp) { mm = { id: C.uid(), name: pp.name + ' · ' + source, relation: pp.relation || '', color: Charts.PALETTE[S.members.length % Charts.PALETTE.length], personId: pp.id, kind: C.folderKindGuess(source), broker: source }; S.members.push(mm); delete pp.suggested; }
             memberId = mm ? mm.id : defaultMember;
           }
@@ -2661,6 +2661,8 @@
   function renderSettings(el) {
     var rows = [
       ['family', '👪', 'Persons & folders', (S.persons || []).length + ' persons · ' + S.members.length + ' folders'],
+      ['manage', '👥', 'Manage profiles', 'Add, delete, move or reorder main names and sub-folders'],
+      ['check', '🩺', 'Check accounts', 'Every sub-folder with broker, holdings and issues'],
       ['brokers', '🏦', 'Brokers, banks & accounts', 'Fix which broker / bank each account is with · add new ones'],
       ['prices', '⚡', 'Live prices & data sources', S.settings.liveExchange ? 'NSE / BSE first, Yahoo fallback' : 'Yahoo only (~15 min delayed)'],
       ['security', '🔒', 'Security, PIN & fingerprint', S.settings.pin ? 'PIN on' + (window.Secure && Secure.bio.enrolled() ? ' · fingerprint / Face ID on' : '') + (S.settings.lockOnOpen ? ' · locks when opened' : ' · required for profiles') : 'No PIN set'],
@@ -2682,6 +2684,8 @@
       b.onclick = function () {
         var k = b.getAttribute('data-set');
         if (k === 'family') setTab('family');
+        else if (k === 'manage') openManageProfiles();
+        else if (k === 'check') openAccountsCheck();
         else if (k === 'prices') openPriceSettings();
         else if (k === 'brokers') openBrokers();
         else if (k === 'security') openSecurity();
@@ -3199,18 +3203,7 @@
         save(); closeTop(); render(true); renderDrawerScope(); toast('Saved');
         if (onSaved) onSaved(m);
       };
-      if ($('#m_del', body)) $('#m_del', body).onclick = function () {
-        var n = S.holdings.filter(function (h) { return h.memberId === m.id; }).length;
-        var others = S.members.filter(function (o) { return o.id !== m.id; });
-        var go = function (target) {
-          S.holdings.forEach(function (h) { if (h.memberId === m.id) h.memberId = target; });
-          S.members = others; if (memberFilter === m.id) memberFilter = ''; save(); while (sheetStack.length) closeTop(); render(); renderDrawerScope(); toast('Folder removed');
-        };
-        if (!n) return confirmBox('Remove folder ' + m.name + '?', function () { go(others[0].id); });
-        picker('Move ' + n + ' holdings of ' + m.name + ' to…', others.map(function (o) { return { label: o.name, value: o.id }; }).concat([{ label: 'Delete those holdings too', value: '__del' }]), function (v) {
-          if (v === '__del') { S.holdings = S.holdings.filter(function (h) { return h.memberId !== m.id; }); go(others[0].id); } else go(v);
-        });
-      };
+      if ($('#m_del', body)) $('#m_del', body).onclick = function () { closeTop(); deleteFolderFlow(m.id); };
     }, '', { size: 'form' });
   }
 
@@ -3232,7 +3225,7 @@
     var state = groups.map(function (g) {
       var folderH = S.holdings.filter(function (h) { return h.memberId === g.memberId && (h.type === 'stock' || h.type === 'mf'); });
       var untagged = folderH.filter(function (h) { return !h.source; });
-      var otherTagged = folderH.filter(function (h) { return h.source && h.source !== source && h.source !== 'Manual'; });
+      var otherTagged = folderH.filter(function (h) { return h.source && !C.sameSource(h.source, source) && h.source !== 'Manual'; });
       return { g: g, untagged: untagged, includeUntagged: untagged.length > 0 && !otherTagged.length, otherSources: otherTagged.map(function (h) { return h.source; }).filter(function (v, i, a) { return a.indexOf(v) === i; }) };
     });
     function compute(st) {
@@ -3240,7 +3233,7 @@
       if (mode === 'add') {
         return { added: drafts.filter(draftValid), updated: [], unchanged: [], removed: [], skipped: drafts.filter(function (d) { return !draftValid(d); }), types: {} };
       }
-      var existing = S.holdings.filter(function (h) { return h.memberId === st.g.memberId && (h.source === source || (st.includeUntagged && !h.source)); });
+      var existing = S.holdings.filter(function (h) { return h.memberId === st.g.memberId && (C.sameSource(h.source, source) || (st.includeUntagged && !h.source)); });
       var d = C.snapshotDiff(existing, drafts);
       d.skipped = d.added.filter(function (x) { return !draftValid(x); });
       d.added = d.added.filter(draftValid);
@@ -3287,6 +3280,7 @@
           });
           d.unchanged.forEach(function (u) { u.h.source = source; if (!u.h.isin && u.d.isin) u.h.isin = u.d.isin; });
           d.added.forEach(function (x) { S.holdings.push(draftToHolding(x, mid, source)); counts.a++; });
+          var fm = member(mid); if (fm) { fm.lastImport = Date.now(); fm.lastImportSource = source; }
         });
         save();
         while (sheetStack.length) closeTop();
@@ -3323,6 +3317,8 @@
     var ft = folderTypes(), sugg = organiseSuggestions().length;
     var x = '<div class="ds-top"><div class="ds-label">Viewing</div><button type="button" class="ds-edit' + (drawerEdit ? ' on' : '') + '" id="dsEdit" aria-pressed="' + drawerEdit + '">' + (drawerEdit ? '✓ Done' : '✎ Edit') + '</button></div>';
     x += '<div class="ds-chips"><button type="button" class="ds-chip' + (!isScoped() && !clsFilter ? ' on' : '') + '" data-scope="" data-cls="">👪 Whole family</button></div>';
+    var nIss = issueCount();
+    x += '<div class="ds-tools"><button type="button" class="ds-tool" id="dsCheck">🩺 Check accounts' + (nIss ? ' <b>' + nIss + '</b>' : '') + '</button><button type="button" class="ds-tool" id="dsManage">👥 Manage profiles</button></div>';
     if (sugg) x += '<button type="button" class="ds-org" id="dsOrg">✨ Organise into main names <b>' + sugg + '</b></button>';
     if (drawerEdit) x += '<div class="ds-hint">Tap ✎ to rename, add a sub-folder, move under a main name or change the order. Long-press works too.</div>';
     DS_SECS.forEach(function (sec) {
@@ -3332,18 +3328,23 @@
         if (!fs.length) return;
         var key = sec[0] + ':' + p.id, onP = personFilter === p.id && (clsFilter === sec[0]);
         var subOn = memberFilter && fs.some(function (m) { return m.id === memberFilter; }) && clsFilter === sec[0];
-        var canExp = fs.length > 1 || (fs[0] && C.personKey(fs[0].name) !== C.personKey(p.name));
+        var canExp = fs.length > 1 || (fs[0] && folderLabel(fs[0], p) !== 'Main account');
         var open = canExp && (drawerExp[key] || subOn || drawerEdit);
         rows += '<div class="ds-p' + (open ? ' open' : '') + '"><div class="ds-prow"><button type="button" class="ds-row ds-main' + (onP ? ' on' : '') + '" data-scope="p:' + esc(p.id) + '" data-cls="' + sec[0] + '" data-lp="p:' + esc(p.id) + '"><i class="dot" style="background:' + esc(p.color || '#999') + '"></i><span class="ds-n">' + esc(p.name) + '</span>' + (fs.length > 1 ? '<small class="ds-cnt">' + fs.length + '</small>' : '') + '</button>' +
           (canExp ? '<button type="button" class="ds-exp" data-exp="' + esc(key) + '" aria-label="' + (open ? 'Hide' : 'Show') + ' sub-folders of ' + esc(p.name) + '" aria-expanded="' + !!open + '">' + (open ? '▾' : '▸') + '</button>' : '') +
           (drawerEdit ? '<button type="button" class="ds-pen" data-act="p:' + esc(p.id) + '" aria-label="Edit ' + esc(p.name) + '">✎</button>' : '') + '</div>';
         if (open) rows += '<div class="ds-subs">' + fs.map(function (m) {
-          return '<div class="ds-prow"><button type="button" class="ds-row ds-subf' + (memberFilter === m.id && clsFilter === sec[0] ? ' on' : '') + '" data-scope="f:' + esc(m.id) + '" data-cls="' + sec[0] + '" data-lp="f:' + esc(m.id) + '"><span class="ds-tree">└</span><span class="ds-n">' + esc(shortFolderName(m, p)) + '</span></button>' + (drawerEdit ? '<button type="button" class="ds-pen" data-act="f:' + esc(m.id) + '" aria-label="Edit folder ' + esc(m.name) + '">✎</button>' : '') + '</div>';
+          return '<div class="ds-prow"><button type="button" class="ds-row ds-subf' + (memberFilter === m.id && clsFilter === sec[0] ? ' on' : '') + '" data-scope="f:' + esc(m.id) + '" data-cls="' + sec[0] + '" data-lp="f:' + esc(m.id) + '"><span class="ds-tree">└</span><span class="ds-n">' + esc(folderLabel(m, p)) + '</span>' + (m.broker && C.personKey(brokerShort(m.broker)) !== C.personKey(folderLabel(m, p)) ? '<small class="ds-bk">' + esc(brokerShort(m.broker)) + '</small>' : '') + '</button>' + (drawerEdit ? '<button type="button" class="ds-pen" data-act="f:' + esc(m.id) + '" aria-label="Edit folder ' + esc(m.name) + '">✎</button>' : '') + '</div>';
         }).join('') + (drawerEdit ? '<button type="button" class="ds-addsub" data-addsub="' + esc(p.id) + '">+ Sub-folder</button>' : '') + '</div>';
         rows += '</div>';
       });
       if (rows) x += '<div class="ds-sec"><div class="ds-sec-h"><span>' + sec[1] + '</span>' + esc(sec[2]) + '</div>' + rows + '</div>';
     });
+    // 2.7.1: main names without any sub-folder (new profiles, or every folder moved away) were invisible here
+    var bare = (S.persons || []).filter(function (p) { return !personFolders(p.id).length; });
+    if (bare.length) x += '<div class="ds-sec"><div class="ds-sec-h"><span>👤</span>No sub-folders yet</div>' + bare.map(function (p) { return '<div class="ds-prow"><button type="button" class="ds-row ds-main ds-bare" data-bare="' + esc(p.id) + '" data-lp="p:' + esc(p.id) + '"><i class="dot" style="background:' + esc(p.color || '#999') + '"></i><span class="ds-n">' + esc(p.name) + '</span><small class="ds-cnt">+ add</small></button></div>'; }).join('') + '</div>';
+    var orphH = S.holdings.filter(function (h) { return !member(h.memberId); }).length;
+    if (orphH) x += '<button type="button" class="ds-org ds-warn" id="dsOrph">⚠ ' + orphH + ' holding' + (orphH > 1 ? 's' : '') + ' without a folder <b>Fix</b></button>';
     var orphan = S.members.filter(function (m) { return !person(m.personId); });
     if (orphan.length) x += '<div class="ds-sec"><div class="ds-sec-h">📁 No main name</div>' + orphan.map(function (m) { return '<div class="ds-prow"><button type="button" class="ds-row ds-subf" data-scope="f:' + esc(m.id) + '" data-cls="" data-lp="f:' + esc(m.id) + '"><span class="ds-n">' + esc(m.name) + '</span></button></div>'; }).join('') + '</div>';
     x += '<div class="ds-label ds-label2">Asset type</div><div class="ds-chips ds-cls">' + VIEW_CLS.map(function (c) { return '<button type="button" class="ds-chip' + (clsFilter === c[0] ? ' on' : '') + '" data-vcls="' + c[0] + '">' + (c[0] ? c[1] : '🧩 All') + '</button>'; }).join('') + '</div>';
@@ -3374,11 +3375,15 @@
     $$('[data-addsub]', box).forEach(function (b) { b.onclick = function () { memberForm(null, null, b.getAttribute('data-addsub')); }; });
     $('#dsEdit', box).onclick = function () { drawerEdit = !drawerEdit; renderDrawerScope(); };
     if ($('#dsOrg', box)) $('#dsOrg', box).onclick = function () { openOrganise(); };
+    $('#dsCheck', box).onclick = function () { if (drawerIsOverlay()) closeDrawer(); openAccountsCheck(); };
+    $('#dsManage', box).onclick = function () { if (drawerIsOverlay()) closeDrawer(); openManageProfiles(); };
+    if ($('#dsOrph', box)) $('#dsOrph', box).onclick = function () { if (drawerIsOverlay()) closeDrawer(); openAccountsCheck(); };
+    $$('[data-bare]', box).forEach(function (b) { b.onclick = function () { if (lpFired) { lpFired = false; return; } addSubFolderQuick(b.getAttribute('data-bare')); }; });
     $$('[data-vcls]', box).forEach(function (b) { b.onclick = function () { var c = b.getAttribute('data-vcls'); if ((tab === 'stocks' || tab === 'mfs' || tab === 'fds') && c) { clsFilter = c; setTab('dashboard'); renderDrawerScope(); } else setClsFilter(c); if (drawerIsOverlay()) closeDrawer(); }; });
   }
 
   // ---------------- 2.7: rename, sub-folders, move under a main name, organise ----------------
-  function refreshAfterOrg(msg) { save(); render(true); renderDrawerScope(); if (msg) toast(msg); }
+  function refreshAfterOrg(msg) { save(); render(true); renderDrawerScope(); refreshSheets(); if (msg) toast(msg); }
   function renameForm(title, cur, hint, onSave) {
     openSheet(title, function (body) {
       body.innerHTML = fld('Name', inp('rn_name', cur, 'text', 'autocomplete="off"')) + (hint ? '<p class="hint" style="margin-top:-6px">' + hint + '</p>' : '') + '<button class="btn block" id="rn_save">Save name</button>';
@@ -3409,8 +3414,8 @@
     var fs = personFolders(srcId);
     fs.forEach(function (m) {
       if (!m.fromName) m.fromName = src.name;
-      if (fs.length === 1 && C.personKey(m.name) !== C.personKey(src.name)) { if (!/^[a-z]/i.test(m.name) || m.name.toLowerCase().indexOf(src.name.toLowerCase()) !== 0) m.name = src.name; }
-      else if (m.name.toLowerCase().indexOf(src.name.toLowerCase()) < 0) m.name = src.name + ' · ' + m.name;
+      // 2.7.1: keep the folder's own name (it carries the broker); prefix the old main name only when it is missing
+      if (C.personKey(m.name).indexOf(C.personKey(src.name)) < 0) m.name = src.name + ' · ' + m.name;
       m.personId = dstId;
     });
     if (!Array.isArray(dst.aliases)) dst.aliases = [];
@@ -3419,7 +3424,8 @@
     delete dst.suggested;
     S.persons = S.persons.filter(function (o) { return o.id !== srcId; });
     if (personFilter === srcId) personFilter = dstId;
-    if (window.Vault) Vault.listDocs(srcId).then(function (l) { l.forEach(function (d) { if (docLog) docLog.push({ id: d.id, from: srcId }); d.personId = dstId; Vault.putDoc(d); }); }).catch(function () { });
+    if (window.Vault) return Vault.listDocs(srcId).then(function (l) { return Promise.all(l.map(function (d) { if (docLog) docLog.push({ id: d.id, from: srcId }); d.personId = dstId; return Vault.putDoc(d); })); }).catch(function () { });
+    return Promise.resolve();
   }
   function newMainPerson(name) {
     var used = {}; S.persons.forEach(function (o) { used[o.color] = 1; });
@@ -3444,11 +3450,11 @@
     var t = S.persons[i]; S.persons[i] = S.persons[j]; S.persons[j] = t; refreshAfterOrg();
   }
   function backupBeforeOrganise(docLog) {
-    var rec = { at: Date.now(), appVersion: APP_VERSION, docs: docLog || [], state: JSON.parse(JSON.stringify(S)) };
+    var rec = snapPush('Organise into main names');
     try { localStorage.setItem(STATE_KEY + '_pre_org', JSON.stringify(rec)); } catch (e) { }
     return rec;
   }
-  function undoOrganise() {
+  function undoLegacy() {
     var rec; try { rec = JSON.parse(localStorage.getItem(STATE_KEY + '_pre_org')); } catch (e) { rec = null; }
     if (!rec || !rec.state) return toast('Nothing to undo');
     confirmBox('Undo the last organise / move (' + fmtTime(rec.at) + ')? Names and folders go back to how they were then; holdings changed since are kept only if they were there then.', function () {
@@ -3464,41 +3470,52 @@
     var kind = v.slice(0, 1), id = v.slice(2);
     if (kind === 'p') {
       var p = person(id); if (!p) return;
-      var i = S.persons.indexOf(p);
+      var i = S.persons.indexOf(p), fs = personFolders(id);
       picker(p.name, [
         { label: '✎ Rename main name', value: 'rn' },
-        { label: '+ Add sub-folder', sub: 'e.g. ' + p.name + ' Kotak / ICICI / Mehta', value: 'add' },
-        { label: '⤵ Move under another main name', sub: 'Its folders become sub-folders there (holdings and sync tags kept)', value: 'merge' },
-        { label: '✎ Rename a sub-folder…', value: 'rnf' },
+        { label: '+ Add sub-folder', sub: 'Kotak / ICICI / Mehta / IFA Planet / Bank-FD…', value: 'add' },
+        fs.length ? { label: '✎ Sub-folder name & broker…', value: 'rnf' } : null,
+        { label: '⤵ Move under another main name', sub: 'Its sub-folders move there (holdings and source tags kept)', value: 'merge' },
         i > 0 ? { label: '↑ Move up in the list', value: 'up' } : null,
         i < S.persons.length - 1 ? { label: '↓ Move down in the list', value: 'down' } : null,
-        { label: '⚙ Edit details (entity, colour)', value: 'edit' }
+        { label: '🩺 Check accounts', value: 'check' },
+        { label: '⚙ Edit details (type, colour)', value: 'edit' },
+        { label: '🗑 Delete profile…', sub: 'Move its holdings elsewhere or delete everything · Undo available', value: 'del' }
       ].filter(Boolean), function (a) {
         if (a === 'rn') renamePerson(id);
-        else if (a === 'add') memberForm(null, null, id);
-        else if (a === 'merge') chooseMain('Move ' + p.name + ' under…', id, function (dst) { confirmBox('Move ' + p.name + ' (' + personFolders(id).length + ' folder(s)) under ' + person(dst).name + '?', function () { var log = []; var rec = backupBeforeOrganise(log); mergePersonInto(id, dst, rec.docs); setTimeout(function () { backupRefresh(rec); }, 800); refreshAfterOrg('Now a sub-folder of ' + person(dst).name + ' · Undo in Family'); }); });
-        else if (a === 'rnf') { var fs = personFolders(id); if (!fs.length) return toast('No sub-folders yet'); if (fs.length === 1) return renameFolder(fs[0].id); picker('Rename which sub-folder?', fs.map(function (m) { return { label: m.name, sub: m.broker || kindLabel(m.kind), value: m.id, dot: m.color }; }), renameFolder); }
+        else if (a === 'add') addSubFolderQuick(id);
+        else if (a === 'merge') movePersonFlow(id);
+        else if (a === 'rnf') { var f2 = personFolders(id); if (f2.length === 1) return editSubFolder(f2[0].id); picker('Which sub-folder?', f2.map(function (m) { return { label: folderLabel(m, p), sub: m.broker ? brokerShort(m.broker) : 'no broker tag', value: m.id, dot: m.color }; }), editSubFolder); }
         else if (a === 'up') movePerson(id, -1);
         else if (a === 'down') movePerson(id, 1);
+        else if (a === 'check') openAccountsCheck(id);
+        else if (a === 'del') deleteProfileFlow(id);
         else personForm(p);
       });
     } else {
       var m = member(id); if (!m) return;
-      var pp = person(m.personId);
-      picker(m.name, [
-        { label: '✎ Rename sub-folder', value: 'rn' },
+      var pp = person(m.personId), nh = S.holdings.filter(function (h) { return h.memberId === id; }).length;
+      var srcs = Object.keys(folderSources(id)).filter(function (k) { return k; });
+      picker(pp ? pp.name + ' › ' + folderLabel(m, pp) : m.name, [
+        { label: '✎ Name & broker', sub: m.broker ? 'Now: ' + brokerShort(m.broker) : 'No broker tag yet', value: 'rn' },
         { label: '⤴ Move to another main name', sub: pp ? 'Now under ' + pp.name : 'No main name yet', value: 'mv' },
-        pp && personFolders(pp.id).length > 1 ? { label: '↗ Make it a separate main name', value: 'split' } : null,
-        { label: '⚙ Edit folder (type, broker, colour)', value: 'edit' }
+        { label: '↗ Make it its own main profile', value: 'split' },
+        nh ? { label: '⇄ Move holdings to another sub-folder…', sub: 'Pick one or many', value: 'mh' } : null,
+        srcs.length > 1 ? { label: '✂ Split by broker', sub: srcs.map(brokerShort).join(', '), value: 'sp' } : null,
+        { label: '⚙ Edit folder (type, colour)', value: 'edit' },
+        { label: '🗑 Delete sub-folder…', sub: nh ? nh + ' holdings: move them or delete' : 'Empty', value: 'del' }
       ].filter(Boolean), function (a) {
-        if (a === 'rn') renameFolder(id);
-        else if (a === 'mv') chooseMain('Move ' + m.name + ' to…', m.personId, function (dst) { m.personId = dst; refreshAfterOrg('Moved under ' + person(dst).name); });
-        else if (a === 'split') renameForm('New main name for this folder', m.name, 'A new main name is created and this folder moves under it.', function (n) { var ex = (S.persons || []).filter(function (o) { return C.personKey(o.name) === C.personKey(n); })[0]; m.personId = (ex || newMainPerson(n)).id; refreshAfterOrg('Moved under ' + n); });
+        if (a === 'rn') editSubFolder(id);
+        else if (a === 'mv') moveFolderFlow(id);
+        else if (a === 'split') folderToProfileFlow(id);
+        else if (a === 'mh') moveHoldingsFlow(id);
+        else if (a === 'sp') splitFlow(id);
+        else if (a === 'del') deleteFolderFlow(id);
         else memberForm(m);
       });
     }
   }
-  function backupRefresh(rec) { try { localStorage.setItem(STATE_KEY + '_pre_org', JSON.stringify(rec)); } catch (e) { } }
+  function backupRefresh(rec) { try { localStorage.setItem(STATE_KEY + '_pre_org', JSON.stringify(rec)); } catch (e) { } snapCommit(rec); }
   function organiseSuggestions() { return C.suggestOrganise ? C.suggestOrganise(S, function (pid) { return personFolders(pid).length > 0; }) : []; }
   function openOrganise() {
     var list = organiseSuggestions().map(function (s) { s.on = true; return s; });
@@ -3576,7 +3593,7 @@
     var all = C.summarize(S, ctx(), {});
     var x = '<div class="dgrid">';
     var nSug = organiseSuggestions().length, hasUndo = false; try { hasUndo = !!localStorage.getItem(STATE_KEY + '_pre_org'); } catch (e) { }
-    x += '<div class="card span2 org-tools"><h3>Main names &amp; sub-folders</h3><p class="hint" style="margin-top:0">A main name (e.g. Indra Devi Dugar) holds sub-folders (Indra Devi Dugar Kotak, … Mehta, … ICICI, … IFA Planet). Rename anything with ✎, use ⋯ to move an entry under a main name, ↑ ↓ for the order used in the menu. In the menu, long-press a name for the same options.</p><div class="row wrap gap"><button class="btn sm" id="famOrg"' + (nSug ? '' : ' disabled') + '>✨ Organise into main names' + (nSug ? ' (' + nSug + ')' : '') + '</button>' + (hasUndo ? '<button class="btn sm ghost" id="famUndo">↩ Undo last organise / move</button>' : '') + '</div></div>';
+    x += '<div class="card span2 org-tools"><h3>Main names &amp; sub-folders</h3><p class="hint" style="margin-top:0">A main name (e.g. Indra Devi Dugar) holds sub-folders (Indra Devi Dugar Kotak, … Mehta, … ICICI, … IFA Planet). Rename anything with ✎, use ⋯ to move an entry under a main name, ↑ ↓ for the order used in the menu. In the menu, long-press a name for the same options.</p><div class="row wrap gap"><button class="btn sm" id="famOrg"' + (nSug ? '' : ' disabled') + '>✨ Organise into main names' + (nSug ? ' (' + nSug + ')' : '') + '</button>' + '<button class="btn sm ghost" id="famCheck">🩺 Check accounts</button><button class="btn sm ghost" id="famManage">👥 Manage profiles</button>' + (hasUndo || snapList().length ? '<button class="btn sm ghost" id="famUndo">↩ Undo last change</button>' : '') + '</div></div>';
     x += '<div class="card hero span2"><div class="lbl">Family · ' + (S.persons || []).length + ' persons · ' + S.members.length + ' folders</div><div class="big">' + C.fmtINR(all.value, 0) + '</div><div class="grid3"><div><small>Invested</small><b>' + C.fmtShort(all.invested) + '</b></div><div><small>P&amp;L</small><b>' + sgn(all.pnl, C.fmtShort) + '</b><small>' + C.fmtPct(all.pnlPct) + '</small></div><div><small>Today</small><b>' + sgn(all.dayChange, C.fmtShort) + '</b></div></div></div>';
     (S.persons || []).forEach(function (p) {
       var fs = personFolders(p.id), pt = personTotals(p.id);
@@ -3606,12 +3623,14 @@
     $$('[data-pact]', el).forEach(function (n) { n.onclick = function () { scopeActions('p:' + n.getAttribute('data-pact')); }; });
     $$('[data-pmove]', el).forEach(function (n) { n.onclick = function () { var v = n.getAttribute('data-pmove').split(':'); movePerson(v[0], +v[1]); }; });
     if ($('#famOrg', el)) $('#famOrg', el).onclick = openOrganise;
-    if ($('#famUndo', el)) $('#famUndo', el).onclick = undoOrganise;
+    if ($('#famUndo', el)) $('#famUndo', el).onclick = function () { undoLast(); };
+    $('#famCheck', el).onclick = function () { openAccountsCheck(); };
+    $('#famManage', el).onclick = function () { openManageProfiles(); };
     $$('[data-view-person]', el).forEach(function (n) { n.onclick = function () { setScope('person', n.getAttribute('data-view-person')); setTab('dashboard'); }; });
     $$('[data-profile]', el).forEach(function (n) { n.onclick = function () { openProfile(n.getAttribute('data-profile')); }; });
     $$('[data-add-folder]', el).forEach(function (n) { n.onclick = function () { memberForm(null, null, n.getAttribute('data-add-folder')); }; });
     $$('[data-edit-member]', el).forEach(function (n) { n.onclick = function () { memberForm(member(n.getAttribute('data-edit-member'))); }; });
-    $('#addPerson', el).onclick = function () { personForm(null); };
+    $('#addPerson', el).onclick = function () { addProfileForm(); };
     $('#addFolder2', el).onclick = function () { memberForm(null); };
   }
   function openPerson(pid) {
@@ -3669,16 +3688,7 @@
         save(); closeTop(); render(true); renderDrawerScope(); toast('Saved');
         if (onSaved) onSaved(p);
       };
-      if ($('#pf_del', body)) $('#pf_del', body).onclick = function () {
-        var fs = personFolders(p.id);
-        if (fs.length) return toast('Move or remove its ' + fs.length + ' folder(s) first');
-        confirmBox('Remove ' + p.name + ' and their profile? Documents for this person are deleted too.', function () {
-          S.persons = S.persons.filter(function (o) { return o.id !== p.id; });
-          if (personFilter === p.id) personFilter = '';
-          if (window.Vault) Vault.listDocs(p.id).then(function (l) { l.forEach(function (d) { Vault.delDoc(d.id); }); }).catch(function () { });
-          save(); while (sheetStack.length) closeTop(); render(); renderDrawerScope(); toast('Person removed');
-        });
-      };
+      if ($('#pf_del', body)) $('#pf_del', body).onclick = function () { closeTop(); deleteProfileFlow(p.id); };
     }, '', { size: 'form' });
   }
 
@@ -4395,6 +4405,7 @@
     if (!window.Vault) { el.innerHTML = '<div class="card">Document storage is not available in this browser.</div>'; return; }
     Vault.listDocs().then(function (all) {
       if (tab !== 'docs') return;
+      all = all.filter(function (d) { return !d.trashAt; });
       var folders = {}; all.forEach(function (d) { var k = docFolderOf(d); (folders[k] = folders[k] || []).push(d); });
       var names = Object.keys(folders).sort(function (a, b) { return (DOC_FOLDERS.indexOf(a) + 99) % 99 - (DOC_FOLDERS.indexOf(b) + 99) % 99 || a.localeCompare(b); });
       var list = all.filter(function (d) { return (!docFilter.folder || docFolderOf(d) === docFilter.folder) && (!docFilter.person || d.personId === docFilter.person); });
@@ -5156,7 +5167,7 @@
 
   // ---------------- boot ----------------
   function boot() {
-    load(); applyTheme(); applyLayout();
+    load(); applyTheme(); applyLayout(); setTimeout(purgeTrash, 5000);
     var sp = $('#splash'); if (sp) { sp.onclick = function () { hideSplash(true); }; }
     $$('#bottomNav [data-bn]').forEach(function (b) { b.onclick = function () { var t = b.getAttribute('data-bn'); while (sheetStack.length) closeTop(); if (t === 'menu') { if (document.body.classList.contains('drawer-open')) closeDrawer(); else openDrawer(); return; } closeDrawer(); setTab(t); }; });
     var dx = $('#drawerExit'); if (dx) dx.onclick = function () { closeDrawer(); askExit(); };
@@ -5205,7 +5216,563 @@
       if (!document.hidden && CACHE.lastRefresh && Date.now() - CACHE.lastRefresh > 60000 && (C.isMarketOpen() || Date.now() - CACHE.lastRefresh > 3600000)) refreshAll();
     });
   }
+  // ================= 2.7.1: accounts check, broker tags, profile management, undo snapshots =================
+  // Broker tags a sub-folder can carry: [canonical source label (matches statement detection), short display name, folder kind]
+  var BROKER_TAGS = [['Kotak Securities', 'Kotak', 'demat'], ['ICICI Direct', 'ICICI', 'demat'], ['Mehta Equities', 'Mehta', 'demat'], ['Angel One', 'Angel One', 'demat'], ['Zerodha', 'Zerodha', 'demat'], ['IFA Planet', 'IFA Planet', 'mf'], ['Bank/FD', 'Bank / FD', 'fd'], ['Other', 'Other', 'demat']];
+  function brokerTag(b) { var c = C.brokerCanon(b); return BROKER_TAGS.filter(function (t) { return t[0] === c; })[0] || null; }
+  function brokerShort(b) { var t = brokerTag(b); if (t) return t[1]; var c = C.brokerCanon(b); return c || ''; }
+  // The name shown for a sub-folder under its main name: "Kotak", "ICICI", "Mehta", "IFA Planet"...
+  function folderLabel(m, p) {
+    p = p || person(m.personId);
+    var s = shortFolderName(m, p);
+    if (m.broker && s && C.sameSource(s, m.broker)) s = brokerShort(m.broker);
+    if (!s || (p && C.personKey(s) === C.personKey(p.name))) s = m.broker ? brokerShort(m.broker) : 'Main account';
+    return s;
+  }
+  function folderPath(m) { var p = person(m.personId); return (p ? p.name + ' › ' : '') + folderLabel(m, p); }
+  function isTradable(h) { return h.type === 'stock' || h.type === 'mf'; }
+  function srcKey(s) { return C.brokerCanon(s) || ''; }
+
+  // ---- undo snapshots (localStorage fp_state_v1_snaps, last 6 changes) ----
+  var SNAP_KEY = STATE_KEY + '_snaps';
+  function snapList() { try { return JSON.parse(localStorage.getItem(SNAP_KEY)) || []; } catch (e) { return []; } }
+  function snapWrite(list) {
+    list = list.slice();
+    while (true) {
+      try { if (list.length) localStorage.setItem(SNAP_KEY, JSON.stringify(list)); else localStorage.removeItem(SNAP_KEY); return true; }
+      catch (e) { if (list.length <= 1) return false; list.shift(); }
+    }
+  }
+  function snapPush(label) {
+    var rec = { at: Date.now(), label: label, appVersion: APP_VERSION, docs: [], state: JSON.parse(JSON.stringify(S)) };
+    var l = snapList(); l.push(rec); if (l.length > 6) l = l.slice(-6);
+    if (!snapWrite(l)) toast('Note: no space left for an undo copy');
+    return rec;
+  }
+  function snapCommit(rec) { var l = snapList(); for (var i = l.length - 1; i >= 0; i--) if (l[i].at === rec.at && l[i].label === rec.label) { l[i] = rec; snapWrite(l); return; } }
+  function restoreDocs(docs) {
+    if (!window.Vault || !docs || !docs.length) return;
+    docs.forEach(function (d) { Vault.getDoc(d.id).then(function (doc) { if (doc) { doc.personId = d.from; delete doc.trashAt; delete doc.trashFrom; Vault.putDoc(doc); } }).catch(function () { }); });
+  }
+  function undoLast(skipConfirm) {
+    var l = snapList(), rec = l[l.length - 1];
+    if (!rec) return undoLegacy();
+    var go = function () {
+      l.pop(); snapWrite(l); restoreDocs(rec.docs);
+      var keep = S.settings; S = C.migrate(rec.state); S.settings = keep;
+      memberFilter = ''; personFilter = '';
+      try { localStorage.removeItem(STATE_KEY + '_pre_org'); } catch (e) { }
+      while (sheetStack.length) closeTop();
+      refreshAfterOrg('Undone: ' + rec.label);
+    };
+    if (skipConfirm) go(); else confirmBox('Undo "' + rec.label + '" (' + fmtTime(rec.at) + ')? Names, folders and holdings go back to how they were just before it.', go);
+  }
+  function toastUndo(msg) {
+    var t = $('#toast'); t.innerHTML = '<span>' + esc(msg) + '</span> <button type="button" class="toast-undo">Undo</button>';
+    t.classList.add('show', 'has-btn');
+    clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show', 'has-btn'); }, 7000);
+    $('.toast-undo', t).onclick = function () { clearTimeout(t._h); t.classList.remove('show', 'has-btn'); undoLast(true); };
+  }
+  function refreshSheets() { sheetStack.forEach(function (e) { if (e.refresh) try { e.refresh(); } catch (er) { } }); }
+  // Every structural change goes through here: snapshot first, then change, save, redraw, Undo toast.
+  function doChange(label, fn, msg) {
+    var rec = snapPush(label);
+    var p = fn(rec);
+    save(); render(true); renderDrawerScope(); refreshSheets();
+    toastUndo(msg || label);
+    if (p && p.then) p.then(function () { snapCommit(rec); }, function () { snapCommit(rec); });
+    return rec;
+  }
+  function moveDocs(fromPid, toPid, rec) {
+    if (!window.Vault) return Promise.resolve();
+    return Vault.listDocs(fromPid).then(function (l) { return Promise.all(l.map(function (d) { rec.docs.push({ id: d.id, from: fromPid }); d.personId = toPid; return Vault.putDoc(d); })); }).catch(function () { });
+  }
+  // documents of a deleted profile go to a hidden trash for 7 days so Undo can bring them back
+  function trashDocs(pid, rec) {
+    if (!window.Vault) return Promise.resolve();
+    return Vault.listDocs(pid).then(function (l) { return Promise.all(l.map(function (d) { rec.docs.push({ id: d.id, from: pid }); d.personId = '__trash__'; d.trashAt = Date.now(); d.trashFrom = pid; return Vault.putDoc(d); })); }).catch(function () { });
+  }
+  function purgeTrash() {
+    if (!window.Vault) return;
+    Vault.listDocs('__trash__').then(function (l) { l.forEach(function (d) { if (Date.now() - (d.trashAt || 0) > 7 * 86400000) Vault.delDoc(d.id); }); }).catch(function () { });
+  }
+
+  // ---- operations (no UI) ----
+  function retagTo(h, m) { if (isTradable(h) && m && m.broker && C.brokerCanon(m.broker) !== 'Other' && C.brokerCanon(m.broker) !== 'Bank/FD') h.source = C.brokerCanon(m.broker); }
+  function uniqueFolderName(m, dstPid, prefix) {
+    var lbl = C.personKey(folderLabel(m)), clash = personFolders(dstPid).some(function (o) { return o.id !== m.id && C.personKey(folderLabel(o)) === lbl; });
+    if (clash && prefix && C.personKey(m.name).indexOf(C.personKey(prefix)) < 0) m.name = prefix + ' · ' + m.name;
+  }
+  function opMoveFolder(mid, dstPid) {
+    var m = member(mid), src = person(m.personId);
+    if (!m || m.personId === dstPid) return;
+    if (!m.fromName && src) m.fromName = src.name;
+    if (src && C.personKey(m.name) === C.personKey(src.name)) m.name = src.name + (m.broker ? ' · ' + brokerShort(m.broker) : '');
+    uniqueFolderName(m, dstPid, src ? src.name : '');
+    m.personId = dstPid;
+    if (memberFilter === mid) personFilter = '';
+  }
+  function opRemovePerson(pid, aliasTo) {
+    var p = person(pid); if (!p) return;
+    var dst = aliasTo && person(aliasTo);
+    if (dst) { if (!Array.isArray(dst.aliases)) dst.aliases = []; [p.name].concat(p.aliases || []).forEach(function (a) { if (dst.aliases.indexOf(a) < 0) dst.aliases.push(a); }); }
+    S.persons = S.persons.filter(function (o) { return o.id !== pid; });
+    if (personFilter === pid) personFilter = '';
+  }
+  function opDeleteProfile(pid, mode, dstPid, rec) {
+    var fs = personFolders(pid), ids = fs.map(function (m) { return m.id; }), p = person(pid);
+    if (mode === 'move' && person(dstPid)) {
+      fs.forEach(function (m) { opMoveFolder(m.id, dstPid); });
+      opRemovePerson(pid, dstPid);
+      return moveDocs(pid, dstPid, rec);
+    }
+    S.holdings = S.holdings.filter(function (h) { return ids.indexOf(h.memberId) < 0; });
+    S.members = S.members.filter(function (m) { return ids.indexOf(m.id) < 0; });
+    if (ids.indexOf(memberFilter) >= 0) memberFilter = '';
+    opRemovePerson(pid);
+    return trashDocs(pid, rec);
+  }
+  function opDeleteFolder(mid, mode, dstMid) {
+    var dst = member(dstMid);
+    if (mode === 'move' && dst) S.holdings.forEach(function (h) { if (h.memberId === mid) { h.memberId = dstMid; retagTo(h, dst); } });
+    else S.holdings = S.holdings.filter(function (h) { return h.memberId !== mid; });
+    S.members = S.members.filter(function (m) { return m.id !== mid; });
+    if (memberFilter === mid) memberFilter = '';
+  }
+  function opMoveHoldings(ids, dstMid, retag) {
+    var dst = member(dstMid); if (!dst) return 0; var n = 0;
+    S.holdings.forEach(function (h) { if (ids.indexOf(h.id) >= 0) { h.memberId = dstMid; if (retag) retagTo(h, dst); n++; } });
+    return n;
+  }
+  function opFolderToProfile(mid, name, entity) {
+    var m = member(mid); if (!m) return null;
+    var ex = (S.persons || []).filter(function (o) { return C.personKey(o.name) === C.personKey(name); })[0];
+    var np = ex || newMainPerson(name); if (entity) np.entity = entity;
+    opMoveFolder(mid, np.id);
+    return np;
+  }
+  function opAddProfile(o) {
+    var np = newMainPerson(o.name); np.entity = o.entity || C.entityGuess(o.name); if (o.color) np.color = o.color;
+    (o.subs || []).forEach(function (t) {
+      var used = {}; S.members.forEach(function (x) { used[x.color] = 1; });
+      var col = Charts.PALETTE.filter(function (c) { return !used[c]; })[0] || Charts.PALETTE[S.members.length % Charts.PALETTE.length];
+      S.members.push({ id: C.uid(), name: np.name + ' · ' + t[1], relation: '', color: col, personId: np.id, kind: t[2], broker: t[0], fromName: np.name });
+    });
+    return np;
+  }
+  // holdings of one folder grouped by canonical source ('' = untagged / manual)
+  function folderSources(mid) {
+    var out = {};
+    S.holdings.forEach(function (h) { if (h.memberId !== mid || !isTradable(h)) return; var k = h.source && h.source !== 'Manual' ? srcKey(h.source) : ''; out[k] = (out[k] || 0) + 1; });
+    return out;
+  }
+  function opSplitBySource(mid) {
+    var m = member(mid); if (!m) return 0;
+    var src = folderSources(mid), keys = Object.keys(src).filter(function (k) { return k; });
+    if (keys.length < 2) return 0;
+    var keep = m.broker && keys.some(function (k) { return C.sameSource(k, m.broker); }) ? keys.filter(function (k) { return C.sameSource(k, m.broker); })[0] : keys.sort(function (a, b) { return src[b] - src[a]; })[0];
+    if (!m.broker) m.broker = keep;
+    var p = person(m.personId), made = 0;
+    keys.forEach(function (k) {
+      if (C.sameSource(k, keep)) return;
+      var tgt = personFolders(m.personId).filter(function (o) { return o.id !== mid && C.sameSource(o.broker, k); })[0];
+      if (!tgt) {
+        var t = brokerTag(k), used = {}; S.members.forEach(function (x) { used[x.color] = 1; });
+        tgt = { id: C.uid(), name: (p ? p.name + ' · ' : '') + (t ? t[1] : k), relation: m.relation || '', color: Charts.PALETTE.filter(function (c) { return !used[c]; })[0] || m.color, personId: m.personId, kind: t ? t[2] : C.folderKindGuess(k), broker: t ? t[0] : k, fromName: m.fromName || (p ? p.name : '') };
+        S.members.push(tgt); made++;
+      }
+      S.holdings.forEach(function (h) { if (h.memberId === mid && isTradable(h) && h.source && C.sameSource(h.source, k)) h.memberId = tgt.id; });
+    });
+    return made || 1;
+  }
+
+  // ---- audit for the Accounts check screen ----
+  function accountsAudit(withValues) {
+    var ps = S.persons || [], out = { persons: [], orphanHoldings: [], orphanFolders: [], issues: 0 };
+    var memberIds = {}; S.members.forEach(function (m) { memberIds[m.id] = 1; });
+    out.orphanHoldings = S.holdings.filter(function (h) { return !memberIds[h.memberId]; });
+    out.orphanFolders = S.members.filter(function (m) { return !person(m.personId); });
+    var keyOf = function (p) { return C.personKey(p.name); };
+    var hBy = {}; S.holdings.forEach(function (h) { (hBy[h.memberId] = hBy[h.memberId] || []).push(h); });
+    ps.forEach(function (p) {
+      var pk = keyOf(p), fs = personFolders(p.id), rec = { p: p, folders: [], flags: [], value: 0, candidates: [] };
+      var labels = {}; fs.forEach(function (m) { var l = C.personKey(folderLabel(m, p)); labels[l] = (labels[l] || 0) + 1; });
+      fs.forEach(function (m) {
+        var hs = hBy[m.id] || [], counts = { stock: 0, mf: 0, fd: 0, other: 0 };
+        hs.forEach(function (h) { counts[C.viewClass(h)]++; });
+        var f = { m: m, label: folderLabel(m, p), counts: counts, n: hs.length, flags: [], sources: folderSources(m.id), value: 0 };
+        if (withValues) { f.value = C.summarize(S, ctx(), { memberId: m.id }).value; rec.value += f.value; }
+        if (!hs.length) f.flags.push({ k: 'empty', t: 'Empty folder' });
+        if (!m.broker && m.kind !== 'other') f.flags.push({ k: 'nobroker', t: 'No broker tag' });
+        if (labels[C.personKey(f.label)] > 1) f.flags.push({ k: 'dup', t: 'Duplicate name' });
+        var sk = Object.keys(f.sources).filter(function (k) { return k; });
+        if (sk.length > 1) f.flags.push({ k: 'mixed', t: 'Holdings from ' + sk.length + ' brokers: ' + sk.map(function (k) { return brokerShort(k) + ' ' + f.sources[k]; }).join(', ') });
+        else if (sk.length === 1 && m.broker && !C.sameSource(sk[0], m.broker)) f.flags.push({ k: 'tag', t: 'Holdings tagged ' + brokerShort(sk[0]) + ', folder tag is ' + brokerShort(m.broker), src: sk[0] });
+        else if (sk.length === 1 && !m.broker) f.flags.push({ k: 'settag', t: 'Holdings come from ' + brokerShort(sk[0]), src: sk[0] });
+        var nk = C.personKey(m.name);
+        ps.forEach(function (q) {
+          if (q.id === p.id) return; var qk = keyOf(q);
+          if (qk.length >= 5 && nk.indexOf(qk) >= 0 && (nk.indexOf(pk) < 0 || (qk.length > pk.length && qk.indexOf(pk) >= 0))) f.flags.push({ k: 'other', t: 'Name looks like ' + q.name, pid: q.id });
+        });
+        out.issues += f.flags.filter(function (x) { return x.k !== 'settag'; }).length + (f.flags.some(function (x) { return x.k === 'settag'; }) && !f.flags.some(function (x) { return x.k === 'nobroker'; }) ? 1 : 0);
+        rec.folders.push(f);
+      });
+      if (!fs.length) { rec.flags.push({ k: 'nofolder', t: 'No sub-folders yet' }); out.issues++; }
+      // entries elsewhere that look like they belong to this main name
+      ps.forEach(function (q) {
+        if (q.id === p.id) return; var qk = keyOf(q);
+        if (qk.indexOf(pk + ' ') === 0 && !(/\bhuf\b/.test(qk) && !/\bhuf\b/.test(pk)) && (C.orgBase(q.name) ? C.personKey(C.orgBase(q.name)) === pk : true)) rec.candidates.push({ kind: 'p', id: q.id, name: q.name, sub: personFolders(q.id).length + ' sub-folder(s) · separate main name' });
+        personFolders(q.id).forEach(function (m) {
+          var nk = C.personKey(m.name);
+          if (pk.length >= 5 && nk.indexOf(pk) >= 0 && (nk.indexOf(qk) < 0 || (pk.length > qk.length && pk.indexOf(qk) >= 0)) && qk.indexOf(pk + ' ') !== 0) rec.candidates.push({ kind: 'f', id: m.id, name: m.name, sub: 'now under ' + q.name + ' · ' + (hBy[m.id] || []).length + ' holdings' });
+        });
+      });
+      out.persons.push(rec);
+    });
+    out.issues += out.orphanHoldings.length ? 1 : 0;
+    out.issues += out.orphanFolders.length;
+    return out;
+  }
+  function issueCount() { try { return accountsAudit(false).issues; } catch (e) { return 0; } }
+
+  // ---- UI: choose a folder (grouped by main name) ----
+  function chooseFolder(title, excludeId, cb, extra) {
+    var opts = [];
+    (S.persons || []).forEach(function (p) {
+      var fs = personFolders(p.id).filter(function (m) { return m.id !== excludeId; });
+      fs.forEach(function (m) { opts.push({ label: p.name + ' › ' + folderLabel(m, p), sub: (m.broker ? brokerShort(m.broker) : 'no broker tag') + ' · ' + S.holdings.filter(function (h) { return h.memberId === m.id; }).length + ' holdings', value: m.id, dot: p.color }); });
+    });
+    (extra || []).forEach(function (e) { opts.push(e); });
+    if (!opts.length) return toast('No other sub-folder yet. Add one first.');
+    picker(title, opts, cb);
+  }
+  function folderSelectHtml(id, excludeId, sel) {
+    return '<select id="' + id + '">' + (S.persons || []).map(function (p) {
+      var fs = personFolders(p.id).filter(function (m) { return m.id !== excludeId; });
+      return fs.length ? '<optgroup label="' + esc(p.name) + '">' + fs.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === sel ? ' selected' : '') + '>' + esc(p.name + ' › ' + folderLabel(m, p)) + '</option>'; }).join('') + '</optgroup>' : '';
+    }).join('') + '</select>';
+  }
+  function personSelectHtml(id, excludeId, sel) {
+    return '<select id="' + id + '">' + (S.persons || []).filter(function (p) { return p.id !== excludeId; }).map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === sel ? ' selected' : '') + '>' + esc(p.name) + (p.entity && p.entity !== 'Individual' ? ' (' + esc(p.entity) + ')' : '') + '</option>'; }).join('') + '</select>';
+  }
+  function brokerChipsHtml(cur, multi) {
+    return '<div class="bk-chips">' + BROKER_TAGS.map(function (t) { var on = multi ? (cur || []).indexOf(t[0]) >= 0 : C.sameSource(cur, t[0]); return '<button type="button" class="bk-chip' + (on ? ' on' : '') + '" data-bk="' + esc(t[0]) + '" aria-pressed="' + on + '">' + esc(t[1]) + '</button>'; }).join('') + '</div>';
+  }
+
+  // ---- UI: sub-folder name + broker (rename "Bank" -> "ICICI" in one step) ----
+  function editSubFolder(mid) {
+    var m = member(mid); if (!m) return;
+    var p = person(m.personId), broker = C.brokerCanon(m.broker) || '', lbl0 = folderLabel(m, p), touched = false;
+    openSheet('Sub-folder · ' + (p ? p.name : ''), function (body) {
+      var tagged = function (b) { return S.holdings.filter(function (h) { return h.memberId === mid && isTradable(h) && (!h.source || h.source === 'Manual' || (m.broker && C.sameSource(h.source, m.broker))) && !(b && C.sameSource(h.source, b)); }).length; };
+      function draw() {
+        var nRe = broker && !C.sameSource(broker, m.broker || '') ? tagged(broker) : 0;
+        var x = fld('Broker / source', brokerChipsHtml(broker));
+        x += fld('Name shown under ' + esc(p ? p.name : 'the main name'), inp('sf_name', $('#sf_name', body) ? $('#sf_name', body).value : lbl0, 'text', 'autocomplete="off" placeholder="e.g. Kotak, ICICI, Mehta"'));
+        x += '<p class="hint" style="margin-top:-6px">Statements from ' + esc(broker ? brokerShort(broker) : 'this broker') + ' for ' + esc(p ? p.name : 'this name') + ' will update this sub-folder.</p>';
+        x += fld('Main name', personSelectHtml('sf_person', '', m.personId));
+        if (nRe) x += '<label class="row check-row"><input type="checkbox" id="sf_retag" checked> <span>Re-tag ' + nRe + ' holding' + (nRe > 1 ? 's' : '') + ' here as ' + esc(brokerShort(broker)) + ' <small class="muted">(so the next ' + esc(brokerShort(broker)) + ' statement updates them instead of adding copies)</small></span></label>';
+        x += '<button class="btn block" id="sf_save" type="button">Save</button>';
+        body.innerHTML = x;
+        $('#sf_name', body).oninput = function () { touched = true; };
+        $$('[data-bk]', body).forEach(function (b) {
+          b.onclick = function () {
+            var nb = b.getAttribute('data-bk'), cur = $('#sf_name', body).value.trim();
+            if (!touched || !cur || cur === lbl0 || cur === 'Main account' || BROKER_TAGS.some(function (t) { return t[1] === cur; })) { $('#sf_name', body).value = brokerTag(nb) ? brokerTag(nb)[1] : nb; }
+            broker = nb; var keep = $('#sf_name', body).value; draw(); $('#sf_name', body).value = keep;
+          };
+        });
+        $('#sf_save', body).onclick = function () {
+          var nm = $('#sf_name', body).value.trim().replace(/\s+/g, ' '), dst = $('#sf_person', body).value, retag = $('#sf_retag', body) && $('#sf_retag', body).checked;
+          if (!nm) return toast('Enter a name');
+          closeTop();
+          doChange('Edit sub-folder', function () {
+            var dp = person(dst) || p;
+            var oldBroker = m.broker;
+            if (broker && !C.sameSource(broker, oldBroker || '')) {
+              if (retag) S.holdings.forEach(function (h) { if (h.memberId === mid && isTradable(h) && (!h.source || h.source === 'Manual' || (oldBroker && C.sameSource(h.source, oldBroker)))) h.source = C.brokerCanon(broker); });
+              m.broker = C.brokerCanon(broker); var t = brokerTag(broker); if (t && (t[2] !== 'demat' || m.kind === 'fd' || m.kind === 'mf')) m.kind = t[2];
+            }
+            if (dp && dp.id !== m.personId) opMoveFolder(mid, dp.id);
+            m.name = dp && C.personKey(nm).indexOf(C.personKey(dp.name)) < 0 ? dp.name + ' · ' + nm : nm;
+          }, 'Saved ' + nm);
+        };
+      }
+      draw();
+    }, '', { size: 'form' });
+  }
+
+  // ---- UI: add a profile ----
+  function addProfileForm(onDone) {
+    var ent = 'Individual', col = null, subs = [];
+    var used = {}; S.persons.forEach(function (o) { used[o.color] = 1; }); col = Charts.PALETTE.filter(function (c) { return !used[c]; })[0] || Charts.PALETTE[0];
+    openSheet('Add new profile', function (body) {
+      function draw() {
+        var nm = $('#ap_name', body) ? $('#ap_name', body).value : '';
+        var x = fld('Main name (exact holder name, as on statements)', inp('ap_name', nm, 'text', 'autocomplete="off" placeholder="e.g. Indra Devi Dugar or Rajiv Dugar HUF"'));
+        x += fld('Type', '<div class="seg" id="ap_ent">' + [['Individual', 'Individual'], ['HUF', 'HUF'], ['Other', 'Other']].map(function (e) { return '<button type="button" data-v="' + e[0] + '" class="' + (ent === e[0] ? 'on' : '') + '">' + e[1] + '</button>'; }).join('') + '</div>');
+        x += fld('Colour', '<div class="swatches">' + Charts.PALETTE.map(function (c) { return '<button type="button" data-c="' + c + '" class="sw' + (col === c ? ' on' : '') + '" style="background:' + c + '" aria-label="colour ' + c + '"></button>'; }).join('') + '</div>');
+        x += fld('Sub-folders to create now (optional)', brokerChipsHtml(subs, true));
+        x += '<p class="hint" style="margin-top:-6px">' + (subs.length ? 'Creates: ' + subs.map(function (s) { return esc(brokerShort(s)); }).join(', ') + '. ' : '') + 'You can add more later.</p>';
+        x += '<button class="btn block" id="ap_save" type="button">Add profile</button>';
+        body.innerHTML = x;
+        $('#ap_name', body).oninput = function () { if (/\bHUF\b/i.test(this.value) && ent !== 'HUF') { ent = 'HUF'; draw(); var i = $('#ap_name', body); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
+        $$('#ap_ent [data-v]', body).forEach(function (b) { b.onclick = function () { ent = b.getAttribute('data-v'); draw(); }; });
+        $$('[data-c]', body).forEach(function (b) { b.onclick = function () { col = b.getAttribute('data-c'); draw(); }; });
+        $$('[data-bk]', body).forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-bk'), i = subs.indexOf(k); if (i >= 0) subs.splice(i, 1); else subs.push(k); draw(); }; });
+        $('#ap_save', body).onclick = function () {
+          var n = $('#ap_name', body).value.trim().replace(/\s+/g, ' ');
+          if (!n) return toast('Enter the main name');
+          var dup = (S.persons || []).filter(function (o) { return C.personKey(o.name) === C.personKey(n); })[0];
+          if (dup) return toast('"' + dup.name + '" already exists');
+          closeTop();
+          var np;
+          doChange('Add profile ' + n, function () { np = opAddProfile({ name: n, entity: ent, color: col, subs: subs.map(function (k) { return brokerTag(k); }) }); }, 'Added ' + n + (subs.length ? ' with ' + subs.length + ' sub-folder' + (subs.length > 1 ? 's' : '') : ''));
+          if (onDone) onDone(np);
+        };
+      }
+      draw();
+    }, '', { size: 'form' });
+  }
+
+  // ---- UI: delete profile / sub-folder ----
+  function deleteProfileFlow(pid) {
+    var p = person(pid); if (!p) return;
+    var fs = personFolders(pid), ids = fs.map(function (m) { return m.id; });
+    var nh = S.holdings.filter(function (h) { return ids.indexOf(h.memberId) >= 0; }).length;
+    var others = (S.persons || []).filter(function (o) { return o.id !== pid; });
+    var mode = others.length && (fs.length || nh) ? 'move' : 'all';
+    openSheet('Delete profile · ' + p.name, function (body) {
+      function draw(nd) {
+        var x = '<div class="card soft"><b>' + esc(p.name) + '</b><div class="hint">' + fs.length + ' sub-folder' + (fs.length === 1 ? '' : 's') + ' · ' + nh + ' holding' + (nh === 1 ? '' : 's') + ' · ' + C.fmtINR(C.summarize(S, ctx(), { memberIds: ids }).value, 0) + ' · <span id="dp_docs">' + (nd === undefined ? '…' : nd) + '</span> document(s)</div></div>';
+        if (others.length) x += '<label class="radio-card' + (mode === 'move' ? ' on' : '') + '"><input type="radio" name="dp_m" value="move"' + (mode === 'move' ? ' checked' : '') + '> <span class="grow"><b>Move its sub-folders, holdings and documents to</b>' + personSelectHtml('dp_dst', pid, '') + '<small>They become sub-folders there. Future statements with the old name still land in them.</small></span></label>';
+        x += '<label class="radio-card danger' + (mode === 'all' ? ' on' : '') + '"><input type="radio" name="dp_m" value="all"' + (mode === 'all' ? ' checked' : '') + '> <span class="grow"><b>Delete everything</b><small>Sub-folders, holdings, profile details and documents.</small></span></label>';
+        x += '<p class="hint">A copy is kept first: tap Undo right after, or Menu › Manage profiles › Undo last change.</p>';
+        x += '<div class="row gap"><button class="btn ghost grow" id="dp_cancel" type="button">Cancel</button><button class="btn danger grow" id="dp_go" type="button">Delete ' + esc(p.name) + '</button></div>';
+        body.innerHTML = x;
+        $$('[name=dp_m]', body).forEach(function (r) { r.onchange = function () { mode = r.value; var d = $('#dp_dst', body), v = d && d.value; draw(nd); if (v && $('#dp_dst', body)) $('#dp_dst', body).value = v; }; });
+        $('#dp_cancel', body).onclick = function () { closeTop(); };
+        $('#dp_go', body).onclick = function () {
+          var dst = mode === 'move' && $('#dp_dst', body) ? $('#dp_dst', body).value : '';
+          var run = function () { closeTop(); doChange('Delete profile ' + p.name, function (rec) { return opDeleteProfile(pid, mode, dst, rec); }, mode === 'move' ? p.name + ' moved under ' + person(dst).name : p.name + ' deleted'); };
+          if (mode === 'all') confirmBox('Delete ' + p.name + ' with ' + nh + ' holdings and all documents?', run); else run();
+        };
+      }
+      draw();
+      if (window.Vault) Vault.listDocs(pid).then(function (l) { var s = $('#dp_docs', body); if (s) s.textContent = l.length; }).catch(function () { });
+    }, '', { size: 'form' });
+  }
+  function deleteFolderFlow(mid) {
+    var m = member(mid); if (!m) return;
+    var p = person(m.personId), nh = S.holdings.filter(function (h) { return h.memberId === mid; }).length, lbl = folderPath(m);
+    if (!nh) return confirmBox('Delete empty sub-folder ' + lbl + '?', function () { doChange('Delete sub-folder ' + lbl, function () { opDeleteFolder(mid, 'all'); }, 'Deleted ' + lbl); });
+    var mode = S.members.length > 1 ? 'move' : 'all';
+    openSheet('Delete sub-folder · ' + folderLabel(m, p), function (body) {
+      function draw() {
+        var x = '<div class="card soft"><b>' + esc(lbl) + '</b><div class="hint">' + nh + ' holding' + (nh === 1 ? '' : 's') + ' · ' + C.fmtINR(C.summarize(S, ctx(), { memberId: mid }).value, 0) + '</div></div>';
+        if (S.members.length > 1) x += '<label class="radio-card' + (mode === 'move' ? ' on' : '') + '"><input type="radio" name="df_m" value="move"' + (mode === 'move' ? ' checked' : '') + '> <span class="grow"><b>Move its holdings to</b>' + folderSelectHtml('df_dst', mid, (personFolders(m.personId).filter(function (o) { return o.id !== mid; })[0] || {}).id) + '<small>Their source tag follows the new sub-folder\'s broker.</small></span></label>';
+        x += '<label class="radio-card danger' + (mode === 'all' ? ' on' : '') + '"><input type="radio" name="df_m" value="all"' + (mode === 'all' ? ' checked' : '') + '> <span class="grow"><b>Delete the sub-folder and its holdings</b></span></label>';
+        x += '<div class="row gap"><button class="btn ghost grow" id="df_cancel" type="button">Cancel</button><button class="btn danger grow" id="df_go" type="button">Delete sub-folder</button></div>';
+        body.innerHTML = x;
+        $$('[name=df_m]', body).forEach(function (r) { r.onchange = function () { mode = r.value; draw(); }; });
+        $('#df_cancel', body).onclick = function () { closeTop(); };
+        $('#df_go', body).onclick = function () {
+          var dst = mode === 'move' && $('#df_dst', body) ? $('#df_dst', body).value : '';
+          var run = function () { closeTop(); doChange('Delete sub-folder ' + lbl, function () { opDeleteFolder(mid, mode, dst); }, mode === 'move' ? 'Holdings moved to ' + folderPath(member(dst)) : 'Deleted ' + lbl); };
+          if (mode === 'all') confirmBox('Delete ' + lbl + ' and its ' + nh + ' holdings?', run); else run();
+        };
+      }
+      draw();
+    }, '', { size: 'form' });
+  }
+
+  // ---- UI: moves ----
+  function afterFolderLeft(srcPid, dstPid) {
+    var src = person(srcPid);
+    if (src && !personFolders(srcPid).length) setTimeout(function () {
+      confirmBox(src.name + ' has no sub-folders now. Remove this empty main name? (Statements with that name will go to ' + (person(dstPid) || {}).name + '.)', function () { opRemovePerson(srcPid, dstPid); moveDocs(srcPid, dstPid, { docs: [] }); refreshAfterOrg('Removed ' + src.name); refreshSheets(); });
+    }, 350);
+  }
+  function moveFolderFlow(mid) {
+    var m = member(mid); if (!m) return;
+    var from = m.personId;
+    chooseMain('Move ' + folderPath(m) + ' to…', m.personId, function (dst) {
+      doChange('Move ' + folderLabel(m), function () { opMoveFolder(mid, dst); }, folderLabel(member(mid)) + ' moved under ' + person(dst).name);
+      afterFolderLeft(from, dst);
+    });
+  }
+  function folderToProfileFlow(mid) {
+    var m = member(mid); if (!m) return;
+    var from = m.personId, sugg = m.fromName && !(S.persons || []).some(function (o) { return C.personKey(o.name) === C.personKey(m.fromName); }) ? m.fromName : folderLabel(m);
+    renameForm('Make it its own main profile', sugg, 'A main name is created (or the existing one with this exact name is used) and this sub-folder moves under it.', function (n) {
+      var np; doChange('Make ' + n + ' a main profile', function () { np = opFolderToProfile(mid, n); }, n + ' is now a main profile');
+      afterFolderLeft(from, np ? np.id : '');
+    });
+  }
+  function movePersonFlow(pid) {
+    var p = person(pid); if (!p) return;
+    chooseMain('Move ' + p.name + ' under…', pid, function (dst) {
+      doChange('Move ' + p.name + ' under ' + person(dst).name, function (rec) { var pr = mergePersonInto(pid, dst, rec.docs); return pr; }, p.name + ' is now sub-folder(s) of ' + person(dst).name);
+    });
+  }
+  function moveHoldingsFlow(mid) {
+    var m = member(mid); if (!m) return;
+    var sel = {};
+    openSheet('Move holdings · ' + folderPath(m), function (body, entry) {
+      function draw() {
+        var hs = S.holdings.filter(function (h) { return h.memberId === mid; });
+        var rows = C.summarize(S, ctx(), { memberId: mid }).rows.sort(function (a, b) { return b.value - a.value; });
+        var nSel = hs.filter(function (h) { return sel[h.id]; }).length;
+        var x = '<label class="row check-row mh-all"><input type="checkbox" id="mh_all"' + (nSel && nSel === hs.length ? ' checked' : '') + '> <span><b>Select all</b> <small class="muted">' + hs.length + ' holdings</small></span></label><div class="mh-list">';
+        x += rows.map(function (r) { return '<label class="mh-row"><input type="checkbox" data-mh="' + esc(r.id) + '"' + (sel[r.id] ? ' checked' : '') + '><span class="grow"><b>' + esc(r.type === 'stock' ? C.stockLabel(r.h) : r.name) + '</b><small>' + esc(C.CLASS_LABEL[r.cls] || r.cls) + (r.h.source ? ' · ' + esc(r.h.source) : ' · untagged') + '</small></span><span class="num">' + C.fmtShort(r.value) + '</span></label>'; }).join('') + '</div>';
+        x += fld('Move to', folderSelectHtml('mh_dst', mid, (personFolders(m.personId).filter(function (o) { return o.id !== mid; })[0] || {}).id));
+        x += '<label class="row check-row"><input type="checkbox" id="mh_retag" checked> <span>Tag them with the new sub-folder\'s broker <small class="muted">(keeps statement sync right)</small></span></label>';
+        x += '<div class="sticky-save row"><button class="btn ghost grow" id="mh_cancel" type="button">Cancel</button><button class="btn grow" id="mh_go" type="button"' + (nSel ? '' : ' disabled') + '>Move ' + nSel + '</button></div>';
+        var keepDst = $('#mh_dst', body) && $('#mh_dst', body).value;
+        body.innerHTML = x;
+        if (keepDst) $('#mh_dst', body).value = keepDst;
+        $('#mh_all', body).onchange = function () { var on = this.checked; hs.forEach(function (h) { sel[h.id] = on; }); draw(); };
+        $$('[data-mh]', body).forEach(function (c) { c.onchange = function () { sel[c.getAttribute('data-mh')] = c.checked; draw(); }; });
+        $('#mh_cancel', body).onclick = function () { closeTop(); };
+        $('#mh_go', body).onclick = function () {
+          var ids = hs.filter(function (h) { return sel[h.id]; }).map(function (h) { return h.id; }), dst = $('#mh_dst', body).value, rt = $('#mh_retag', body).checked;
+          if (!ids.length || !dst) return;
+          closeTop(); doChange('Move ' + ids.length + ' holdings', function () { opMoveHoldings(ids, dst, rt); }, ids.length + ' moved to ' + folderPath(member(dst)));
+        };
+      }
+      entry.refresh = draw; draw();
+    }, '', { size: 'form' });
+  }
+  function splitFlow(mid) {
+    var m = member(mid); if (!m) return;
+    var src = folderSources(mid), ks = Object.keys(src).filter(function (k) { return k; });
+    if (ks.length < 2) return toast('All holdings here come from one broker');
+    confirmBox('Split ' + folderPath(m) + ' into one sub-folder per broker (' + ks.map(function (k) { return brokerShort(k) + ' ' + src[k]; }).join(', ') + ')?', function () {
+      doChange('Split ' + folderLabel(m) + ' by broker', function () { opSplitBySource(mid); }, 'Split into ' + ks.map(brokerShort).join(', '));
+    });
+  }
+  function reassignOrphansFlow(ids) {
+    chooseFolder('Put ' + ids.length + ' holding' + (ids.length > 1 ? 's' : '') + ' without folder into…', '', function (dst) {
+      doChange('Reassign ' + ids.length + ' holdings', function () { opMoveHoldings(ids, dst, false); }, ids.length + ' moved to ' + folderPath(member(dst)));
+    });
+  }
+
+  // ---- Accounts check screen ----
+  function openAccountsCheck(focusPid) {
+    var onlyIssues = false, firstPid = focusPid || '';
+    openSheet('Check accounts', function (body, entry) {
+      function draw() {
+        var A0 = accountsAudit(true);
+        var x = '<div class="ac-sum card soft"><div><b>' + (S.persons || []).length + '</b><small>main names</small></div><div><b>' + S.members.length + '</b><small>sub-folders</small></div><div><b>' + S.holdings.length + '</b><small>holdings</small></div><div class="' + (A0.issues ? 'warn-t' : 'gain') + '"><b>' + A0.issues + '</b><small>to check</small></div></div>';
+        x += '<div class="row wrap gap ac-tools"><button type="button" class="chip' + (onlyIssues ? ' on' : '') + '" id="ac_only">Only with issues</button><button type="button" class="btn sm ghost" id="ac_manage">👥 Manage profiles</button>' + (snapList().length ? '<button type="button" class="btn sm ghost" id="ac_undo">↩ Undo last change</button>' : '') + '</div>';
+        if (A0.orphanHoldings.length) {
+          var ov = C.summarize({ members: S.members, holdings: A0.orphanHoldings }, ctx(), {});
+          x += '<div class="card ac-warn"><h3>⚠ Holdings without a folder <span class="badge warn">' + A0.orphanHoldings.length + '</span></h3><p class="hint">Their sub-folder was deleted or never existed, so they are counted in Whole family but shown under no name. ' + C.fmtINR(ov.value, 0) + ' in total.</p>' +
+            ov.rows.slice(0, 12).map(function (r) { return '<div class="ac-h"><span class="grow"><b>' + esc(r.type === 'stock' ? C.stockLabel(r.h) : r.name) + '</b><small>' + esc(C.CLASS_LABEL[r.cls] || r.cls) + (r.h.source ? ' · ' + esc(r.h.source) : '') + '</small></span><span class="num">' + C.fmtShort(r.value) + '</span><button type="button" class="btn sm ghost" data-orph1="' + esc(r.id) + '">Move</button></div>'; }).join('') +
+            '<button type="button" class="btn sm block mt" id="ac_orph">Reassign all ' + A0.orphanHoldings.length + ' to a sub-folder…</button></div>';
+        }
+        if (A0.orphanFolders.length) x += '<div class="card ac-warn"><h3>⚠ Sub-folders without a main name</h3>' + A0.orphanFolders.map(function (m) { return '<div class="ac-h"><span class="grow"><b>' + esc(m.name) + '</b></span><button type="button" class="btn sm ghost" data-acmove="' + esc(m.id) + '">Assign…</button></div>'; }).join('') + '</div>';
+        var list = A0.persons.slice();
+        if (firstPid) list.sort(function (a, b) { return (b.p.id === firstPid) - (a.p.id === firstPid); });
+        list.forEach(function (rec) {
+          var p = rec.p, bad = rec.flags.length + rec.folders.reduce(function (s, f) { return s + f.flags.length; }, 0);
+          if (onlyIssues && !bad && !rec.candidates.length) return;
+          x += '<div class="card ac-p" id="ac_p_' + esc(p.id) + '"><div class="ac-ph"><i class="dot" style="background:' + esc(p.color || '#999') + '"></i><b class="grow">' + esc(p.name) + entityBadge(p) + '</b><span class="num"><b>' + C.fmtShort(rec.value) + '</b></span><button type="button" class="btn sm ghost" data-pact="' + esc(p.id) + '" aria-label="Options for ' + esc(p.name) + '">⋯</button></div>';
+          rec.flags.forEach(function (fl) { x += '<div class="ac-flag warn">⚠ ' + esc(fl.t) + ' <button type="button" class="btn sm ghost" data-addsub2="' + esc(p.id) + '">+ Sub-folder</button></div>'; });
+          rec.folders.forEach(function (f) {
+            var m = f.m, c = f.counts, parts = [['stock', 'Stocks'], ['mf', 'MF'], ['fd', 'FD'], ['other', 'Other']].filter(function (k) { return c[k[0]]; }).map(function (k) { return k[1] + ' ' + c[k[0]]; });
+            x += '<div class="ac-f' + (f.flags.length ? ' has-flag' : '') + '"><div class="ac-fh"><span class="ds-tree">└</span><b class="grow">' + esc(f.label) + '</b>' + (m.broker ? '<span class="ac-tag">' + esc(brokerShort(m.broker)) + '</span>' : '<span class="ac-tag warn">no broker</span>') + '<span class="num">' + C.fmtShort(f.value) + '</span></div>';
+            x += '<div class="ac-fs">' + (parts.length ? parts.join(' · ') : '0 holdings') + ' · ' + (m.lastImport ? 'last import ' + fmtDay(m.lastImport) : 'no import yet') + (C.personKey(m.name) !== C.personKey(f.label) && C.personKey(shortFolderName(m, p)) !== C.personKey(f.label) ? ' · <span class="muted">' + esc(m.name) + '</span>' : '') + '</div>';
+            if (f.flags.length) x += '<div class="ac-flags">' + f.flags.map(function (fl) {
+              var act = '';
+              if (fl.k === 'mixed') act = '<button type="button" class="btn sm" data-acsplit="' + esc(m.id) + '">Split by broker</button>';
+              else if (fl.k === 'tag' || fl.k === 'settag') act = '<button type="button" class="btn sm" data-acsettag="' + esc(m.id) + '|' + esc(fl.src) + '">Tag as ' + esc(brokerShort(fl.src)) + '</button>';
+              else if (fl.k === 'other') act = '<button type="button" class="btn sm" data-acto="' + esc(m.id) + '|' + esc(fl.pid) + '">Move to ' + esc((person(fl.pid) || {}).name || '') + '</button>';
+              else if (fl.k === 'empty') act = '<button type="button" class="btn sm ghost" data-acdel="' + esc(m.id) + '">Delete</button>';
+              else if (fl.k === 'nobroker' || fl.k === 'dup') act = '<button type="button" class="btn sm ghost" data-acedit="' + esc(m.id) + '">Set broker / name</button>';
+              return '<div class="ac-flag ' + (fl.k === 'settag' ? 'info' : 'warn') + '"><span class="grow">' + (fl.k === 'settag' ? 'ℹ ' : '⚠ ') + esc(fl.t) + '</span>' + act + '</div>';
+            }).join('') + '</div>';
+            x += '<div class="ac-act"><button type="button" class="btn sm ghost" data-acedit="' + esc(m.id) + '">✎ Name / broker</button><button type="button" class="btn sm ghost" data-acmove="' + esc(m.id) + '">⤴ Move</button><button type="button" class="btn sm ghost" data-fact="' + esc(m.id) + '" aria-label="More options for ' + esc(f.label) + '">⋯</button></div></div>';
+          });
+          if (rec.candidates.length) x += '<div class="ac-cand"><div class="ac-cand-h">Not yet linked: entries that look like they belong to ' + esc(p.name) + '</div>' + rec.candidates.map(function (cd) { return '<div class="ac-h"><span class="grow"><b>' + esc(cd.name) + '</b><small>' + esc(cd.sub) + '</small></span><button type="button" class="btn sm" data-aclink="' + cd.kind + '|' + esc(cd.id) + '|' + esc(p.id) + '">Move here</button></div>'; }).join('') + '</div>';
+          x += '<button type="button" class="ds-addsub" data-addsub2="' + esc(p.id) + '">+ Sub-folder for ' + esc(p.name) + '</button></div>';
+        });
+        body.innerHTML = x;
+        var on = function (sel, fn) { $$(sel, body).forEach(function (b) { b.onclick = function () { fn(b); }; }); };
+        $('#ac_only', body).onclick = function () { onlyIssues = !onlyIssues; draw(); };
+        $('#ac_manage', body).onclick = function () { openManageProfiles(); };
+        if ($('#ac_undo', body)) $('#ac_undo', body).onclick = function () { undoLast(); };
+        if ($('#ac_orph', body)) $('#ac_orph', body).onclick = function () { reassignOrphansFlow(A0.orphanHoldings.map(function (h) { return h.id; })); };
+        on('[data-orph1]', function (b) { reassignOrphansFlow([b.getAttribute('data-orph1')]); });
+        on('[data-pact]', function (b) { scopeActions('p:' + b.getAttribute('data-pact')); });
+        on('[data-fact]', function (b) { scopeActions('f:' + b.getAttribute('data-fact')); });
+        on('[data-acedit]', function (b) { editSubFolder(b.getAttribute('data-acedit')); });
+        on('[data-acmove]', function (b) { moveFolderFlow(b.getAttribute('data-acmove')); });
+        on('[data-achold]', function (b) { moveHoldingsFlow(b.getAttribute('data-achold')); });
+        on('[data-acsplit]', function (b) { splitFlow(b.getAttribute('data-acsplit')); });
+        on('[data-acdel]', function (b) { deleteFolderFlow(b.getAttribute('data-acdel')); });
+        on('[data-addsub2]', function (b) { addSubFolderQuick(b.getAttribute('data-addsub2')); });
+        on('[data-acsettag]', function (b) {
+          var v = b.getAttribute('data-acsettag').split('|'), m = member(v[0]);
+          doChange('Tag ' + folderLabel(m) + ' as ' + brokerShort(v[1]), function () { var p = person(m.personId), wasLbl = folderLabel(m, p); m.broker = C.brokerCanon(v[1]); var t = brokerTag(v[1]); if (t) m.kind = t[2]; if (wasLbl === 'Main account' || (p && C.personKey(shortFolderName(m, p)) === C.personKey(p.name))) m.name = (p ? p.name + ' · ' : '') + brokerShort(v[1]); }, folderLabel(m) + ' tagged ' + brokerShort(v[1]));
+        });
+        on('[data-acto]', function (b) { var v = b.getAttribute('data-acto').split('|'), m = member(v[0]), from = m.personId; doChange('Move ' + folderLabel(m), function () { opMoveFolder(v[0], v[1]); }, 'Moved to ' + person(v[1]).name); afterFolderLeft(from, v[1]); });
+        on('[data-aclink]', function (b) {
+          var v = b.getAttribute('data-aclink').split('|');
+          if (v[0] === 'p') { var q = person(v[1]); doChange('Move ' + q.name + ' under ' + person(v[2]).name, function (rec) { return mergePersonInto(v[1], v[2], rec.docs); }, q.name + ' is now under ' + person(v[2]).name); }
+          else { var m = member(v[1]), from = m.personId; doChange('Move ' + m.name, function () { opMoveFolder(v[1], v[2]); }, 'Moved under ' + person(v[2]).name); afterFolderLeft(from, v[2]); }
+        });
+        if (focusPid) { var el = $('#ac_p_' + focusPid, body); focusPid = ''; if (el && el.scrollIntoView) setTimeout(function () { try { el.scrollIntoView({ block: 'start' }); } catch (e) { } }, 30); }
+      }
+      entry.refresh = draw; draw();
+    }, '', { size: 'wide' });
+  }
+  function addSubFolderQuick(pid) {
+    var p = person(pid); if (!p) return;
+    picker('New sub-folder for ' + p.name, BROKER_TAGS.map(function (t) { return { label: t[1], sub: t[0] === 'Other' ? 'Any other broker / account' : t[0], value: t[0] }; }).concat([{ label: '⚙ More options (type, colour, custom broker)…', value: '__form' }]), function (v) {
+      if (v === '__form') return memberForm(null, null, pid);
+      var t = brokerTag(v);
+      doChange('Add sub-folder ' + t[1], function () {
+        var used = {}; S.members.forEach(function (x) { used[x.color] = 1; });
+        S.members.push({ id: C.uid(), name: p.name + ' · ' + t[1], relation: p.relation || '', color: Charts.PALETTE.filter(function (c) { return !used[c]; })[0] || p.color, personId: pid, kind: t[2], broker: t[0], fromName: p.name });
+        delete p.suggested;
+      }, 'Added ' + p.name + ' › ' + t[1]);
+    });
+  }
+
+  // ---- Manage profiles screen ----
+  function openManageProfiles() {
+    openSheet('Manage profiles', function (body, entry) {
+      function draw() {
+        var nIss = issueCount();
+        var x = '<div class="row wrap gap mp-tools"><button type="button" class="btn sm" id="mp_add">+ Add new profile</button><button type="button" class="btn sm ghost" id="mp_check">🩺 Check accounts' + (nIss ? ' <b class="mp-badge">' + nIss + '</b>' : '') + '</button>' + (snapList().length ? '<button type="button" class="btn sm ghost" id="mp_undo">↩ Undo last change</button>' : '') + '</div>';
+        x += '<p class="hint">Main names in menu order. ⋯ for rename, move, delete. In the menu, long-press any name for the same options.</p>';
+        (S.persons || []).forEach(function (p, i) {
+          var fs = personFolders(p.id), v = C.summarize(S, ctx(), { memberIds: fs.map(function (m) { return m.id; }) }).value;
+          x += '<div class="card mp-p"><div class="mp-ph"><div class="avatar" style="background:' + esc(p.color || '#999') + '">' + esc(initials(p.name)) + '</div><div class="grow"><div class="li-title">' + esc(p.name) + entityBadge(p) + '</div><div class="li-sub">' + fs.length + ' sub-folder' + (fs.length === 1 ? '' : 's') + ' · ' + C.fmtShort(v) + '</div></div>' +
+            '<button type="button" class="btn sm ghost" data-mpmv="' + esc(p.id) + ':-1"' + (i > 0 ? '' : ' disabled') + ' aria-label="Move ' + esc(p.name) + ' up">↑</button><button type="button" class="btn sm ghost" data-mpmv="' + esc(p.id) + ':1"' + (i < S.persons.length - 1 ? '' : ' disabled') + ' aria-label="Move ' + esc(p.name) + ' down">↓</button><button type="button" class="btn sm ghost" data-pact="' + esc(p.id) + '" aria-label="Options for ' + esc(p.name) + '">⋯</button></div>';
+          x += '<div class="mp-subs">' + fs.map(function (m) { var n = S.holdings.filter(function (h) { return h.memberId === m.id; }).length; return '<div class="mp-f"><span class="ds-tree">└</span><button type="button" class="mp-fn grow" data-acedit="' + esc(m.id) + '"><b>' + esc(folderLabel(m, p)) + '</b><small>' + (m.broker ? esc(brokerShort(m.broker)) : '<span class="warn-t">no broker tag</span>') + ' · ' + n + ' holding' + (n === 1 ? '' : 's') + '</small></button><button type="button" class="btn sm ghost" data-fact="' + esc(m.id) + '" aria-label="Options for ' + esc(folderLabel(m, p)) + '">⋯</button></div>'; }).join('') + (fs.length ? '' : '<div class="hint">No sub-folders yet.</div>') + '</div>';
+          x += '<div class="mp-act"><button type="button" class="btn sm ghost" data-addsub2="' + esc(p.id) + '">+ Sub-folder</button><button type="button" class="btn sm ghost" data-mpmove="' + esc(p.id) + '">⤵ Move under…</button><button type="button" class="btn sm ghost danger-t" data-mpdel="' + esc(p.id) + '">🗑 Delete</button></div></div>';
+        });
+        body.innerHTML = x;
+        var on = function (sel, fn) { $$(sel, body).forEach(function (b) { b.onclick = function () { fn(b); }; }); };
+        $('#mp_add', body).onclick = function () { addProfileForm(); };
+        $('#mp_check', body).onclick = function () { openAccountsCheck(); };
+        if ($('#mp_undo', body)) $('#mp_undo', body).onclick = function () { undoLast(); };
+        on('[data-mpmv]', function (b) { var v = b.getAttribute('data-mpmv').split(':'); movePerson(v[0], +v[1]); draw(); });
+        on('[data-pact]', function (b) { scopeActions('p:' + b.getAttribute('data-pact')); });
+        on('[data-fact]', function (b) { scopeActions('f:' + b.getAttribute('data-fact')); });
+        on('[data-acedit]', function (b) { editSubFolder(b.getAttribute('data-acedit')); });
+        on('[data-addsub2]', function (b) { addSubFolderQuick(b.getAttribute('data-addsub2')); });
+        on('[data-mpmove]', function (b) { movePersonFlow(b.getAttribute('data-mpmove')); });
+        on('[data-mpdel]', function (b) { deleteProfileFlow(b.getAttribute('data-mpdel')); });
+      }
+      entry.refresh = draw; draw();
+    }, '', { size: 'wide' });
+  }
+
   window.__app = { secure: function () { return window.Secure; }, live: function () { return LIVE; }, setCls: function (c) { setClsFilter(c); }, sectorOf: function (ys, sym) { return sectorOf(ys, sym); }, appLocked: function () { return appLocked; }, unlockKeys: function (cb) { unlockKeys(cb); }, state: function () { return S; }, openForm: function (t, h) { openForm(t, h); }, refreshAll: refreshAll, httpGet: httpGet, exchangeQuote: exchangeQuote, EX: EX, setScope: setScope, setTab: function (t) { setTab(t); }, openProfile: function (id) { openProfile(id); }, openSyncPreview: openSyncPreview, openPreview: function (r) { openPreview(r); }, openStockSheet: function (id, o) { openStockSheet(id, o); }, setHoldView: function (v) { S.settings.holdView = v; render(); }, cache: function () { return CACHE; } };
-  Object.assign(window.__app, { openOrganise: function () { openOrganise(); }, scopeActions: function (v) { scopeActions(v); }, undoOrganise: function () { undoOrganise(); }, openAppearance: function () { openAppearance(); }, suggestions: function () { return organiseSuggestions(); }, drawerEdit: function (on) { drawerEdit = !!on; renderDrawerScope(); } });
+  Object.assign(window.__app, { openAccountsCheck: function (pid) { openAccountsCheck(pid); }, openManageProfiles: function () { openManageProfiles(); }, addProfile: function () { addProfileForm(); }, audit: function () { return accountsAudit(true); }, undoLast: function (q) { undoLast(q); }, snaps: function () { return snapList().map(function (r) { return r.label; }); }, editSubFolder: function (id) { editSubFolder(id); }, deleteProfile: function (id) { deleteProfileFlow(id); }, deleteFolder: function (id) { deleteFolderFlow(id); }, moveHoldings: function (id) { moveHoldingsFlow(id); }, folderLabel: function (id) { return folderLabel(member(id)); } });
+  Object.assign(window.__app, { openOrganise: function () { openOrganise(); }, scopeActions: function (v) { scopeActions(v); }, undoOrganise: function () { undoLast(); }, openAppearance: function () { openAppearance(); }, suggestions: function () { return organiseSuggestions(); }, drawerEdit: function (on) { drawerEdit = !!on; renderDrawerScope(); } });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
