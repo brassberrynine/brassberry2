@@ -804,7 +804,7 @@
   // ---------- misc ----------
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
-  var STATE_VERSION = 2;
+  var STATE_VERSION = 3;
   // Suggested persons (seeded only when there are no persons yet; fully editable / removable)
   var SEED_PERSONS = [
     ['p_rajiv', 'Rajiv Dugar', 'Individual', 'Self', '#3d6bff'],
@@ -819,7 +819,7 @@
       persons: seedPersons(),
       members: [{ id: 'self', name: 'Rajiv Dugar · Main', relation: 'Self', color: '#4f7cff', personId: 'p_rajiv', kind: 'demat', broker: '' }],
       holdings: [],
-      settings: { theme: 'auto', autoRefresh: true, sort: 'value', sortDir: 'desc', liveExchange: true }
+      settings: { theme: 'auto', autoRefresh: true, sort: 'value', sortDir: 'desc', liveExchange: true, dataStyle: 'heat' }
     };
   }
 
@@ -941,8 +941,37 @@
         h.source = m && m.broker && (h.type === 'stock' || h.type === 'mf') ? m.broker : (h.type === 'stock' || h.type === 'mf' ? '' : 'Manual');
       }
     });
+    // v3 (2.7.0): global data style (heat / column); every folder remembers the holder name it came from
+    // (fromName) so statements that still carry the old name land in the right sub-folder after a merge.
+    if (s.settings.dataStyle !== 'heat' && s.settings.dataStyle !== 'column') s.settings.dataStyle = 'heat';
+    s.members.forEach(function (m) { if (m.fromName === undefined) { var p = byId[m.personId]; m.fromName = p ? p.name : ''; } });
+    s.persons.forEach(function (p) { if (!Array.isArray(p.aliases)) p.aliases = []; });
     s.version = STATE_VERSION;
     return s;
+  }
+
+  // ---------- 2.7: organise separate entries into main names + sub-folders ----------
+  // "Indra Devi Dugar IFA Planet" -> main "Indra Devi Dugar". Only broker / bank / account words are stripped
+  // from the END of a name, never HUF / entity words, so "Rajiv Dugar HUF Bank" -> "Rajiv Dugar HUF" (its own
+  // entity, created if missing) and never "Rajiv Dugar". Returns proposals only; nothing is changed here.
+  var ORG_SUFFIX = /\s+(bank|banks|ifa\s*planet|ifaplanet|mehta(\s*equities)?|kotak(\s*(securities|bank|neo))?|icici(\s*(direct|bank|securities))?|hdfc(\s*(bank|securities|sec))?|sbi(\s*(bank|securities|cap))?|axis(\s*(bank|direct))?|zerodha|angel(\s*one)?|angelone|groww|upstox|motilal(\s*oswal)?|sharekhan|iifl|nuvama|cams|kfintech|kfin|demat|mf|mutual\s*funds?|fds?|fixed\s*deposits?|account|a\/c|portfolio|stocks?|equity)\s*$/i;
+  function orgBase(name) {
+    var s = String(name || '').replace(/[-_|·:()\[\]\/,]+/g, ' ').replace(/\s+/g, ' ').trim(), prev;
+    do { prev = s; s = s.replace(ORG_SUFFIX, '').trim(); } while (s !== prev && s);
+    return s.split(' ').length >= 2 ? s : '';
+  }
+  function suggestOrganise(st, hasFolders) {
+    var ps = (st.persons || []), out = [];
+    var byKey = {}; ps.forEach(function (p) { byKey[normKey(p.name)] = p; });
+    ps.forEach(function (p) {
+      if (hasFolders && !hasFolders(p.id)) return;
+      var base = orgBase(p.name);
+      if (!base || normKey(base) === normKey(p.name)) return;
+      var dst = byKey[normKey(base)];
+      if (dst && dst.id === p.id) return;
+      out.push({ srcId: p.id, srcName: p.name, dstId: dst ? dst.id : '', dstName: dst ? dst.name : base, entity: entityGuess(base), suffix: String(p.name).slice(base.length).trim() });
+    });
+    return out;
   }
 
   // ---------- snapshot sync (import replaces one source's holdings in one folder) ----------
@@ -1187,7 +1216,7 @@
     detectDelimiter: detectDelimiter, parseCSV: parseCSV, mapHeader: mapHeader, findHeaderRow: findHeaderRow, autoMapping: autoMapping,
     tableToDrafts: tableToDrafts, tableAuto: tableAuto, parsePlainText: parsePlainText, pdfItemsToLines: pdfItemsToLines,
     cleanSymbol: cleanSymbol, guessType: guessType, FIELD_ALIASES: FIELD_ALIASES,
-    uid: uid, viewClass: viewClass, emptyState: emptyState, validateBackup: validateBackup, migrate: migrate, STATE_VERSION: STATE_VERSION,
+    uid: uid, viewClass: viewClass, emptyState: emptyState, validateBackup: validateBackup, migrate: migrate, STATE_VERSION: STATE_VERSION, suggestOrganise: suggestOrganise, orgBase: orgBase,
     detectSource: detectSource, brokerLabels: brokerLabels, setCustomBrokers: setCustomBrokers, brokerKind: brokerKind, sheetMeta: sheetMeta, textMeta: textMeta, parseHoldingReport: parseHoldingReport, cleanSecName: cleanSecName, personNameGuess: personNameGuess, folderKindGuess: folderKindGuess, folderBrokerGuess: folderBrokerGuess,
     ENTITIES: ENTITIES, entityGuess: entityGuess, personKey: personKey, holdingKey: holdingKey, mergeDrafts: mergeDrafts, snapshotDiff: snapshotDiff,
     parseNseQuote: parseNseQuote, parseBseHeader: parseBseHeader, parseBseSearch: parseBseSearch, parseIstStamp: parseIstStamp,
