@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="css/app.css">
 <script>
 /* paint the splash in the saved theme / layout before the app script loads (no flash of the wrong colours) */
-(function () { window.__splashT0 = Date.now(); try { var h = JSON.parse(localStorage.getItem('fp_ui_hint') || 'null'); if (h) { var d = document.documentElement; if (h.dark) d.classList.add('dark'); if (h.theme) d.setAttribute('data-theme', h.theme); } } catch (e) { } })();
+(function () { window.__splashT0 = Date.now(); try { var h = JSON.parse(localStorage.getItem('fp_ui_hint') || 'null'); if (h) { var d = document.documentElement; if (h.dark) d.classList.add('dark'); if (h.theme) d.setAttribute('data-theme', h.theme); if (/^(neon3d|dialglow|lav3d)$/.test(h.theme)) d.classList.add('fx3d'); } } catch (e) { } })();
 </script>
 </head>
 <body>
