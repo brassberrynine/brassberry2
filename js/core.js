@@ -907,6 +907,19 @@
     return '';
   }
 
+  // 2.7.1: canonical broker label so "Kotak", "Kotak Securities" and "kotak sec" count as the same source tag
+  var BROKER_SHORT = [[/^kotak\b/i, 'Kotak Securities'], [/^icici\b/i, 'ICICI Direct'], [/^mehta\b/i, 'Mehta Equities'], [/^angel\b/i, 'Angel One'], [/^(zerodha|kite)\b/i, 'Zerodha'], [/^ifa\b/i, 'IFA Planet'], [/^hdfc\b/i, 'HDFC Securities'], [/^(bank\s*\/\s*fd|bank|banks|fd|fds|fixed\s*deposits?)$/i, 'Bank/FD']];
+  function brokerCanon(label) {
+    var s = String(label || '').trim().replace(/\s+/g, ' '), i;
+    if (!s) return '';
+    for (i = 0; i < BROKERS.length; i++) if (BROKERS[i][0].toLowerCase() === s.toLowerCase()) return BROKERS[i][0];
+    for (i = 0; i < CUSTOM.length; i++) if (CUSTOM[i].name.toLowerCase() === s.toLowerCase()) return CUSTOM[i].name;
+    for (i = 0; i < BROKER_SHORT.length; i++) if (BROKER_SHORT[i][0].test(s)) return BROKER_SHORT[i][1];
+    for (i = 0; i < BROKERS.length; i++) if (BROKERS[i][1].test(s)) return BROKERS[i][0];
+    return s;
+  }
+  function sameSource(a, b) { a = brokerCanon(a); b = brokerCanon(b); return !!a && !!b && normKey(a) === normKey(b); }
+
   // ---------- state migration (v1 -> v2: persons, folder kind, holding source) ----------
   // Old backups / old localStorage have only {members, holdings, settings}. Each member becomes a
   // "folder" that belongs to a person; folders whose names differ only by broker words share a person.
@@ -1216,7 +1229,7 @@
     detectDelimiter: detectDelimiter, parseCSV: parseCSV, mapHeader: mapHeader, findHeaderRow: findHeaderRow, autoMapping: autoMapping,
     tableToDrafts: tableToDrafts, tableAuto: tableAuto, parsePlainText: parsePlainText, pdfItemsToLines: pdfItemsToLines,
     cleanSymbol: cleanSymbol, guessType: guessType, FIELD_ALIASES: FIELD_ALIASES,
-    uid: uid, viewClass: viewClass, emptyState: emptyState, validateBackup: validateBackup, migrate: migrate, STATE_VERSION: STATE_VERSION, suggestOrganise: suggestOrganise, orgBase: orgBase,
+    uid: uid, viewClass: viewClass, emptyState: emptyState, validateBackup: validateBackup, migrate: migrate, STATE_VERSION: STATE_VERSION, suggestOrganise: suggestOrganise, orgBase: orgBase, brokerCanon: brokerCanon, sameSource: sameSource,
     detectSource: detectSource, brokerLabels: brokerLabels, setCustomBrokers: setCustomBrokers, brokerKind: brokerKind, sheetMeta: sheetMeta, textMeta: textMeta, parseHoldingReport: parseHoldingReport, cleanSecName: cleanSecName, personNameGuess: personNameGuess, folderKindGuess: folderKindGuess, folderBrokerGuess: folderBrokerGuess,
     ENTITIES: ENTITIES, entityGuess: entityGuess, personKey: personKey, holdingKey: holdingKey, mergeDrafts: mergeDrafts, snapshotDiff: snapshotDiff,
     parseNseQuote: parseNseQuote, parseBseHeader: parseBseHeader, parseBseSearch: parseBseSearch, parseIstStamp: parseIstStamp,
