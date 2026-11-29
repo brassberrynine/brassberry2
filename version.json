@@ -1,0 +1,11 @@
+{
+  "version": "2.7.0",
+  "notes": [
+    "Menu 'Viewing' is now grouped by Stocks, Mutual funds and FDs, with main names that open into their sub-folders.",
+    "Rename any main name or sub-folder, add sub-folders, move an entry under a main name (long-press or ✎ Edit in the menu, or Family).",
+    "'Organise into main names' suggests e.g. Indra Devi Dugar IFA Planet → sub-folder of Indra Devi Dugar. You confirm first, and you can undo it.",
+    "New 3D themes: Neon 3D Dark, Dial Glow, Lavender 3D.",
+    "Settings › Appearance › Data style: Heat or Column for the whole app.",
+    "Relay: brassberrythree-cpu.github.io is allowed by default."
+  ]
+}
