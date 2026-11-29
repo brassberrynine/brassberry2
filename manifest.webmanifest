@@ -1,7 +1,7 @@
 {
-  "name": "Dugar Portfolio",
+  "name": "Dugar Portfolio · Dugar Family Portfolio",
   "short_name": "Dugar Portfolio",
-  "description": "Dugar Portfolio: the family's stocks, mutual funds, FDs and more, grouped by person, with live NSE/BSE prices. Data stays on your device.",
+  "description": "Dugar Portfolio (Dugar Family Portfolio): the family's stocks, mutual funds, FDs and more, grouped by person, with live NSE/BSE prices. Data stays on your device.",
   "id": "./",
   "start_url": "./?source=pwa",
   "scope": "./",
@@ -47,8 +47,28 @@
   "prefer_related_applications": false,
   "shortcuts": [
     {
-      "name": "Holdings",
-      "url": "./?tab=holdings",
+      "name": "Stocks",
+      "url": "./?tab=stocks",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Mutual funds",
+      "url": "./?tab=mfs",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Fixed deposits",
+      "url": "./?tab=fds",
       "icons": [
         {
           "src": "icons/icon-192.png",
