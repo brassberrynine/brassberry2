@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.9.0';
+  var APP_VERSION = '2.10.0';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
   var WEB = !(Bridge && Bridge.httpGet) && !!window.WebNet;
@@ -30,6 +30,17 @@
       try { if (!localStorage.getItem(STATE_KEY + '_pre27')) localStorage.setItem(STATE_KEY + '_pre27', raw); } catch (e) { }
     }
     S = C.migrate(S);
+    // 2.10.0: broker fund codes (Angel One 0P0001RK6R...) saved as stocks are mutual funds: move them once, keeping an untouched copy
+    C.setMfMap(S.mfCodeMap || {});
+    if (window.MfCodes && !S.settings.mfMig210) {
+      var mfMoved = S.holdings.filter(MfCodes.stockIsMf);
+      if (mfMoved.length) {
+        try { if (!localStorage.getItem(STATE_KEY + '_pre210')) localStorage.setItem(STATE_KEY + '_pre210', raw || JSON.stringify(S)); } catch (e) { }
+        MfCodes.migrateState(S, S.mfCodeMap || {});
+      }
+      S.settings.mfMig210 = { at: Date.now(), n: mfMoved.length, ids: mfMoved.map(function (h) { return h.id; }) };
+      try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (e) { }
+    }
     // 2.8.2: FDs are grouped Person > Bank; every FD keeps a short bank name derived from its bank field
     if (window.FdGroup && FdGroup.migrateFds(S)) { try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (e) { } }
     // 2.4.0: exit confirmation is enforced for everyone (older 'smart' / 'confirm' / 'exit' choices are retired)
@@ -527,7 +538,7 @@
   function syncBottomNav() {
     $$('#bottomNav [data-bn]').forEach(function (b) { var on = b.getAttribute('data-bn') === tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   }
-  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['themes', '🎨', 'Themes'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['news', '📰', 'News'], ['import', '⬇️', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
+  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['themes', '🎨', 'Themes'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['downloads', '⬇️', 'Downloads'], ['news', '📰', 'News'], ['import', '📥', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
   function quickTilesHtml() {
     return '<div class="qtiles span2">' + QUICK_TILES.map(function (q) { return '<button type="button" class="qtile" data-qt="' + q[0] + '"><span class="qi">' + q[1] + '</span><span>' + esc(q[2]) + '</span></button>'; }).join('') + '</div>';
   }
@@ -562,7 +573,7 @@
   var CLASS_ICON = { stock: '📈', mf: '🧺', fd: '🏦', ppf: '🛡️', epf: '🏢', nps: '👴', gold: '🪙', bond: '📜', realestate: '🏠', crypto: '₿', other: '💼' };
 
   function updateHeader() {
-    var titles = { dashboard: 'Dugar Portfolio', stocks: 'Stocks', mfs: 'Mutual funds', fds: 'Fixed deposits', holdings: 'Holdings', reports: 'Reports', news: 'News', import: 'Import', settings: 'Settings', family: 'Family', analysis: 'Analysis', profiles: 'Profiles', docs: 'Documents', apikeys: 'API keys & live data', themes: 'Themes' };
+    var titles = { dashboard: 'Dugar Portfolio', stocks: 'Stocks', mfs: 'Mutual funds', fds: 'Fixed deposits', holdings: 'Holdings', reports: 'Reports', news: 'News', import: 'Import', settings: 'Settings', family: 'Family', analysis: 'Analysis', profiles: 'Profiles', docs: 'Documents', apikeys: 'API keys & live data', themes: 'Themes', downloads: 'Downloads' };
     $('#tbTitle').textContent = titles[tab] || 'Dugar Portfolio';
     var tbs = $('#tbSub'); if (tbs) tbs.hidden = tab !== 'dashboard';
     document.body.classList.toggle('on-home', tab === 'dashboard');
@@ -591,6 +602,7 @@
     else if (tab === 'docs') renderDocs(main);
     else if (tab === 'apikeys') renderApiKeys(main);
     else if (tab === 'themes') renderThemesTab(main);
+    else if (tab === 'downloads') renderDownloads(main);
     else renderSettings(main);
     syncFab();
     if (keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
@@ -1936,6 +1948,7 @@
         var nk = nameKey(h.name); if (nk.length >= 3) link(node, 'SN:' + nk);
       } else if (h.type === 'mf') {
         if (h.schemeCode) link(node, 'M:' + h.schemeCode);
+        if (h.msId) link(node, 'MS:' + h.msId);
         if (h.isin) link(node, 'MI:' + String(h.isin).toUpperCase());
         if (!h.schemeCode && !h.isin && nameKey(h.name)) link(node, 'MN:' + nameKey(h.name));
       }
@@ -2101,7 +2114,7 @@
   function holdersHtml(g, useScope) {
     var isMf = g.type === 'mf', unit = isMf ? 'units' : 'shares', dec = isMf ? 3 : 4;
     var q = g.quote || {};
-    var x = '<div class="card gs-head"><div class="muted small">' + (isMf ? 'Scheme ' + esc(g.rep.h.schemeCode || '—') : esc(g.label || g.symbol) + ' · ' + esc(g.exchanges.join(' + '))) + (g.isin ? ' · ISIN ' + esc(g.isin) : '') + ' · ' + esc(useScope ? scopeName() : 'Whole family') + '</div>';
+    var x = '<div class="card gs-head"><div class="muted small">' + (isMf ? 'Scheme ' + esc(g.rep.h.schemeCode || '—') + (g.rep.h.msId ? ' · broker code ' + esc(g.rep.h.msId) : '') : esc(g.label || g.symbol) + ' · ' + esc(g.exchanges.join(' + '))) + (g.isin ? ' · ISIN ' + esc(g.isin) : '') + ' · ' + esc(useScope ? scopeName() : 'Whole family') + '</div>';
     x += '<div class="gs-total"><b>' + C.fmtNum(g.longQty, dec) + '</b> <span>' + unit + (g.shortQty ? ' long' : '') + '</span>';
     if (g.shortQty) x += ' <span class="badge short">SHORT ' + C.fmtNum(g.shortQty, dec) + '</span> <span class="muted small">net ' + C.fmtNum(g.longQty - g.shortQty, dec) + '</span>';
     x += '</div><div class="gs-held"><span class="pdots">' + personDots(g) + '</span>held by ' + holdersText(g) + '</div>';
@@ -2153,6 +2166,7 @@
         var inv = isMf ? r.invested : r.m.exposure, val = isMf ? r.value : r.m.marketValue;
         var rp = short ? (g.shortQty ? qy / g.shortQty * 100 : NaN) : (g.longQty ? qy / g.longQty * 100 : NaN);
         var srcBits = [m.broker || r.h.source || ''].filter(function (s) { return s && s !== 'Manual'; });
+        if (isMf) srcBits.unshift(r.h.folio ? 'Folio ' + r.h.folio : 'Folio not added');
         if (!isMf) srcBits.push((r.h.exchange || 'NSE') + (/^\d{6}$/.test(C.cleanSymbol(r.h.symbol)) ? ' ' + C.cleanSymbol(r.h.symbol) : ''));
         x += '<div class="bk-row' + (short ? ' short' : '') + '" data-hid="' + esc(r.id) + '"><div class="bk-f"><b>' + esc(m.name || 'Unassigned') + '</b>' + (short ? ' <span class="badge short">SHORT</span>' : '') + priceTag(r.type === 'stock' ? r.m.priceSource : '') + '<small>' + esc(srcBits.join(' · ')) + '</small></div>' +
           '<div class="bk-c" data-l="Qty">' + (short ? '−' : '') + C.fmtNum(qy, dec) + '</div>' +
@@ -2283,7 +2297,9 @@
         if (!document.body.contains(body)) return;
         var r = C.holdingRow(h, { members: S.members, quotes: CACHE.quotes, navs: CACHE.navs });
         var n = CACHE.navs[h.schemeCode] || {};
-        var x = '<div class="card"><div class="muted small">Scheme ' + esc(h.schemeCode) + (n.house ? ' · ' + esc(n.house) : '') + '</div>';
+        var x = (!h.schemeCode && h.msId ? '<div class="card soft"><b>Scheme not confirmed yet</b><div class="hint">Your broker shows this fund as <b>' + esc(h.msId) + '</b>. Pick the scheme once so it is priced by NAV.</div><button type="button" class="btn sm mt" id="mspick">🔎 Choose scheme</button></div>' : '');
+        x += '<div class="card"><div class="muted small">' + (h.schemeCode ? 'AMFI scheme ' + esc(h.schemeCode) : 'Scheme —') + (n.house ? ' · ' + esc(n.house) : '') + (h.msId ? ' · broker code ' + esc(h.msId) : '') + '</div>';
+        x += '<div class="mf-folio"><small>Folio number</small><b>' + (h.folio ? esc(h.folio) : '<span class="muted">not added · Edit to add</span>') + '</b></div>';
         x += '<div style="font-size:26px;font-weight:800;margin:4px 0">NAV ' + (r.m.hasPrice ? C.fmtNum(r.m.price, 4) : '—') + '</div><div class="muted small">as of ' + esc(n.date || '—') + (n.category ? ' · ' + esc(n.category) : '') + '</div>';
         x += '<div class="chips" style="margin-top:12px">' + [[30, '1M'], [182, '6M'], [365, '1Y'], [1095, '3Y'], [1825, '5Y']].map(function (rg) { return '<button class="chip' + (range === rg[0] ? ' on' : '') + '" data-rg="' + rg[0] + '">' + rg[1] + '</button>'; }).join('') + '</div>';
         x += '<div class="chart-box"><div class="chart-tip" id="ctip"></div><canvas id="pchart"></canvas></div></div>';
@@ -2297,6 +2313,7 @@
         body.innerHTML = x;
         $$('[data-rg]', body).forEach(function (b) { b.onclick = function () { range = +b.getAttribute('data-rg'); draw(); }; });
         if (!o.group) { $('#edit', body).onclick = function () { openForm('mf', h); }; $('#del', body).onclick = function () { deleteHolding(h); }; }
+        var msb = $('#mspick', body); if (msb) msb.onclick = function () { chooseMfScheme(h.msId, function () { var nh = S.holdings.filter(function (q) { return q.id === h.id; })[0]; if (nh) { h = nh; draw(); } }); };
         drawChart();
       }
       function drawChart() {
@@ -2308,12 +2325,12 @@
       }
       entry.refresh = draw;
       draw();
-      httpGet('https://api.mfapi.in/mf/' + encodeURIComponent(h.schemeCode)).then(function (t) {
+      (h.schemeCode ? httpGet('https://api.mfapi.in/mf/' + encodeURIComponent(h.schemeCode)) : Promise.reject(new Error('no scheme'))).then(function (t) {
         var j = JSON.parse(t);
         hist = (j.data || []).map(function (d) { return [+C.parseDate(d.date), parseFloat(d.nav)]; }).filter(function (p) { return p[0] && !isNaN(p[1]); }).reverse();
         if (document.body.contains(body)) drawChart();
       }).catch(function () { hist = []; if (document.body.contains(body)) drawChart(); });
-      if (!CACHE.navs[h.schemeCode]) fetchNav(h.schemeCode).then(function () { saveCache(); if (entry.refresh) entry.refresh(); }).catch(function () { });
+      if (h.schemeCode && !CACHE.navs[h.schemeCode]) fetchNav(h.schemeCode).then(function () { saveCache(); if (entry.refresh) entry.refresh(); }).catch(function () { });
     })();
   }
 
@@ -2370,6 +2387,7 @@
         x += fld('Search scheme', inp('f_search', '', 'search', 'placeholder="e.g. Parag Parikh Flexi Cap Direct" autocomplete="off"') + '<div id="f_results"></div>');
         x += '<div class="grid2">' + fld('Scheme code', inp('f_code', h.schemeCode, 'text', 'inputmode="numeric"')) + fld('Units', inp('f_units', h.units, 'number', 'inputmode="decimal" step="any"')) + '</div>';
         x += fld('Scheme name', inp('f_name', h.name));
+        x += '<div class="grid2">' + fld('Folio number', inp('f_folio', h.folio || '', 'text', 'autocapitalize="characters" autocomplete="off" placeholder="e.g. 12345678/90"')) + fld('Broker / fund code', inp('f_msid', h.msId || '', 'text', 'autocapitalize="characters" placeholder="optional, e.g. 0P0001RK6R"')) + '</div>';
         x += '<div class="grid2">' + fld('Amount invested (₹)', inp('f_inv', h.invested, 'number', 'inputmode="decimal" step="any"')) + fld('Start date', inp('f_date', h.buyDate, 'date')) + '</div>';
         x += '<div class="preview-box" id="f_prev"></div><br>';
       } else if (type === 'fd') {
@@ -2476,7 +2494,10 @@
           if (!h.symbol || !(h.qty > 0)) return toast('Symbol and quantity are required');
         } else if (type === 'mf') {
           h.schemeCode = g('f_code'); h.name = g('f_name'); h.units = +g('f_units'); h.invested = +g('f_inv'); h.buyDate = g('f_date');
-          if (!h.schemeCode || !(h.units > 0)) return toast('Scheme and units are required');
+          h.folio = g('f_folio').replace(/\s+/g, ''); if (!h.folio) delete h.folio;
+          var msv = MFC ? MFC.normCode(g('f_msid')) : ''; if (msv && MFC.isMsCode(msv)) h.msId = msv; else if (!g('f_msid')) delete h.msId;
+          if ((!h.schemeCode && !h.msId) || !(h.units > 0)) return toast('Scheme and units are required');
+          if (h.msId && h.schemeCode) rememberMfCode(h.msId, h.schemeCode, h.name, 'user');
         } else if (type === 'fd') {
           h.bank = g('f_bank'); h.principal = +g('f_p'); h.rate = +g('f_rate'); h.startDate = g('f_start'); h.tenureMonths = +g('f_tm') || 0; h.tenureDays = +g('f_td') || 0; h.compounding = g('f_comp'); h.notes = g('f_notes'); h.fdNo = g('f_fdno'); h.nominee = (g('f_nominee') || '').trim(); h.maturityAmount = +g('f_mamt') || ''; h.remind = $('#f_rem', body).checked;
           h.maturityInstr = g('f_minstr'); if (!h.maturityInstr) delete h.maturityInstr;
@@ -2712,7 +2733,7 @@
     var defaultMember = res.memberId || defaultFolderId();
     var srcLabel0 = res.detected || '';
     var mode = res.pasted ? 'add' : 'sync';
-    var FIELDS = [['', '— ignore —'], ['symbol', 'Symbol'], ['name', 'Name'], ['isin', 'ISIN'], ['qty', 'Quantity / units'], ['avg', 'Avg price'], ['invested', 'Invested amount'], ['ltp', 'Current price'], ['value', 'Current value'], ['exchange', 'Exchange'], ['date', 'Date'], ['member', 'Member'], ['position', 'Long/short']];
+    var FIELDS = [['', '— ignore —'], ['symbol', 'Symbol'], ['name', 'Name'], ['isin', 'ISIN'], ['folio', 'Folio no.'], ['qty', 'Quantity / units'], ['avg', 'Avg price'], ['invested', 'Invested amount'], ['ltp', 'Current price'], ['value', 'Current value'], ['exchange', 'Exchange'], ['date', 'Date'], ['member', 'Member'], ['position', 'Long/short']];
     openSheet('Review import' + (res.fileName ? ' · ' + res.fileName : ''), function (body, entry) {
       function draw() {
         var x = '<div class="hint" style="margin-bottom:10px">Source: ' + esc(res.source) + ' · ' + drafts.length + ' rows found. Check every row before saving: fix symbols, quantities and prices, untick rows to skip.</div>';
@@ -2736,16 +2757,17 @@
         x += fld('How to import', '<div class="seg" id="p_mode"><button type="button" data-v="sync" class="' + (mode === 'sync' ? 'on' : '') + '">Sync (replace this source)</button><button type="button" data-v="add" class="' + (mode === 'add' ? 'on' : '') + '">Add only</button></div>');
         x += '<p class="hint" style="margin:0">' + (mode === 'sync' ? 'Sync makes this folder match the file for this source: sold holdings are removed, quantities / avg prices updated, new ones added. Holdings from other brokers are not touched. You will see a preview first.' : 'Add only: rows are added; nothing is removed or updated.') + '</p></div>';
         x += '<div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="btn sm ghost" id="p_resolve">🔎 Find symbols / scheme codes online</button><button class="btn sm ghost" id="p_addrow">+ Row</button><button class="btn sm ghost" id="p_all">Toggle all</button></div>';
-        x += '<div class="tbl-wrap cardwrap"><table class="tbl cardify edit"><thead><tr><th>✓</th><th>Type</th><th>Symbol / code</th><th>Name</th><th>Qty / units</th><th>Avg price</th><th>Exch</th><th>Side</th><th>Date</th></tr></thead><tbody>';
+        x += '<div class="tbl-wrap cardwrap"><table class="tbl cardify edit"><thead><tr><th>✓</th><th>Type</th><th>Symbol / code</th><th>Name</th><th>Qty / units</th><th>Avg price</th><th>Exch</th><th>Side</th><th>Folio</th><th>Date</th></tr></thead><tbody>';
         drafts.forEach(function (d, i) {
           x += '<tr class="' + (d.include ? '' : 'off') + '" data-r="' + i + '"><td class="ck" data-label="Include"><input type="checkbox" data-k="include"' + (d.include ? ' checked' : '') + '></td>';
           x += '<td data-label="Type"><select data-k="type"><option value="stock"' + (d.type === 'stock' ? ' selected' : '') + '>Stock</option><option value="mf"' + (d.type === 'mf' ? ' selected' : '') + '>MF</option></select></td>';
-          x += '<td data-label="Symbol / code"><input data-k="' + (d.type === 'mf' ? 'schemeCode' : 'symbol') + '" value="' + esc(d.type === 'mf' ? (d.schemeCode || '') : d.symbol) + '" placeholder="' + (d.isin ? esc(d.isin) : '') + '" style="min-width:100px"></td>';
+          x += '<td data-label="Symbol / code"><input data-k="' + (d.type === 'mf' ? 'schemeCode' : 'symbol') + '" value="' + esc(d.type === 'mf' ? (d.schemeCode || '') : d.symbol) + '" placeholder="' + esc(d.msId || d.isin || '') + '" style="min-width:100px">' + (d.msId ? '<small class="muted">fund code ' + esc(d.msId) + (d.schemeCode ? '' : ' · scheme looked up') + '</small>' : '') + '</td>';
           x += '<td data-label="Name" class="wide-cell"><input data-k="name" value="' + esc(d.name) + '" style="min-width:150px"></td>';
           x += '<td data-label="Qty / units"><input data-k="qty" type="number" step="any" value="' + esc(d.qty) + '"></td>';
           x += '<td data-label="Avg price"><input data-k="avgPrice" type="number" step="any" value="' + esc(d.avgPrice || '') + '" placeholder="' + (d.ltp ? 'LTP ' + d.ltp : '') + '"></td>';
           x += '<td data-label="Exch"><select data-k="exchange"><option' + (d.exchange !== 'BSE' ? ' selected' : '') + '>NSE</option><option' + (d.exchange === 'BSE' ? ' selected' : '') + '>BSE</option></select></td>';
           x += '<td data-label="Side"><select data-k="position"><option value="long"' + (d.position !== 'short' ? ' selected' : '') + '>Long</option><option value="short"' + (d.position === 'short' ? ' selected' : '') + '>Short</option></select></td>';
+          x += '<td data-label="Folio">' + (d.type === 'mf' ? '<input data-k="folio" value="' + esc(d.folio || '') + '" placeholder="folio no." style="min-width:90px">' : '<span class="muted">—</span>') + '</td>';
           x += '<td data-label="Date"><input data-k="date" type="date" value="' + esc(d.date) + '"></td></tr>';
         });
         x += '</tbody></table></div>';
@@ -2795,6 +2817,16 @@
         var btn = $('#p_resolve', body); btn.disabled = true; btn.textContent = 'Searching…';
         var todo = drafts.filter(function (d) { return d.include && ((d.type === 'stock' && (!d.symbol || /\s/.test(d.symbol))) || (d.type === 'mf' && !d.schemeCode)); });
         pool(todo, 3, function (d) {
+          if (d.type === 'mf' && d.msId && !d.schemeCode) {
+            var hit = MFC.lookup(d.msId, mfMap());
+            if (hit) { d.schemeCode = hit.code; if (!d.name || d.name.length < 6) d.name = hit.name; return Promise.resolve(); }
+            var nmP = d.name && d.name.length > 6 ? Promise.resolve(d.name) : yahoo('/v1/finance/search?q=' + encodeURIComponent(d.msId) + '&quotesCount=3&newsCount=0').then(function (t) { var qq = (JSON.parse(t).quotes || [])[0]; return qq ? (qq.longname || qq.shortname || '') : ''; });
+            return nmP.then(function (nm) {
+              if (!nm) return;
+              if (!d.name) d.name = MFC.expandName(nm);
+              return httpGet('https://api.mfapi.in/mf/search?q=' + encodeURIComponent(MFC.searchQuery(nm))).then(function (t) { var pk = MFC.pickScheme(JSON.parse(t), nm); if (pk && pk.sure) { d.schemeCode = pk.schemeCode; d.name = pk.schemeName; rememberMfCode(d.msId, pk.schemeCode, pk.schemeName, 'auto'); } });
+            }).catch(function () { });
+          }
           if (d.type === 'mf') {
             var q = (d.name || '').replace(/\(.*?\)/g, ' ').replace(/[-–]/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 6).join(' ');
             return httpGet('https://api.mfapi.in/mf/search?q=' + encodeURIComponent(q)).then(function (t) {
@@ -2814,7 +2846,7 @@
             if (pick) { d.symbol = pick.symbol; d.exchange = /\.BO$/.test(pick.yahoo) ? 'BSE' : 'NSE'; if (!d.name) d.name = pick.name; }
           });
         }).then(function () {
-          var miss = todo.filter(function (d) { return d.type === 'mf' ? !d.schemeCode : !d.symbol; }).length;
+          var miss = todo.filter(function (d) { return d.type === 'mf' ? !d.schemeCode && !d.msId : !d.symbol; }).length;
           toast(miss ? (todo.length - miss) + ' found, ' + miss + ' need manual entry' : 'All symbols found');
           draw();
         });
@@ -2875,6 +2907,7 @@
   function renderSettings(el) {
     var rows = [
       ['account', '☁️', 'Account & Google Drive sync', acctStatus()],
+      ['downloads', '⬇️', 'Downloads · PDF (NEW)', 'Family profile, MF statement with folio numbers, FD statement and every report as colourful PDFs · ZIP'],
       ['family', '👪', 'Persons & folders', (S.persons || []).length + ' persons · ' + S.members.length + ' folders'],
       ['manage', '👥', 'Manage profiles', 'Add, delete, move or reorder main names and sub-folders'],
       ['check', '🩺', 'Check accounts', 'Every sub-folder with broker, holdings and issues'],
@@ -2906,7 +2939,8 @@
     $$('[data-set]', el).forEach(function (b) {
       b.onclick = function () {
         var k = b.getAttribute('data-set');
-        if (k === 'family') setTab('family');
+        if (k === 'downloads') setTab('downloads');
+        else if (k === 'family') setTab('family');
         else if (k === 'manage') openManageProfiles();
         else if (k === 'check') openAccountsCheck();
         else if (k === 'nottrading') openNotTrading();
@@ -3439,13 +3473,19 @@
   // ---------------- import: snapshot sync ----------------
   function draftValid(d) {
     if (!(+d.qty > 0)) return false;
-    if (d.type === 'mf') return !!d.schemeCode;
+    if (d.type === 'mf') return !!(d.schemeCode || d.msId);
     var sym = C.cleanSymbol(d.symbol);
     return !!sym && !/\s/.test(sym);
   }
   function draftToHolding(d, memberId, source) {
     var qty = +d.qty;
-    if (d.type === 'mf') return { id: C.uid(), type: 'mf', memberId: memberId, schemeCode: String(d.schemeCode), name: d.name, isin: d.isin || '', units: qty, invested: +d.invested || (d.avgPrice ? d.avgPrice * qty : 0), buyDate: d.date || '', source: source };
+    if (d.type === 'mf') {
+      var mh = { id: C.uid(), type: 'mf', memberId: memberId, schemeCode: d.schemeCode ? String(d.schemeCode) : '', name: d.name, isin: d.isin || '', units: qty, invested: +d.invested || (d.avgPrice ? d.avgPrice * qty : 0), buyDate: d.date || '', source: source };
+      if (d.folio) mh.folio = String(d.folio).replace(/\s+/g, '');
+      if (d.msId) mh.msId = d.msId;
+      var lnav = +d.ltp || (d.value && qty ? +d.value / qty : 0); if (lnav > 0) mh.lastNav = lnav;
+      return mh;
+    }
     var sym = C.cleanSymbol(d.symbol);
     return { id: C.uid(), type: 'stock', memberId: memberId, symbol: sym, exchange: d.exchange || 'NSE', name: d.name || sym, isin: d.isin || '', qty: qty, avgPrice: +d.avgPrice || 0, buyDate: d.date || '', position: d.position === 'short' ? 'short' : 'long', source: source, lastPrice: +d.ltp || (d.value && qty ? +d.value / qty : 0) || 0, pledged: +d.pledged || 0 };
   }
@@ -3506,8 +3546,9 @@
             if (h.type === 'mf') { h.units = +x.qty; var inv = +x.invested || (x.avgPrice ? x.avgPrice * x.qty : 0); if (inv) h.invested = inv; }
             else { h.qty = +x.qty; if (+x.avgPrice > 0) h.avgPrice = +x.avgPrice; if (+x.ltp > 0) h.lastPrice = +x.ltp; else if (+x.value > 0 && +x.qty > 0) h.lastPrice = +x.value / +x.qty; }
             if (!h.isin && x.isin) h.isin = x.isin; h.source = source; counts.u++;
+            if (h.type === 'mf') { if (x.folio) h.folio = String(x.folio).replace(/\s+/g, ''); if (x.msId) h.msId = x.msId; if (!h.schemeCode && x.schemeCode) h.schemeCode = String(x.schemeCode); var ln = +x.ltp || (+x.value > 0 && +x.qty > 0 ? +x.value / +x.qty : 0); if (ln > 0) h.lastNav = ln; }
           });
-          d.unchanged.forEach(function (u) { u.h.source = source; if (!u.h.isin && u.d.isin) u.h.isin = u.d.isin; });
+          d.unchanged.forEach(function (u) { u.h.source = source; if (!u.h.isin && u.d.isin) u.h.isin = u.d.isin; if (u.h.type === 'mf') { if (u.d.folio && !u.h.folio) u.h.folio = String(u.d.folio).replace(/\s+/g, ''); if (u.d.msId && !u.h.msId) u.h.msId = u.d.msId; } });
           d.added.forEach(function (x) { S.holdings.push(draftToHolding(x, mid, source)); counts.a++; });
           var fm = member(mid); if (fm) { fm.lastImport = Date.now(); fm.lastImportSource = source; }
         });
@@ -3515,6 +3556,7 @@
         while (sheetStack.length) closeTop();
         toast((mode === 'sync' ? 'Synced: ' : 'Imported: ') + counts.a + ' added, ' + counts.u + ' updated' + (mode === 'sync' ? ', ' + counts.r + ' removed' : ''));
         if (onDone) onDone();
+        setTimeout(function () { ensureMfCodes(true); }, 400);
       }
       draw();
     }, '', { size: 'form' });
@@ -5355,7 +5397,7 @@
   function renderMfs(el) {
     var t = C.summarize(S, ctx(), scopeOpts());
     var rows = t.rows.filter(function (r) { return r.type === 'mf'; });
-    var top = '<div class="dgrid">' + assetSummaryHtml(rows, 'Mutual funds').replace('class="kpis asset-kpis"', 'class="kpis asset-kpis span2"');
+    var top = '<div class="dgrid">' + mfMigNoticeHtml() + mfPickHtml() + assetSummaryHtml(rows, 'Mutual funds').replace('class="kpis asset-kpis"', 'class="kpis asset-kpis span2"');
     if (rows.length) {
       top += '<div class="card"><h3>Returns · mutual funds</h3><div class="hero-mini">' + heroReturnsHtml(rows) + '</div></div>';
       var byP = {}; rows.forEach(function (r) { var m = member(r.memberId), p = m && person(m.personId); var k = p ? p.name : 'Unassigned'; byP[k] = (byP[k] || 0) + r.value; });
@@ -5367,8 +5409,9 @@
     renderHoldings(el, { lock: 'mf', filter: mfFilter, top: top, after: function () {
       var c = $('#mfP', el); if (c) Charts.donut(c, pi, { size: 120 });
       bindHeatCard(el, 'mfTm', rows, 'mf');
+      bindMigNotice(el); $$('[data-mspick]', el).forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); chooseMfScheme(b.getAttribute('data-mspick')); }; });
     } });
-    ensureMfRefs();
+    ensureMfRefs(); ensureMfCodes();
   }
 
   // ---------------- Fixed deposits menu (calculator view) ----------------
@@ -6228,7 +6271,7 @@
     window.addEventListener('resize', function () { clearTimeout(rzT); rzT = setTimeout(function () { var w = isWide(); if (w !== wasWide) { wasWide = w; closeDrawer(); render(true); } else if (tab === 'dashboard' || tab === 'reports') render(true); }, 200); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (sheetStack.length || $('.modal-bg') || document.body.classList.contains('drawer-open'))) window.__onBack(); });
     var qt = (location.search.match(/[?&]tab=(\w+)/) || [])[1];
-    if (qt && /^(dashboard|holdings|stocks|mfs|fds|reports|news|import|settings|family|analysis|profiles|docs|apikeys)$/.test(qt)) tab = qt;
+    if (qt && /^(dashboard|holdings|stocks|mfs|fds|reports|news|import|settings|family|analysis|profiles|docs|apikeys|downloads)$/.test(qt)) tab = qt;
     setTab(tab); renderDrawerScope(); renderInstallTop();
     acctBoot(); // 2.9.0: account sign-in screen when this device has an account
     showAppLock(); // 2.6: optional lock when the app opens (PIN always works, fingerprint optional)
@@ -6809,8 +6852,182 @@
     }, '', { size: 'wide' });
   }
 
+
+  // ======================= 2.10.0: mutual fund codes from brokers (Angel One 0P0001RK6R) =======================
+  // Codes like 0P0001RK6R are Morningstar ids of mutual funds (Yahoo: 0P0001RK6R.BO). They were saved as stocks and
+  // showed in "Not trading"; load() moves them to mutual funds once (copy kept as fp_state_v1_pre210, Undo in the
+  // Mutual funds screen). The AMFI scheme code comes from the built-in list, the scheme name in the statement, or a
+  // lookup (Yahoo fund name -> mfapi.in search). Unsure ones are picked by the user once and remembered (S.mfCodeMap).
+  var MFC = window.MfCodes;
+  function mfMap() { S.mfCodeMap = S.mfCodeMap || {}; return S.mfCodeMap; }
+  function rememberMfCode(msId, code, name, via) {
+    if (!msId || !code) return;
+    mfMap()[msId] = { code: String(code), name: name || '', via: via || 'user', at: Date.now() };
+    C.setMfMap(mfMap());
+    S.holdings.forEach(function (h) { if (h.type === 'mf' && h.msId === msId && (!h.schemeCode || via === 'user')) { h.schemeCode = String(code); if (name && (!h.name || h.name.length < 6 || via === 'user')) h.name = name; } });
+  }
+  function mfUnresolved() { var o = {}; S.holdings.forEach(function (h) { if (h.type === 'mf' && h.msId && !h.schemeCode) (o[h.msId] = o[h.msId] || []).push(h); }); return o; }
+  var mfCodeJob = null;
+  function ensureMfCodes(force) {
+    if (!MFC || mfCodeJob) return mfCodeJob || Promise.resolve();
+    if (MFC.applyMap(S, mfMap())) save();
+    var todo = mfUnresolved(), codes = Object.keys(todo);
+    CACHE.msTry = CACHE.msTry || {};
+    codes = codes.filter(function (c) { var t = CACHE.msTry[c]; return force || !t || Date.now() - t.t > 12 * 3600000; });
+    if (!codes.length) return Promise.resolve();
+    mfCodeJob = pool(codes, 2, function (code) {
+      var hName = (todo[code].filter(function (h) { return h.name && h.name.length > 6; })[0] || {}).name || '';
+      var nameP = hName ? Promise.resolve(hName) : yahoo('/v1/finance/search?q=' + encodeURIComponent(code) + '&quotesCount=3&newsCount=0').then(function (t) {
+        var j = JSON.parse(t), q = (j.quotes || []).filter(function (x) { return String(x.symbol || '').toUpperCase().indexOf(code) === 0; })[0] || (j.quotes || [])[0];
+        return q ? (q.longname || q.shortname || '') : '';
+      });
+      return nameP.then(function (nm) {
+        CACHE.msTry[code] = { t: Date.now(), name: nm };
+        if (!nm || MFC.isMsCode(nm)) return;
+        return httpGet('https://api.mfapi.in/mf/search?q=' + encodeURIComponent(MFC.searchQuery(nm))).then(function (t) {
+          var pick = MFC.pickScheme(JSON.parse(t), nm);
+          if (!pick) return;
+          if (pick.sure) rememberMfCode(code, pick.schemeCode, pick.schemeName, 'auto');
+          else CACHE.msTry[code].suggest = { code: pick.schemeCode, name: pick.schemeName };
+        });
+      }).catch(function () { CACHE.msTry[code] = { t: Date.now(), fail: 1 }; });
+    }).then(function () { mfCodeJob = null; saveCache(); save(); render(true); refreshAll(); }, function () { mfCodeJob = null; });
+    return mfCodeJob;
+  }
+  // pick the scheme for a fund code by hand (search mfapi.in); remembered for every holding / import with that code
+  function chooseMfScheme(msId, after) {
+    var hint = (CACHE.msTry || {})[msId] || {}, hs = S.holdings.filter(function (h) { return h.msId === msId; });
+    openSheet('Which mutual fund is ' + msId + '?', function (body) {
+      var x = '<p class="hint" style="margin-top:0">Your broker lists this fund only by the code <b>' + esc(msId) + '</b> (a Morningstar fund id). Pick the scheme once: the app remembers it, prices it by NAV and uses it for future imports.' + (hint.name ? ' Yahoo calls it <b>' + esc(hint.name) + '</b>.' : '') + '</p>';
+      if (hint.suggest) x += '<button type="button" class="btn block" id="ms_sug">Use: ' + esc(hint.suggest.name) + ' (AMFI ' + esc(hint.suggest.code) + ')</button>';
+      x += fld('Search scheme', inp('f_search', '', 'search', 'placeholder="e.g. HDFC Pharma Direct Growth" autocomplete="off"') + '<div id="f_results"></div>');
+      x += '<p class="hint">' + hs.length + ' holding' + (hs.length === 1 ? '' : 's') + ' with this code: ' + esc(hs.map(function (h) { return folderPathOf(h.memberId) + ' · ' + C.fmtNum(h.units, 3) + ' units'; }).join('; ')) + '</p>';
+      body.innerHTML = x;
+      var done = function (code, name) { rememberMfCode(msId, code, name, 'user'); save(); closeTop(); toast('Saved: ' + msId + ' = ' + name); render(true); refreshAll(); if (after) after(); };
+      var sb = $('#ms_sug', body); if (sb) sb.onclick = function () { done(hint.suggest.code, hint.suggest.name); };
+      bindSearch(body, function (q) {
+        return httpGet('https://api.mfapi.in/mf/search?q=' + encodeURIComponent(q)).then(function (t) { return JSON.parse(t).slice(0, 40).map(function (r) { return { title: r.schemeName, sub: 'AMFI ' + r.schemeCode, data: r }; }); });
+      }, function (r) { done(String(r.schemeCode), r.schemeName); });
+      var si = $('#f_search', body); if (si && hint.name) { si.value = MFC.searchQuery(hint.name); si.oninput(); }
+    }, '', { size: 'form' });
+  }
+  function mfMigNoticeHtml() {
+    var mg = S.settings.mfMig210;
+    if (!mg || !mg.n || mg.seen) return '';
+    var un = Object.keys(mfUnresolved()).length;
+    return '<div class="card soft span2 mig-card"><b>🔁 ' + mg.n + ' mutual fund' + (mg.n === 1 ? ' was' : 's were') + ' listed as stocks</b><div class="hint">Your broker statement (Angel One) shows funds by a code such as 0P0001RK6R. ' + (mg.n === 1 ? 'It is' : 'They are') + ' now under Mutual funds, priced by NAV, and no longer in “Not trading”.' + (un ? ' ' + un + ' still need' + (un === 1 ? 's' : '') + ' the scheme picked: tap it below.' : '') + '</div><div class="row gap mt"><button type="button" class="btn sm" data-act="migok">OK</button><button type="button" class="btn sm ghost" data-act="migundo">Undo</button></div></div>';
+  }
+  function bindMigNotice(el) {
+    $$('[data-act="migok"]', el).forEach(function (b) { b.onclick = function () { S.settings.mfMig210.seen = 1; save(); render(true); }; });
+    $$('[data-act="migundo"]', el).forEach(function (b) { b.onclick = undoMfMigration; });
+  }
+  function undoMfMigration() {
+    var raw = null; try { raw = localStorage.getItem(STATE_KEY + '_pre210'); } catch (e) { }
+    if (!raw) return toast('No copy from before the move was found');
+    var mg = S.settings.mfMig210 || {};
+    confirmBox('Put the ' + (mg.n || '') + ' fund(s) back under Stocks, exactly as before ' + (mg.at ? fmtTime(mg.at) : 'the update') + '? Other changes made since then are undone too.', function () {
+      try {
+        var old = C.migrate(JSON.parse(raw));
+        old.settings.mfMig210 = { undone: Date.now(), n: 0 };
+        old.mfCodeMap = S.mfCodeMap;
+        S = old; save(); render(); renderDrawerScope(); toast('Undone: funds are back under Stocks');
+      } catch (e) { toast('Could not undo: ' + e.message); }
+    });
+  }
+
+  // ======================= 2.10.0: Downloads (every statement and report as a colourful PDF) =======================
+  var dlScope = null, pdfLibP = null;
+  function loadScript(src) { return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = function () { rej(new Error('Could not load ' + src)); }; document.head.appendChild(s); }); }
+  function ensurePdfLib() {
+    if (window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API.autoTable && window.DUGAR_PDF_FONTS) return Promise.resolve();
+    if (!pdfLibP) pdfLibP = loadScript('lib/jspdf.umd.min.js').then(function () { return loadScript('lib/jspdf.plugin.autotable.min.js'); }).then(function () { return window.DUGAR_PDF_FONTS ? null : loadScript('lib/pdf-fonts.js'); })
+      .catch(function (e) { pdfLibP = null; throw e; });
+    return pdfLibP;
+  }
+  function dlScopeVal() {
+    if (!dlScope) dlScope = memberFilter ? { type: 'folder', id: memberFilter } : (personFilter ? { type: 'person', id: personFilter } : { type: 'family' });
+    if (dlScope.type === 'person' && !person(dlScope.id)) dlScope = { type: 'family' };
+    if (dlScope.type === 'folder' && !member(dlScope.id)) dlScope = { type: 'family' };
+    return dlScope;
+  }
+  function pdfEnv(withDocs) {
+    var dp = withDocs && window.Vault ? Vault.listDocs().then(function (l) { return l.map(function (d) { return { id: d.id, name: d.name, type: d.type, size: d.size, personId: d.personId, holdingId: d.holdingId, folder: d.folder, added: d.added, trashAt: d.trashAt }; }); }).catch(function () { return []; }) : Promise.resolve([]);
+    return dp.then(function (docs) {
+      return {
+        S: S, quotes: CACHE.quotes, navs: CACHE.navs, stats: CACHE.stats || {}, vol3m: CACHE.vol3m || {}, refreshed: !!CACHE.lastRefresh,
+        events: CACHE.events ? evList() : null, dividends: divIncome(), now: Date.now(), docs: docs,
+        folderLabel: function (mid) { var m = member(mid); return m ? folderLabel(m) : 'No folder'; },
+        sectorOf: function (ys, sym) { return sectorOf(ys, sym); },
+        insights: function (ids) { return A.insights(S, ctxFull(), { memberIds: ids || undefined, events: evList(), dividends: divIncome() }); }
+      };
+    });
+  }
+  function pdfColors() { var cs = getComputedStyle(document.documentElement); return { accent: cs.getPropertyValue('--accent').trim(), accent2: cs.getPropertyValue('--accent2').trim() }; }
+  function canShareFiles() { try { return !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] })); } catch (e) { return false; } }
+  function shareOrSave(blob, name, mime, share) {
+    if (share && canShareFiles()) {
+      var f = new File([blob], name, { type: mime });
+      return navigator.share({ files: [f], title: name }).catch(function (e) { if (e && e.name !== 'AbortError') { downloadBlob(blob, name); toast('Saved ' + name); } });
+    }
+    downloadBlob(blob, name); toast('⬇ Saved ' + name + ' (Downloads folder)');
+    return Promise.resolve();
+  }
+  // items: catalog entries; mode: 'one' | 'combined' | 'zip'
+  function makePdf(items, mode, share) {
+    var sens = items.some(function (i) { return i.sensitive; });
+    var go = function () {
+      toast('Making PDF' + (items.length > 1 ? 's (' + items.length + ')' : '') + '…');
+      ensurePdfLib().then(function () { return pdfEnv(items.some(function (i) { return i.id === 'docs'; })); }).then(function (env) {
+        var sc = dlScopeVal(), fresh = PdfDocs.catalog(env, sc), byId = {}; fresh.forEach(function (f) { byId[f.id] = f; });
+        var docs = items.map(function (i) { return (byId[i.id] || i).build(); }).filter(Boolean), col = pdfColors(), o = { accent: col.accent, accent2: col.accent2, now: env.now };
+        var who = PdfDocs.scopeName(env, sc).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), day = isoDay(new Date());
+        if (mode === 'zip') {
+          var files = docs.map(function (d, i) { return { name: ('0' + (i + 1)).slice(-2) + '-' + d.file, data: PdfDocs.toBytes([d], o) }; });
+          return shareOrSave(new Blob([PdfDocs.zip(files)], { type: 'application/zip' }), 'Dugar-Portfolio-' + who + '-' + day + '.zip', 'application/zip', share);
+        }
+        var name = mode === 'combined' ? 'Dugar-Portfolio-all-' + who + '-' + day + '.pdf' : docs[0].file;
+        return shareOrSave(PdfDocs.toBlob(docs, o), name, 'application/pdf', share);
+      }).catch(function (e) { toast('Could not make the PDF: ' + e.message); });
+    };
+    if (sens) requirePin('Downloads include PAN, Aadhaar and bank details (masked).', go); else go();
+  }
+  function renderDownloads(el) {
+    var sc = dlScopeVal(), share = canShareFiles();
+    var env0 = { S: S, quotes: CACHE.quotes, navs: CACHE.navs, stats: CACHE.stats || {}, now: Date.now(), folderLabel: function (mid) { var m = member(mid); return m ? folderLabel(m) : 'No folder'; } };
+    var items = PdfDocs.catalog(env0, sc);
+    var opts = '<option value="family">👪 Whole family</option>' + (S.persons || []).map(function (p) {
+      var fs = personFolders(p.id); if (!fs.length && !(p.profile && Object.keys(p.profile).length)) return '';
+      return '<optgroup label="' + esc(p.name) + '"><option value="person:' + esc(p.id) + '"' + (sc.type === 'person' && sc.id === p.id ? ' selected' : '') + '>👤 ' + esc(p.name) + ' (all sub-folders)</option>' + fs.map(function (m) { return '<option value="folder:' + esc(m.id) + '"' + (sc.type === 'folder' && sc.id === m.id ? ' selected' : '') + '>📁 ' + esc(folderLabel(m)) + '</option>'; }).join('') + '</optgroup>';
+    }).join('');
+    var x = '<div class="card hero dl-hero"><div class="lbl">Downloads · PDF, made on this phone</div><div class="big">' + items.length + ' documents</div><div class="hint" style="color:rgba(255,255,255,.85)">Profiles, statements (with folio numbers) and every report, in a colourful PDF. Nothing is uploaded.</div>' +
+      '<div class="field mt"><label style="color:#fff">For</label><select id="dl_scope">' + opts + '</select></div>' +
+      '<div class="row gap wrap mt"><button type="button" class="btn grow dl-all" id="dl_all">⬇ Download all · one PDF</button><button type="button" class="btn ghost grow dl-zip" id="dl_zip">🗜 All as ZIP (separate PDFs)</button>' + (share ? '<button type="button" class="btn ghost grow dl-zip" id="dl_share">📤 Share all</button>' : '') + '</div></div>';
+    var groups = {}, order = [];
+    items.forEach(function (it) { if (!groups[it.group]) { groups[it.group] = []; order.push(it.group); } groups[it.group].push(it); });
+    var gi = { Profiles: '🪪', Statements: '📑', Reports: '📊', Documents: '📁' };
+    order.forEach(function (g) {
+      x += '<div class="section-title">' + gi[g] + ' ' + esc(g) + '</div><div class="card dl-list">' + groups[g].map(function (it) {
+        return '<div class="dl-row"><span class="dl-ic">📄</span><span class="grow"><b>' + esc(it.title) + (it.sensitive ? ' <span class="badge">🔒 PIN</span>' : '') + '</b><small>' + esc(it.desc) + '</small></span>' +
+          '<span class="dl-btns"><button type="button" class="btn sm" data-dl="' + esc(it.id) + '" aria-label="Download ' + esc(it.title) + '">⬇ PDF</button>' + (share ? '<button type="button" class="icon-btn sm" data-dls="' + esc(it.id) + '" aria-label="Share">📤</button>' : '') + '</span></div>';
+      }).join('') + '</div>';
+    });
+    x += '<p class="hint">PAN, Aadhaar, bank account, client and DP numbers are masked in every PDF (last 4 digits shown). Values use the prices and NAVs last loaded: tap ⟳ first for today\'s. On Android the file goes to your Downloads folder; use 📤 to send it on WhatsApp or email.</p>';
+    el.innerHTML = x;
+    var byId = {}; items.forEach(function (it) { byId[it.id] = it; });
+    $('#dl_scope', el).onchange = function () { var v = this.value, i = v.indexOf(':'); dlScope = i < 0 ? { type: 'family' } : { type: v.slice(0, i), id: v.slice(i + 1) }; render(true); };
+    $$('[data-dl]', el).forEach(function (b) { b.onclick = function () { makePdf([byId[b.getAttribute('data-dl')]], 'one', false); }; });
+    $$('[data-dls]', el).forEach(function (b) { b.onclick = function () { makePdf([byId[b.getAttribute('data-dls')]], 'one', true); }; });
+    $('#dl_all', el).onclick = function () { makePdf(items, 'combined', false); };
+    $('#dl_zip', el).onclick = function () { makePdf(items, 'zip', false); };
+    var sh = $('#dl_share', el); if (sh) sh.onclick = function () { makePdf(items, 'combined', true); };
+  }
+  function mfPickHtml() {
+    var un = mfUnresolved(), ks = Object.keys(un); if (!ks.length) return '';
+    return '<div class="card span2"><h3 style="margin:0 0 6px">🔎 Funds to confirm <span class="muted small">' + ks.length + '</span></h3><div class="hint" style="margin-bottom:6px">Shown by the broker only as a fund code. Valued at the statement price until the scheme is known.</div>' + ks.map(function (k) { var hs = un[k], nm = (hs[0].name || ((CACHE.msTry || {})[k] || {}).name || ''); return '<div class="list-item"><div class="grow"><div class="li-title">' + esc(nm || 'Fund ' + k) + '</div><div class="li-sub">' + esc(k) + ' · ' + hs.length + ' holding' + (hs.length === 1 ? '' : 's') + '</div></div><button type="button" class="btn sm" data-mspick="' + esc(k) + '">Choose scheme</button></div>'; }).join('') + '</div>';
+  }
   window.__app = { secure: function () { return window.Secure; }, live: function () { return LIVE; }, setCls: function (c) { setClsFilter(c); }, sectorOf: function (ys, sym) { return sectorOf(ys, sym); }, appLocked: function () { return appLocked; }, unlockKeys: function (cb) { unlockKeys(cb); }, state: function () { return S; }, openForm: function (t, h) { openForm(t, h); }, refreshAll: refreshAll, httpGet: httpGet, exchangeQuote: exchangeQuote, EX: EX, setScope: setScope, setTab: function (t) { setTab(t); }, openProfile: function (id) { openProfile(id); }, openSyncPreview: openSyncPreview, openPreview: function (r) { openPreview(r); }, openStockSheet: function (id, o) { openStockSheet(id, o); }, setHoldView: function (v) { S.settings.holdView = v; render(); }, cache: function () { return CACHE; } };
   Object.assign(window.__app, { openAccountsCheck: function (pid) { openAccountsCheck(pid); }, openManageProfiles: function () { openManageProfiles(); }, addProfile: function () { addProfileForm(); }, audit: function () { return accountsAudit(true); }, undoLast: function (q) { undoLast(q); }, snaps: function () { return snapList().map(function (r) { return r.label; }); }, editSubFolder: function (id) { editSubFolder(id); }, deleteProfile: function (id) { deleteProfileFlow(id); }, deleteFolder: function (id) { deleteFolderFlow(id); }, moveHoldings: function (id) { moveHoldingsFlow(id); }, folderLabel: function (id) { return folderLabel(member(id)); } });
+  Object.assign(window.__app, { makePdf: function (ids, mode) { var env0 = { S: S, quotes: CACHE.quotes, navs: CACHE.navs, now: Date.now() }; var it = PdfDocs.catalog(env0, dlScopeVal()).filter(function (x) { return ids.indexOf(x.id) >= 0; }); makePdf(it, mode || 'one'); }, pdfBlob: function (ids, scope) { return ensurePdfLib().then(function () { return pdfEnv(true); }).then(function (env) { var c = PdfDocs.catalog(env, scope || { type: 'family' }).filter(function (x) { return ids.indexOf(x.id) >= 0; }); var col = pdfColors(); return PdfDocs.toBlob(c.map(function (x) { return x.build(); }), { accent: col.accent, accent2: col.accent2 }); }); }, setDlScope: function (s) { dlScope = s; }, ensureMfCodes: ensureMfCodes, chooseMfScheme: chooseMfScheme });
   Object.assign(window.__app, { openNotTrading: function () { openNotTrading(); }, openRenewedFd: function (id) { openRenewedFd(id); }, goDest: function (id) { goDest(id); }, pinToPanel: function (id) { pinToPanel(id); }, navDests: function () { return navDests(); } });
   Object.assign(window.__app, { openOrganise: function () { openOrganise(); }, scopeActions: function (v) { scopeActions(v); }, undoOrganise: function () { undoLast(); }, openAppearance: function () { openAppearance(); }, suggestions: function () { return organiseSuggestions(); }, drawerEdit: function (on) { drawerEdit = !!on; renderDrawerScope(); } });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
