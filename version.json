@@ -1,13 +1,23 @@
 {
-  "version": "2.9.0",
+  "version": "2.10.0",
   "notes": [
-    "Accounts with encrypted Google Drive sync, no Dugar server: choose a User ID, sign in with your Gmail (Google checks it is yours and verified) and set a password. Your whole portfolio is encrypted on the phone and saved only in a hidden app folder of your own Google Drive.",
-    "A Recovery Key is shown once when you create the account: copy it, download it or email it to yourself. It is the only way back in if you forget the password (sign-in screen › Forgot password?).",
-    "The app opens with a sign-in screen (User ID + password, or fingerprint / Face ID on that device). Changes are saved to Drive by themselves a few seconds later; when you open the app, a newer copy from another device is loaded. If both changed, you choose which copy to keep. Settings › Account: Sync now, Restore from Drive, Sign out.",
-    "New phone or computer: Account › I already have an account, sign in with Google and enter your password. Forgot User ID? Sign in with Google: it is shown and can be emailed to your Gmail.",
-    "Without an account everything works as before, only on this device."
+    "New Downloads screen (side menu, Settings and a Home tile): one place to download everything as colourful PDFs made on the phone, nothing uploaded. Choose Whole family, one person or one sub-folder.",
+    "Download: Whole family full profile (persons, sub-folders, brokers, net worth split, holdings summary), each person's personal details and holdings (PAN, Aadhaar, bank and demat numbers masked, last 4 shown), Mutual fund statement with folio numbers and XIRR, Fixed deposit statement (bank, FD no., holder, nominee, maturity, renewal), stocks, other assets, all holdings, every report (net worth & returns, gainers / losers, volume, 52-week, all-time high, non-performers, biggest holdings, events & dividends, new listings, not trading, insights, sector, market cap, asset mix, FD ladder, income, tax view) and an index of your Documents.",
+    "Download all as one combined PDF or as a ZIP of separate PDFs; Share sends a PDF straight to WhatsApp or email where the phone supports it. PDFs have a coloured header, coloured section titles, striped tables, green / red gains and losses, totals, page numbers and the ₹ sign with lakh formatting.",
+    "Mutual fund folio numbers: kept for every fund (read from CAS / RTA / broker statements with a folio column, or typed in the fund's Edit form) and shown on the fund rows, in each holder's line and in every MF PDF. The same scheme in two folios stays as two holdings.",
+    "Angel One fix: codes like 0P0001RK6R are mutual funds (Morningstar fund ids), not shares. They are now imported as mutual funds, and ones already saved as stocks are moved to Mutual funds once (Undo on the Mutual funds screen). 0P0001RK6R = HDFC Pharma and Healthcare Fund - Direct Plan - Growth (AMFI 152082). Other codes are looked up automatically; if a fund cannot be matched for sure you pick the scheme once and the app remembers it. They are priced by NAV and no longer appear in Not trading."
   ],
   "history": [
+    {
+      "version": "2.10.0",
+      "notes": [
+        "New Downloads screen (side menu, Settings and a Home tile): one place to download everything as colourful PDFs made on the phone, nothing uploaded. Choose Whole family, one person or one sub-folder.",
+        "Download: Whole family full profile (persons, sub-folders, brokers, net worth split, holdings summary), each person's personal details and holdings (PAN, Aadhaar, bank and demat numbers masked, last 4 shown), Mutual fund statement with folio numbers and XIRR, Fixed deposit statement (bank, FD no., holder, nominee, maturity, renewal), stocks, other assets, all holdings, every report (net worth & returns, gainers / losers, volume, 52-week, all-time high, non-performers, biggest holdings, events & dividends, new listings, not trading, insights, sector, market cap, asset mix, FD ladder, income, tax view) and an index of your Documents.",
+        "Download all as one combined PDF or as a ZIP of separate PDFs; Share sends a PDF straight to WhatsApp or email where the phone supports it. PDFs have a coloured header, coloured section titles, striped tables, green / red gains and losses, totals, page numbers and the ₹ sign with lakh formatting.",
+        "Mutual fund folio numbers: kept for every fund (read from CAS / RTA / broker statements with a folio column, or typed in the fund's Edit form) and shown on the fund rows, in each holder's line and in every MF PDF. The same scheme in two folios stays as two holdings.",
+        "Angel One fix: codes like 0P0001RK6R are mutual funds (Morningstar fund ids), not shares. They are now imported as mutual funds, and ones already saved as stocks are moved to Mutual funds once (Undo on the Mutual funds screen). 0P0001RK6R = HDFC Pharma and Healthcare Fund - Direct Plan - Growth (AMFI 152082). Other codes are looked up automatically; if a fund cannot be matched for sure you pick the scheme once and the app remembers it. They are priced by NAV and no longer appear in Not trading."
+      ]
+    },
     {
       "version": "2.9.0",
       "notes": [
