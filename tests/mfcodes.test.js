@@ -91,4 +91,61 @@ check('re-import after migration updates the fund (matched by code), no duplicat
   var d = C.snapshotDiff(existing, drafts);
   assert.strictEqual(d.added.length, 0); assert.strictEqual(d.updated.length, 1); assert.strictEqual(d.removed.length, 0);
 });
+
+// ---------- 2.10.1 ----------
+function angelState() {
+  return { settings: { mfMig210: { at: 1, n: 1, ids: ['a1'] } }, holdings: [
+    { id: 'a1', type: 'mf', memberId: 'rj', msId: '0P0001RK6R', schemeCode: '152082', name: 'HDFC Pharma and Healthcare Fund - Direct Plan - Growth Option', units: 100, invested: 1500, migratedFrom: 'stock' },
+    { id: 'a2', type: 'stock', memberId: 'rj', symbol: '0p0000xva0.bo', name: '0P0000XVA0', qty: 40, avgPrice: 200, source: 'Angel One' },
+    { id: 'a3', type: 'stock', memberId: 'rj', symbol: 'BSE: 0P0000YWL1', isin: '', name: '', qty: 300, avgPrice: 60, source: 'Angel One' },
+    { id: 'a4', type: 'stock', memberId: 'rj2', symbol: '', isin: '0P0001ZZZZ', name: 'Some AMC Flexi Cap Dir Gr', qty: 12.5, avgPrice: 80, source: 'Angel One' },
+    { id: 'a5', type: 'stock', memberId: 'rj2', symbol: 'INF179KC1HN2', isin: 'INF179KC1HN2', name: 'HDFC Mid Cap Fund - Direct Plan - Growth', qty: 7, avgPrice: 150, source: 'Angel One' },
+    { id: 'a6', type: 'stock', memberId: 'rj2', symbol: 'Axis Small Cap Fund Direct Growth', name: 'Axis Small Cap Fund Direct Growth', qty: 9, avgPrice: 90, source: 'Angel One' },
+    { id: 's1', type: 'stock', memberId: 'rj', symbol: 'RELIANCE', isin: 'INE002A01018', name: 'Reliance Industries Ltd', qty: 10, avgPrice: 2500 },
+    { id: 's2', type: 'stock', memberId: 'rj', symbol: 'NIFTYBEES', isin: 'INF204KB14I2', name: 'Nippon India ETF Nifty BeES', qty: 10, avgPrice: 250 }] };
+}
+check('2.10.1: five Angel One rows in different formats (after a 2.10.0 run that moved only one) all become mutual funds', function () {
+  var S = angelState(), r = M.reclassify(S, {});
+  assert.deepStrictEqual(r.moved.map(function (h) { return h.id; }), ['a2', 'a3', 'a4', 'a5', 'a6']);
+  var by = {}; S.holdings.forEach(function (h) { by[h.id] = h; });
+  ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'].forEach(function (id) { assert.strictEqual(by[id].type, 'mf', id); });
+  assert.strictEqual(by.s1.type, 'stock'); assert.strictEqual(by.s2.type, 'stock');
+  assert.strictEqual(by.a2.msId, '0P0000XVA0'); assert.strictEqual(by.a2.schemeCode, '118825'); // Mirae Asset Large Cap Direct Growth (bundled)
+  assert.strictEqual(by.a3.msId, '0P0000YWL1'); assert.strictEqual(by.a3.schemeCode, '122639'); // Parag Parikh Flexi Cap Direct Growth
+  assert.strictEqual(by.a4.msId, '0P0001ZZZZ'); assert.strictEqual(by.a4.schemeCode, ''); assert.strictEqual(by.a4.name, 'Some AMC Flexi Cap Dir Gr');
+  assert.strictEqual(by.a5.isin, 'INF179KC1HN2');
+  assert.strictEqual(by.a6.name, 'Axis Small Cap Fund Direct Growth'); assert.strictEqual(M.fundKey(by.a6), 'N:AXIS SMALL CAP FUND DIRECT GROWTH');
+});
+check('2.10.1: runs again on every open (no one-time flag), idempotent, keeps undone holdings as stocks', function () {
+  var S = angelState(); M.reclassify(S, {});
+  assert.strictEqual(M.reclassify(S, {}).moved.length, 0);
+  S.holdings.push({ id: 'n1', type: 'stock', memberId: 'rj', symbol: 'F00000XXXX', qty: 5, avgPrice: 10 }); // new import later
+  assert.strictEqual(M.reclassify(S, {}).moved.length, 1);
+  S.holdings.push({ id: 'k1', type: 'stock', memberId: 'rj', symbol: '0P0000AAAA', qty: 5, avgPrice: 10, keepStock: 1 });
+  assert.strictEqual(M.reclassify(S, {}).moved.length, 0);
+  // with a price check: a fund-like name whose symbol has an NSE quote stays a stock
+  var T = { holdings: [{ id: 'x', type: 'stock', symbol: 'GROWWFUND', name: 'Growth Fund Ltd', qty: 1, avgPrice: 1 }, { id: 'y', type: 'stock', symbol: 'ABCGR', name: 'ABC Equity Fund Direct Growth', qty: 1, avgPrice: 1 }] };
+  M.reclassify(T, {}, function (h) { return h.symbol === 'GROWWFUND'; });
+  assert.strictEqual(T.holdings[0].type, 'stock'); assert.strictEqual(T.holdings[1].type, 'mf');
+});
+check('2.10.1: a stock copy that duplicates an MF re-imported into the same folder is dropped', function () {
+  var S = { holdings: [{ id: 'm', type: 'mf', memberId: 'f', msId: '0P0000XVKR', units: 40, invested: 8000 }, { id: 'old', type: 'stock', memberId: 'f', symbol: '0P0000XVKR', qty: 40, avgPrice: 200 }] };
+  var r = M.reclassify(S, {}); assert.deepStrictEqual(r.dropped, ['old']); assert.strictEqual(S.holdings.length, 1);
+});
+check('2.10.1: a picked / looked-up scheme is remembered (persisted map) and applied to every holding and future import', function () {
+  var S = angelState(); M.reclassify(S, {});
+  var map = { '0P0001ZZZZ': { code: '999001', name: 'Some AMC Flexi Cap Fund - Direct Plan - Growth' }, 'N:AXIS SMALL CAP FUND DIRECT GROWTH': { code: '125354', name: 'Axis Small Cap Fund - Direct Plan - Growth' } };
+  var saved = JSON.parse(JSON.stringify(map)); // survives a reload as S.mfCodeMap
+  assert.strictEqual(M.applyMap(S, saved), 2);
+  var by = {}; S.holdings.forEach(function (h) { by[h.id] = h; });
+  assert.strictEqual(by.a4.schemeCode, '999001'); assert.strictEqual(by.a6.schemeCode, '125354');
+  var d = M.fixDraft({ symbol: '0P0001ZZZZ.BO', name: '0P0001ZZZZ', qty: 3, type: 'stock' }, saved);
+  assert.deepStrictEqual([d.type, d.schemeCode, d.msId], ['mf', '999001', '0P0001ZZZZ']);
+});
+check('2.10.1: picker keeps plan and option (no IDCW / institutional for a Growth fund)', function () {
+  var r = [{ schemeCode: 1, schemeName: 'UTI - Liquid Fund - Direct Plan - Flexi IDCW' }, { schemeCode: 3, schemeName: 'UTI Liquid Fund - Institutional Plan - Growth' }, { schemeCode: 2, schemeName: 'UTI Liquid Fund - Direct Plan - Growth' }];
+  var p = M.pickScheme(r, 'UTI Liquid Dir Gr'); assert.strictEqual(p.schemeCode, '2'); assert.ok(p.sure);
+  assert.ok(!M.pickScheme([{ schemeCode: 1, schemeName: 'X Fund - Direct Plan - IDCW' }], 'X Dir Gr').sure);
+  assert.ok(Object.keys(M.BUNDLED).length > 200);
+});
 console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);
