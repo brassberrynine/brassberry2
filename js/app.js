@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.11.1';
+  var APP_VERSION = '2.11.2';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
   var WEB = !(Bridge && Bridge.httpGet) && !!window.WebNet;
@@ -7159,6 +7159,10 @@
   // Resolution chain: remembered / built-in map -> scheme name in the statement -> Yahoo fund name -> mfapi.in search.
   function ensureMfCodes(force) {
     if (!MFC || mfCodeJob) return mfCodeJob || Promise.resolve();
+    // 2.11.2: 0P0000XWAT (Yahoo: ICICI Prudential Large Cap Dir Gr) was mapped to Large & Mid Cap (120596) by mistake
+    var fx = 0; S.holdings.forEach(function (h) { if (h.type === 'mf' && MFC.fundKey(h) === '0P0000XWAT' && String(h.schemeCode) === '120596') { h.schemeCode = '120586'; h.name = 'ICICI Prudential Large Cap Fund (erstwhile Bluechip Fund) - Direct Plan - Growth'; fx = 1; } });
+    var mm = mfMap(); if (mm['0P0000XWAT'] && mm['0P0000XWAT'].code === '120596' && mm['0P0000XWAT'].via !== 'user') { delete mm['0P0000XWAT']; fx = 1; }
+    if (fx) { C.setMfMap(mm); save(); }
     if (MFC.applyMap(S, mfMap())) save();
     var todo = mfUnresolved(), codes = Object.keys(todo);
     CACHE.msTry = CACHE.msTry || {};

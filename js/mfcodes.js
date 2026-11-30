@@ -166,7 +166,7 @@
     '0P0000XW95': { code: '120038', name: "HSBC Liquid Fund - Regular Plan - Direct" },
     '0P0000XW9A': { code: '120030', name: "HSBC Large Cap Fund - Direct Plan - Growth" },
     '0P0000XW9L': { code: '120046', name: "HSBC Flexi Cap Fund - Direct Plan - Growth" },
-    '0P0000XWAT': { code: '120596', name: "ICICI Prudential Large & Mid Cap Fund - Direct Plan - Growth" },
+    '0P0000XWAT': { code: '120586', name: "ICICI Prudential Large Cap Fund (erstwhile Bluechip Fund) - Direct Plan - Growth" },
     '0P0000XYOA': { code: '118620', name: "Edelweiss ELSS Tax Saver Fund - Direct Plan - Growth" },
     '0P0000YU94': { code: '122389', name: "Motilal Oswal Focused Fund - Direct Plan - Growth" },
     '0P0000YWL0': { code: '122640', name: "Parag Parikh Flexi Cap Fund - Regular Plan - Growth" },
