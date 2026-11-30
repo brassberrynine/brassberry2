@@ -1,11 +1,29 @@
 {
-  "version": "2.10.1",
+  "version": "2.11.0",
   "notes": [
-    "Angel One mutual funds fixed for good: every fund code (0P..., F0000..., also with .BO / BSE: / lowercase, in the symbol or ISIN column), MF ISINs (INF...) and scheme names (\"... Fund Direct Growth\") saved as stocks are moved to Mutual funds in every folder. The check now runs every time the app opens, loads from Drive, restores a backup or imports a statement, not only once. Undo on the Mutual funds screen puts moved funds back and they stay as stocks.",
-    "Scheme lookup: built-in list of about 300 common Indian fund codes, then the scheme name in the statement, then the Yahoo Finance fund name matched on mfapi.in (same Direct / Regular plan and Growth / IDCW option). A match is remembered so it is never asked again; NAV comes from AMFI / mfapi.in.",
-    "Funds the app cannot match for sure stay under Mutual funds (never stocks) and are listed in a highlighted \"Funds to confirm\" card on Home and on the Mutual funds screen: tap Use for the suggested scheme or Search to pick it once. A fund's scheme can be changed later from its screen (Change scheme)."
+    "DP ID and Client ID for every broker account (Kotak, ICICI Direct, Mehta Equities, Angel One, Zerodha, IFA Planet…): add them in a sub-folder's Name / broker / DP ID form. NSDL (IN + 6 digits + 8-digit client ID) or CDSL (16-digit BO ID, split by itself) is detected; a format that looks wrong only shows a warning. Imported statements and CAS fill them in, and IDs already saved from earlier imports are split automatically.",
+    "The DP ID and Client ID are shown on Check accounts (with an 'Add DP ID' reminder), on each person's screen and profile, and in the profile / family PDFs. The client ID is masked to the last 4 digits (tap to reveal in the app).",
+    "Mutual funds now show their broker / platform (Angel One, Zerodha Coin, IFA Planet, Direct · CAMS / KFintech…), taken from the sub-folder's broker and changeable in the fund's Edit form. You'll see it on the fund rows, as filter chips and a 'By broker / platform' card on the Mutual funds screen, in the new Reports › MF by broker, in each person's profile and in the MF statement PDF.",
+    "Reports in the side menu: a new 'All reports' group lists every report and analysis view (52-week high / low, top movers, volume, all-time high / low and the rest). Tap 📌 on any of them, or on a report's own page, to add it to the side panel.",
+    "Volume report: a new 'Volume shockers' list shows stocks trading at 2× or more of their 3-month average volume today, plus a 'Volume vs average' table for all your stocks.",
+    "Search: the 🔍 button in the top bar, at the top of the side menu and on the side panel searches stocks, mutual funds (also by folio or broker), FDs, people, sub-folders (also by DP ID), screens and reports. Tap a result to open it. On a computer, Ctrl+K or / opens it too.",
+    "The side panel is bigger, with larger tiles, icons and labels and an easier-to-tap edge handle. It has a frosted 'liquid glass' look in light and dark themes (plain solid colour where the browser can't blur, or when reduced transparency is on).",
+    "New app icon: a red charging bull, used on the home screen, splash, side menu and sign-in screens."
   ],
   "history": [
+    {
+      "version": "2.11.0",
+      "notes": [
+        "DP ID and Client ID for every broker account (Kotak, ICICI Direct, Mehta Equities, Angel One, Zerodha, IFA Planet…): add them in a sub-folder's Name / broker / DP ID form. NSDL (IN + 6 digits + 8-digit client ID) or CDSL (16-digit BO ID, split by itself) is detected; a format that looks wrong only shows a warning. Imported statements and CAS fill them in, and IDs already saved from earlier imports are split automatically.",
+        "The DP ID and Client ID are shown on Check accounts (with an 'Add DP ID' reminder), on each person's screen and profile, and in the profile / family PDFs. The client ID is masked to the last 4 digits (tap to reveal in the app).",
+        "Mutual funds now show their broker / platform (Angel One, Zerodha Coin, IFA Planet, Direct · CAMS / KFintech…), taken from the sub-folder's broker and changeable in the fund's Edit form. You'll see it on the fund rows, as filter chips and a 'By broker / platform' card on the Mutual funds screen, in the new Reports › MF by broker, in each person's profile and in the MF statement PDF.",
+        "Reports in the side menu: a new 'All reports' group lists every report and analysis view (52-week high / low, top movers, volume, all-time high / low and the rest). Tap 📌 on any of them, or on a report's own page, to add it to the side panel.",
+        "Volume report: a new 'Volume shockers' list shows stocks trading at 2× or more of their 3-month average volume today, plus a 'Volume vs average' table for all your stocks.",
+        "Search: the 🔍 button in the top bar, at the top of the side menu and on the side panel searches stocks, mutual funds (also by folio or broker), FDs, people, sub-folders (also by DP ID), screens and reports. Tap a result to open it. On a computer, Ctrl+K or / opens it too.",
+        "The side panel is bigger, with larger tiles, icons and labels and an easier-to-tap edge handle. It has a frosted 'liquid glass' look in light and dark themes (plain solid colour where the browser can't blur, or when reduced transparency is on).",
+        "New app icon: a red charging bull, used on the home screen, splash, side menu and sign-in screens."
+      ]
+    },
     {
       "version": "2.10.1",
       "notes": [
