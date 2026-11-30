@@ -1,9 +1,15 @@
 {
-  "version": "2.11.1",
+  "version": "2.11.2",
   "notes": [
-    "HDFC Defence Fund (Angel One code 0P0001QYWR) is now recognised straight away as HDFC Defence Fund - Direct Plan - Growth (AMFI 151750) and priced by NAV, instead of waiting on a lookup."
+    "Fix: ICICI Prudential Large Cap Fund Direct Growth (Angel One code 0P0000XWAT) was shown as ICICI Prudential Large & Mid Cap. It is now the right scheme (AMFI 120586), and holdings already saved with the wrong scheme are corrected when the app opens."
   ],
   "history": [
+    {
+      "version": "2.11.2",
+      "notes": [
+        "Fix: ICICI Prudential Large Cap Fund Direct Growth (Angel One code 0P0000XWAT) was shown as ICICI Prudential Large & Mid Cap. It is now the right scheme (AMFI 120586), and holdings already saved with the wrong scheme are corrected when the app opens."
+      ]
+    },
     {
       "version": "2.11.1",
       "notes": [
