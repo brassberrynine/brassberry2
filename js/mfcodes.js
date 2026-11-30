@@ -275,6 +275,7 @@
     '0P0001QBAT': { code: '151290', name: "HSBC Multi Cap Fund - Direct Plan - Growth" },
     '0P0001QFHZ': { code: '151412', name: "Mirae Asset Flexi Cap Fund - Direct Plan - Growth" },
     '0P0001QFI2': { code: '151414', name: "Mirae Asset Flexi Cap Fund - Regular Plan - Growth" },
+    '0P0001QYWR': { code: '151750', name: "HDFC Defence Fund - Direct Plan - Growth Option" },
     '0P0001R76D': { code: '151804', name: "HDFC Consumption Fund - Direct Plan - Growth Option" },
     '0P0001R7JW': { code: '151824', name: "Canara Robeco Multi Cap Fund - Direct Plan - Growth Option" },
     '0P0001RARX': { code: '151881', name: "Kotak Quant Fund - Direct Plan - Growth" },
