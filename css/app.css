@@ -1736,3 +1736,20 @@ html[data-theme="gadget"] .drawer .ds-chip.on, html[data-theme="gadget"] .drawer
 .pw-meter i.pw-s3, .pw-meter i.pw-s4 { background: var(--gain); }
 .rk-card { border: 1px solid var(--accent); }
 .rk-key { font: 600 17px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .5px; word-break: break-all; padding: 10px; margin: 8px 0; background: var(--card); border-radius: 10px; text-align: center; user-select: all; }
+
+/* 2.10.0 Downloads (PDF) + mutual fund codes / folio */
+.dl-hero select { width: 100%; background: rgba(255,255,255,.95); color: #1b2233; border: 0; border-radius: 10px; padding: 10px; font-weight: 600; }
+.dl-hero .btn.dl-all { background: #fff; color: var(--accent); }
+.dl-hero .btn.dl-zip { background: rgba(255,255,255,.16); color: #fff; border: 1px solid rgba(255,255,255,.45); }
+.dl-list { padding: 4px 12px; }
+.dl-row { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.dl-row:last-child { border-bottom: 0; }
+.dl-row .grow { min-width: 0; }
+.dl-row b { display: block; font-size: 14.5px; line-height: 1.3; }
+.dl-row small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; line-height: 1.35; }
+.dl-ic { width: 36px; height: 36px; flex: none; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(135deg, var(--accent), var(--accent2)); font-size: 17px; }
+.dl-btns { display: flex; gap: 6px; flex: none; align-items: center; }
+.mig-card { border-left: 4px solid var(--accent); }
+.mf-folio { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 6px 0 2px; padding: 8px 10px; border-radius: 10px; background: var(--card2); }
+.mf-folio small { color: var(--muted); font-size: 12px; }
+.mf-folio b { font-size: 14px; letter-spacing: .3px; }
