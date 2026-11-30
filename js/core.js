@@ -3,6 +3,11 @@
   'use strict';
 
   var DAY = 86400000;
+  // 2.10.0: mutual fund codes (Morningstar 0P... ids) helper, loaded before core in the browser
+  function MFC() { if (root && root.MfCodes) return root.MfCodes; try { return typeof require === 'function' ? require('./mfcodes.js') : null; } catch (e) { return null; } }
+  function fixMf(list) { var m = MFC(); if (m) m.fixDrafts(list, MF_MAP); return list; }
+  var MF_MAP = {};
+  function setMfMap(m) { MF_MAP = m || {}; }
 
   // ---------- formatting ----------
   function num(v) {
@@ -250,11 +255,13 @@
     var invested = +h.invested || 0;
     var n = nav ? realNum(nav.nav) : NaN;
     if (!(n > 0)) n = NaN;
-    var value = isNaN(n) ? invested : units * n;
+    // 2.10.0: a fund with no AMFI NAV yet (e.g. moved from stocks, scheme still being looked up) uses the statement price
+    var fileNav = !(n > 0) && +h.lastNav > 0 ? +h.lastNav : NaN;
+    var value = isNaN(n) ? (fileNav > 0 ? units * fileNav : invested) : units * n;
     var prev = nav ? realNum(nav.prevNav) : NaN;
     var dm = (!isNaN(n) && navIsCurrent(nav, now)) ? dayMove(units, n, prev, 1) : { change: 0, pct: 0 };
     return {
-      price: n, hasPrice: !isNaN(n), invested: invested, value: value,
+      price: isNaN(n) ? fileNav : n, hasPrice: !isNaN(n), priceSource: isNaN(n) ? (fileNav > 0 ? 'file' : 'cost') : 'nav', invested: invested, value: value,
       pnl: value - invested, pnlPct: invested ? ((value - invested) / invested) * 100 : 0,
       dayChange: dm.change,
       dayChangePct: dm.pct,
@@ -285,8 +292,8 @@
       sub = stockLabel(h) + ' · ' + (h.exchange || 'NSE') + (h.isin && cleanSymbol(h.isin) !== cleanSymbol(stockLabel(h)) && isCodeLike(h.symbol) ? ' · ' + cleanSymbol(h.isin) : '') + (h.position === 'short' ? ' · SHORT' : '') + ' · ' + fmtNum(h.qty, 4) + ' sh';
     } else if (h.type === 'mf') {
       m = mfMetrics(h, ctx.navs && ctx.navs[h.schemeCode]);
-      name = h.name || ('Scheme ' + h.schemeCode);
-      sub = fmtNum(h.units, 3) + ' units';
+      name = h.name || (h.schemeCode ? 'Scheme ' + h.schemeCode : (h.msId ? 'Mutual fund ' + h.msId : 'Mutual fund'));
+      sub = (h.folio ? 'Folio ' + h.folio + ' · ' : '') + fmtNum(h.units, 3) + ' units';
     } else if (h.type === 'fd') {
       var f = fdValue(h, asOf);
       var fP = pnum(h.principal) || 0;
@@ -591,6 +598,7 @@
     symbol: ['symbol', 'nse code', 'stock code', 'security code', 'scrip id', 'trading symbol', 'tradingsymbol', 'scrip', 'scrip code', 'ticker', 'stock symbol', 'nse symbol', 'bse code', 'instrument', 'stock'],
     name: ['name', 'scrip name', 'scrip description', 'security description', 'instrument name', 'company', 'company name', 'security', 'security name', 'stock name', 'scheme', 'scheme name', 'fund', 'fund name', 'description', 'isin description', 'particulars'],
     isin: ['isin', 'isin code', 'isin no', 'isin number'],
+    folio: ['folio', 'folio no', 'folio no.', 'folio number', 'folio num', 'folio id', 'account folio'],
     qty: ['qty', 'quantity', 'current qty', 'quantity held', 'holding qty', 'net balance', 'closing balance', 'closing qty', 'total quantity', 'settled qty', 'dp qty', 'demat qty', 'qty.', 'shares', 'no of shares', 'no. of shares', 'units', 'balance', 'current bal', 'free bal', 'holding', 'holdings', 'quantity available', 'total qty', 'net qty', 'available qty', 'balance units', 'closing balance'],
     avg: ['avg rate', 'avg. rate', 'average rate', 'purchase rate', 'wap', 'weighted avg', 'weighted average price', 'cost rate', 'holding price', 'avg', 'avg.', 'avg cost', 'avg. cost', 'average cost', 'avg price', 'avg. price', 'average price', 'buy price', 'buy avg', 'buy avg.', 'cost price', 'purchase price', 'avg buy price', 'average buy price', 'buy rate', 'rate', 'avg rate', 'average'],
     invested: ['invested', 'invested value', 'invested amount', 'investment', 'buy value', 'cost value', 'total cost', 'purchase value', 'cost', 'amount invested', 'amount'],
@@ -724,7 +732,8 @@
         exchange: /bse/i.test(String(r.exchange || '')) ? 'BSE' : 'NSE',
         date: r.date ? isoDate(r.date) : '',
         position: (/short|sell/i.test(String(r.position || '')) || qty < 0) ? 'short' : 'long',
-        memberName: r.member ? String(r.member).trim() : ''
+        memberName: r.member ? String(r.member).trim() : '',
+        folio: r.folio !== undefined && r.folio !== null ? String(r.folio).replace(/\.0+$/, '').trim() : ''
       };
       if (d.symbol && (/\s/.test(d.symbol) || d.symbol.length > 20)) { if (!d.name) d.name = cleanSecName(r.symbol); d.symbol = ''; }
       if (d.name) d.name = cleanSecName(d.name) || d.name;
@@ -734,7 +743,7 @@
       d.value = val;
       out.push(d);
     }
-    return out;
+    return fixMf(out);
   }
 
   function tableAuto(rows) {
@@ -784,10 +793,13 @@
       var t = tableAuto(parseCSV(text, delim));
       if (t.drafts.length) return t.drafts;
     }
-    var out = [];
+    var out = [], curFolio = '';
     lines.forEach(function (raw) {
       var line = raw.replace(/\u00a0/g, ' ').trim();
       if (!line || line.length > 300) return;
+      // 2.10.0: CAS / RTA statements print 'Folio No: 1234567/89' above (or inside) each scheme's lines
+      var fm = line.match(/\bfolio\s*(?:no\.?|number|#)?\s*[:\-]?\s*([0-9][0-9A-Z]*(?:\s*\/\s*[0-9A-Z]+)?)/i);
+      if (fm) { curFolio = fm[1].replace(/\s+/g, ''); line = line.replace(fm[0], ' ').replace(/\b(PAN|KYC)\b.*$/i, '').trim(); if (!/[A-Za-z]{3}/.test(line) || !/\d/.test(line)) return; }
       if (/^(total|grand total|statement|page \d|summary)/i.test(line)) return;
       var short = /\b(short|sell|sold short)\b/i.test(line);
       var exch = /\bBSE\b/.test(line) ? 'BSE' : 'NSE';
@@ -834,6 +846,8 @@
         date: dateM ? isoDate(dateM[0]) : '', position: short ? 'short' : 'long', memberName: ''
       };
       d.type = guessType(d);
+      var mc = MFC(); if (mc) mc.fixDraft(d, MF_MAP);
+      if (d.type === 'mf' && curFolio) d.folio = curFolio;
       out.push(d);
     });
     return out;
@@ -1048,9 +1062,10 @@
   }
 
   // ---------- snapshot sync (import replaces one source's holdings in one folder) ----------
+  function normFolio(f) { return String(f || '').toUpperCase().replace(/\s+/g, ''); }
   function holdingKey(x) {
     var t = x.type === 'mf' ? 'mf' : 'stock';
-    if (t === 'mf') return x.schemeCode ? 'M|' + String(x.schemeCode) : (x.isin ? 'MI|' + x.isin : 'MN|' + normKey(x.name));
+    if (t === 'mf') { var fo = x.folio ? '|F' + normFolio(x.folio) : ''; return (x.schemeCode ? 'M|' + String(x.schemeCode) : (x.msId ? 'MS|' + x.msId : (x.isin ? 'MI|' + x.isin : 'MN|' + normKey(x.name)))) + fo; }
     var sym = cleanSymbol(x.symbol || '');
     return sym ? 'S|' + sym + '|' + (x.position === 'short' ? 'S' : 'L') : (x.isin ? 'SI|' + x.isin : 'SN|' + normKey(x.name));
   }
@@ -1079,15 +1094,17 @@
     var inc = mergeDrafts(drafts), types = {};
     inc.forEach(function (d) { types[d.type === 'mf' ? 'mf' : 'stock'] = 1; });
     var pool = existing.filter(function (h) { return types[h.type]; });
-    var byKey = {}, byIsin = {}, byName = {};
+    var byKey = {}, byIsin = {}, byName = {}, byMs = {};
     pool.forEach(function (h) {
-      byKey[holdingKey(h)] = h; if (h.isin) byIsin[(h.type === 'mf' ? 'M' : 'S') + h.isin] = h;
+      byKey[holdingKey(h)] = h; if (h.msId) byMs[h.msId] = h; if (h.isin) byIsin[(h.type === 'mf' ? 'M' : 'S') + h.isin] = h;
       var nk = normKey(h.name); if (nk) byName[(h.type === 'mf' ? 'M' : 'S') + nk] = h;
     });
     var used = {}, out = { added: [], updated: [], unchanged: [], removed: [], types: types };
     inc.forEach(function (d) {
       var h = byKey[holdingKey(d)];
       var tp = d.type === 'mf' ? 'M' : 'S';
+      if ((!h || used[h.id]) && d.msId && byMs[d.msId]) h = byMs[d.msId];
+      if ((!h || used[h.id]) && tp === 'M' && d.schemeCode) h = pool.filter(function (x) { return x.type === 'mf' && !used[x.id] && String(x.schemeCode) === String(d.schemeCode) && (!x.folio || !d.folio || normFolio(x.folio) === normFolio(d.folio)); })[0] || h;
       if ((!h || used[h.id]) && d.isin) h = byIsin[tp + d.isin];
       if ((!h || used[h.id]) && normKey(d.name)) h = byName[tp + normKey(d.name)];
       if (!h && tp === 'S' && d.symbol) h = pool.filter(function (x) { return x.type === 'stock' && !used[x.id] && cleanSymbol(x.symbol) === cleanSymbol(d.symbol); })[0];
@@ -1294,7 +1311,7 @@
     ENTITIES: ENTITIES, entityGuess: entityGuess, personKey: personKey, holdingKey: holdingKey, mergeDrafts: mergeDrafts, snapshotDiff: snapshotDiff,
     parseNseQuote: parseNseQuote, parseBseHeader: parseBseHeader, parseBseSearch: parseBseSearch, parseIstStamp: parseIstStamp,
     isIsin: isIsin, isCodeLike: isCodeLike, knownName: knownName, stockName: stockName, stockLabel: stockLabel, needsName: needsName, setNameMap: setNameMap, KNOWN_NAMES: KNOWN_NAMES,
-    capOf: capOf, CAP_LABEL: CAP_LABEL, CAP_ORDER: CAP_ORDER, CAP_COLOR: CAP_COLOR
+    capOf: capOf, CAP_LABEL: CAP_LABEL, CAP_ORDER: CAP_ORDER, CAP_COLOR: CAP_COLOR, setMfMap: setMfMap, normFolio: normFolio
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Core;
