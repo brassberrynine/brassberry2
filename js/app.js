@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.10.0';
+  var APP_VERSION = '2.10.1';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
   var WEB = !(Bridge && Bridge.httpGet) && !!window.WebNet;
@@ -30,17 +30,7 @@
       try { if (!localStorage.getItem(STATE_KEY + '_pre27')) localStorage.setItem(STATE_KEY + '_pre27', raw); } catch (e) { }
     }
     S = C.migrate(S);
-    // 2.10.0: broker fund codes (Angel One 0P0001RK6R...) saved as stocks are mutual funds: move them once, keeping an untouched copy
     C.setMfMap(S.mfCodeMap || {});
-    if (window.MfCodes && !S.settings.mfMig210) {
-      var mfMoved = S.holdings.filter(MfCodes.stockIsMf);
-      if (mfMoved.length) {
-        try { if (!localStorage.getItem(STATE_KEY + '_pre210')) localStorage.setItem(STATE_KEY + '_pre210', raw || JSON.stringify(S)); } catch (e) { }
-        MfCodes.migrateState(S, S.mfCodeMap || {});
-      }
-      S.settings.mfMig210 = { at: Date.now(), n: mfMoved.length, ids: mfMoved.map(function (h) { return h.id; }) };
-      try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (e) { }
-    }
     // 2.8.2: FDs are grouped Person > Bank; every FD keeps a short bank name derived from its bank field
     if (window.FdGroup && FdGroup.migrateFds(S)) { try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (e) { } }
     // 2.4.0: exit confirmation is enforced for everyone (older 'smart' / 'confirm' / 'exit' choices are retired)
@@ -56,6 +46,8 @@
     });
     try { CACHE = JSON.parse(localStorage.getItem(CACHE_KEY)) || {}; } catch (e) { CACHE = {}; }
     CACHE.quotes = CACHE.quotes || {}; CACHE.navs = CACHE.navs || {}; CACHE.news = CACHE.news || {};
+    // 2.10.1: broker fund codes (Angel One 0P0001RK6R...) saved as stocks are mutual funds: checked on every open (all folders)
+    mfReclassify(raw);
   }
   function save() {
     try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); }
@@ -585,6 +577,7 @@
   }
 
   function render(keepScroll) {
+    if (mfReclassify()) save();
     updateHeader();
     var y = window.scrollY;
     var main = $('#main');
@@ -808,6 +801,7 @@
     if (S.holdings.length) h += '<div class="ret-lbl">Returns · ' + esc(isScoped() ? scopeName() : 'whole family') + '</div>' + heroReturnsHtml(t.rows);
     h += '<div class="hero-status">' + priceStatusHtml(t) + '</div></div>';
     h += reminderCardHtml();
+    h += mfPickHtml();
 
     if (!S.holdings.length) {
       h += '<div class="card empty span2"><div class="em">👋</div><b>Welcome to Dugar Portfolio</b><p>Set up persons and their folders (Angel One, Zerodha, MF, FD…) in Family, then import statements or add holdings manually.</p>';
@@ -2297,7 +2291,9 @@
         if (!document.body.contains(body)) return;
         var r = C.holdingRow(h, { members: S.members, quotes: CACHE.quotes, navs: CACHE.navs });
         var n = CACHE.navs[h.schemeCode] || {};
-        var x = (!h.schemeCode && h.msId ? '<div class="card soft"><b>Scheme not confirmed yet</b><div class="hint">Your broker shows this fund as <b>' + esc(h.msId) + '</b>. Pick the scheme once so it is priced by NAV.</div><button type="button" class="btn sm mt" id="mspick">🔎 Choose scheme</button></div>' : '');
+        var fk = MFC ? MFC.fundKey(h) : h.msId;
+        var x = (!h.schemeCode && fk ? '<div class="card soft"><b>Scheme not confirmed yet</b><div class="hint">Your broker shows this fund as <b>' + esc(h.msId || h.isin || h.name) + '</b>. Pick the scheme once so it is priced by NAV.</div><button type="button" class="btn sm mt" id="mspick">🔎 Choose scheme</button></div>' : '');
+        if (h.schemeCode && h.msId) x += '<div class="row" style="justify-content:flex-end;margin-bottom:6px"><button type="button" class="btn sm ghost" id="mspick">🔁 Change scheme</button></div>';
         x += '<div class="card"><div class="muted small">' + (h.schemeCode ? 'AMFI scheme ' + esc(h.schemeCode) : 'Scheme —') + (n.house ? ' · ' + esc(n.house) : '') + (h.msId ? ' · broker code ' + esc(h.msId) : '') + '</div>';
         x += '<div class="mf-folio"><small>Folio number</small><b>' + (h.folio ? esc(h.folio) : '<span class="muted">not added · Edit to add</span>') + '</b></div>';
         x += '<div style="font-size:26px;font-weight:800;margin:4px 0">NAV ' + (r.m.hasPrice ? C.fmtNum(r.m.price, 4) : '—') + '</div><div class="muted small">as of ' + esc(n.date || '—') + (n.category ? ' · ' + esc(n.category) : '') + '</div>';
@@ -2313,7 +2309,7 @@
         body.innerHTML = x;
         $$('[data-rg]', body).forEach(function (b) { b.onclick = function () { range = +b.getAttribute('data-rg'); draw(); }; });
         if (!o.group) { $('#edit', body).onclick = function () { openForm('mf', h); }; $('#del', body).onclick = function () { deleteHolding(h); }; }
-        var msb = $('#mspick', body); if (msb) msb.onclick = function () { chooseMfScheme(h.msId, function () { var nh = S.holdings.filter(function (q) { return q.id === h.id; })[0]; if (nh) { h = nh; draw(); } }); };
+        var msb = $('#mspick', body); if (msb) msb.onclick = function () { chooseMfScheme(fk, function () { var nh = S.holdings.filter(function (q) { return q.id === h.id; })[0]; if (nh) { h = nh; draw(); } }); };
         drawChart();
       }
       function drawChart() {
@@ -3269,7 +3265,7 @@
           var st = JSON.parse(JSON.stringify(obj.state || obj)), docs = Array.isArray(obj.docs) ? obj.docs : null;
           var old = (st.version || 1) < C.STATE_VERSION;
           confirmBox('Replace current data with this backup (' + st.members.length + ' folders, ' + st.holdings.length + ' holdings' + (docs ? ', ' + docs.length + ' documents' : '') + (old ? ', older format: will be upgraded' : '') + ')?', function () {
-            S = C.migrate(st); C.setCustomBrokers(S.customBrokers || []); memberFilter = ''; personFilter = ''; clsFilter = ''; unlockedUntil = 0; save(); applyTheme(); applyLayout();
+            S = C.migrate(st); mfReclassify(null, true); C.setCustomBrokers(S.customBrokers || []); memberFilter = ''; personFilter = ''; clsFilter = ''; unlockedUntil = 0; save(); applyTheme(); applyLayout();
             if (obj.secure && window.Secure) { try { if (!Secure.vault.exists()) { Secure.vault.importRecord(obj.secure); toast('API-key vault restored (locked with its own passphrase)'); } else setTimeout(function () { confirmBox('This backup also has an API-key vault. Replace the keys on this device with it?', function () { Secure.vault.importRecord(obj.secure); toast('API-key vault restored'); render(true); }); }, 600); } catch (e3) { } }
             var p = docs && window.Vault ? Vault.importDocs(docs, true).then(function (n) { return n; }) : Promise.resolve(-1);
             p.then(function (n) { while (sheetStack.length) closeTop(); toast('Backup restored' + (n >= 0 ? ' · ' + n + ' documents' : '')); render(); renderDrawerScope(); refreshAll({ force: true }); })
@@ -3552,6 +3548,7 @@
           d.added.forEach(function (x) { S.holdings.push(draftToHolding(x, mid, source)); counts.a++; });
           var fm = member(mid); if (fm) { fm.lastImport = Date.now(); fm.lastImportSource = source; }
         });
+        mfReclassify(null, true);
         save();
         while (sheetStack.length) closeTop();
         toast((mode === 'sync' ? 'Synced: ' : 'Imported: ') + counts.a + ' added, ' + counts.u + ' updated' + (mode === 'sync' ? ', ' + counts.r + ' removed' : ''));
@@ -5409,7 +5406,7 @@
     renderHoldings(el, { lock: 'mf', filter: mfFilter, top: top, after: function () {
       var c = $('#mfP', el); if (c) Charts.donut(c, pi, { size: 120 });
       bindHeatCard(el, 'mfTm', rows, 'mf');
-      bindMigNotice(el); $$('[data-mspick]', el).forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); chooseMfScheme(b.getAttribute('data-mspick')); }; });
+      bindMigNotice(el);
     } });
     ensureMfRefs(); ensureMfCodes();
   }
@@ -5902,6 +5899,7 @@
     try { localStorage.setItem(STATE_KEY + '_pre_sync', JSON.stringify(S)); } catch (e) { }
     var st = obj && obj.state; if (!st || !st.members) throw new Error('The Drive copy has no portfolio data');
     S = C.migrate(JSON.parse(JSON.stringify(st))); if (window.FdGroup) FdGroup.migrateFds(S); C.setCustomBrokers(S.customBrokers || []); S.names = S.names || {}; C.setNameMap(S.names);
+    mfReclassify(null, true); setTimeout(function () { ensureMfCodes(); }, 1500);
     memberFilter = ''; personFilter = ''; clsFilter = '';
     try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (e) { toast('Could not save: device storage is full'); }
     if (obj.secure && !Secure.vault.exists()) try { Secure.vault.importRecord(obj.secure); } catch (e) { }
@@ -6246,7 +6244,8 @@
   var acctHiddenAt = 0;
 
   function boot() {
-    load(); applyTheme(); applyLayout(); bindFab(); setTimeout(purgeTrash, 5000);
+    load(); applyTheme(); applyLayout(); bindFab(); setTimeout(purgeTrash, 5000); setTimeout(function () { ensureMfCodes(); }, 2500);
+    document.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('[data-mspick]'); if (b) { e.preventDefault(); chooseMfScheme(b.getAttribute('data-mspick')); return; } var u = e.target && e.target.closest && e.target.closest('[data-msuse]'); if (u) { e.preventDefault(); var k = u.getAttribute('data-msuse'), sg = ((CACHE.msTry || {})[k] || {}).suggest; if (sg) { rememberMfCode(k, sg.code, sg.name, 'user'); save(); toast('Saved: ' + sg.name); render(true); refreshAll(); } } });
     var sp = $('#splash'); if (sp) { sp.onclick = function () { hideSplash(true); }; }
     $$('#bottomNav [data-bn]').forEach(function (b) { b.onclick = function () { var t = b.getAttribute('data-bn'); while (sheetStack.length) closeTop(); if (t === 'menu') { if (document.body.classList.contains('drawer-open')) closeDrawer(); else openDrawer(); return; } closeDrawer(); setTab(t); }; });
     var dx = $('#drawerExit'); if (dx) dx.onclick = function () { closeDrawer(); askExit(); };
@@ -6860,55 +6859,104 @@
   // lookup (Yahoo fund name -> mfapi.in search). Unsure ones are picked by the user once and remembered (S.mfCodeMap).
   var MFC = window.MfCodes;
   function mfMap() { S.mfCodeMap = S.mfCodeMap || {}; return S.mfCodeMap; }
-  function rememberMfCode(msId, code, name, via) {
-    if (!msId || !code) return;
-    mfMap()[msId] = { code: String(code), name: name || '', via: via || 'user', at: Date.now() };
-    C.setMfMap(mfMap());
-    S.holdings.forEach(function (h) { if (h.type === 'mf' && h.msId === msId && (!h.schemeCode || via === 'user')) { h.schemeCode = String(code); if (name && (!h.name || h.name.length < 6 || via === 'user')) h.name = name; } });
+  // 2.10.1: a symbol counts as an exchange share only when the last price refresh found a share quote for it
+  function mfListed(h) { if (!CACHE || !CACHE.lastRefresh) return true; var q = (CACHE.quotes || {})[C.yahooSymbol(h.symbol, h.exchange)]; return !!(q && +q.price > 0); }
+  // 2.10.1: every open / Drive load / restore / import / render: any stock holding that is really a mutual fund moves
+  // to Mutual funds (all folders, no one-time flag). The moved stock rows are kept (fp_state_v1_premf) for Undo, and
+  // the first time an untouched copy of the whole data is kept as fp_state_v1_pre210 too. Returns the number moved.
+  function mfReclassify(raw, noSave) {
+    if (!MFC || !S || !S.holdings) return 0;
+    var mg0 = S.settings.mfMig210;
+    if (mg0 && mg0.undone && !S.settings.mfKeep210) {
+      // the 2.10.0 move was undone by hand: leave those holdings as stocks
+      S.settings.mfKeep210 = 1; S.holdings.forEach(function (h) { if (MFC.stockIsMf(h)) h.keepStock = 1; });
+    }
+    if (!S.holdings.some(function (h) { return MFC.stockIsMf(h, mfListed); })) return 0;
+    try { if (!localStorage.getItem(STATE_KEY + '_pre210')) localStorage.setItem(STATE_KEY + '_pre210', raw || JSON.stringify(S)); } catch (e) { }
+    var r = MFC.reclassify(S, mfMap(), mfListed);
+    var prev = []; try { prev = JSON.parse(localStorage.getItem(STATE_KEY + '_premf') || '[]') || []; } catch (e) { prev = []; }
+    var keep = prev.filter(function (h) { return !r.moved.some(function (m) { return m.id === h.id; }); }).concat(r.moved);
+    try { localStorage.setItem(STATE_KEY + '_premf', JSON.stringify(keep)); } catch (e) { }
+    var mg = S.settings.mfMig210 && !S.settings.mfMig210.undone ? S.settings.mfMig210 : { ids: [] };
+    var ids = (mg.ids || []).concat(r.moved.map(function (h) { return h.id; })).filter(function (v, i, a) { return a.indexOf(v) === i; });
+    S.settings.mfMig210 = { at: Date.now(), n: ids.length, ids: ids, dropped: (mg.dropped || []).concat(r.dropped), v: '2.10.1' };
+    if (!noSave) { try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (e) { } }
+    return r.moved.length;
   }
-  function mfUnresolved() { var o = {}; S.holdings.forEach(function (h) { if (h.type === 'mf' && h.msId && !h.schemeCode) (o[h.msId] = o[h.msId] || []).push(h); }); return o; }
+  function rememberMfCode(key, code, name, via) {
+    if (!key || !code) return;
+    mfMap()[key] = { code: String(code), name: name || '', via: via || 'user', at: Date.now() };
+    C.setMfMap(mfMap());
+    S.holdings.forEach(function (h) { if (h.type === 'mf' && MFC.fundKey(h) === key && (!h.schemeCode || via === 'user')) { h.schemeCode = String(code); if (name && (!h.name || h.name.length < 6 || via === 'user' || MFC.isMsCode(h.name))) h.name = name; } });
+  }
+  function mfUnresolved() { var o = {}; if (!MFC) return o; S.holdings.forEach(function (h) { if (h.type === 'mf' && !h.schemeCode) { var k = MFC.fundKey(h); if (k && (h.msId || h.migratedFrom)) (o[k] = o[k] || []).push(h); } }); return o; }
   var mfCodeJob = null;
+  function msTimed(p, ms) { return Promise.race([p, new Promise(function (res, rej) { setTimeout(function () { rej(new Error('Timeout')); }, ms || 40000); })]); }
+  function msSearch(q) { return q ? msTimed(httpGet('https://api.mfapi.in/mf/search?q=' + encodeURIComponent(q)), 40000).then(function (t) { var j = JSON.parse(t); return Array.isArray(j) ? j : []; }).catch(function () { return []; }) : Promise.resolve([]); }
+  // fund name of a Morningstar code from Yahoo: search "<code>.BO", then "<code>", then the chart's longName
+  function msYahooName(code) {
+    function fromSearch(q) {
+      return msTimed(yahoo('/v1/finance/search?q=' + encodeURIComponent(q) + '&quotesCount=5&newsCount=0'), 60000).then(function (t) {
+        var j = JSON.parse(t), qs = j.quotes || [], x = qs.filter(function (y) { return String(y.symbol || '').toUpperCase().indexOf(code) === 0; })[0];
+        return x ? (x.longname || '') : '';
+      }).catch(function () { return ''; });
+    }
+    return fromSearch(code + '.BO').then(function (n) { return n || fromSearch(code); }).then(function (n) {
+      return n || msTimed(yahoo('/v8/finance/chart/' + encodeURIComponent(code + '.BO') + '?range=1d&interval=1d'), 60000).then(function (t) { var m = ((JSON.parse(t).chart || {}).result || [])[0]; m = m && m.meta || {}; return m.longName || ''; }).catch(function () { return ''; });
+    }).then(function (n) { return n && !MFC.isMsCode(n) ? n : ''; });
+  }
+  // name -> mfapi.in scheme (full query, then AMC + first words); returns pickScheme result or null
+  function msMatch(nm) {
+    return msSearch(MFC.searchQuery(nm)).then(function (r) {
+      var p = MFC.pickScheme(r, nm); if (p && p.sure) return p;
+      return msSearch(MFC.simpleQuery(nm)).then(function (r2) { var p2 = MFC.pickScheme(r2, nm); return (p2 && (p2.sure || !p || p2.score > p.score)) ? p2 : p; });
+    });
+  }
+  // Resolution chain: remembered / built-in map -> scheme name in the statement -> Yahoo fund name -> mfapi.in search.
   function ensureMfCodes(force) {
     if (!MFC || mfCodeJob) return mfCodeJob || Promise.resolve();
     if (MFC.applyMap(S, mfMap())) save();
     var todo = mfUnresolved(), codes = Object.keys(todo);
     CACHE.msTry = CACHE.msTry || {};
-    codes = codes.filter(function (c) { var t = CACHE.msTry[c]; return force || !t || Date.now() - t.t > 12 * 3600000; });
+    codes = codes.filter(function (c) { var t = CACHE.msTry[c]; return force || !t || Date.now() - t.t > (t.fail || !t.name ? 30 * 60000 : 12 * 3600000); });
     if (!codes.length) return Promise.resolve();
     mfCodeJob = pool(codes, 2, function (code) {
-      var hName = (todo[code].filter(function (h) { return h.name && h.name.length > 6; })[0] || {}).name || '';
-      var nameP = hName ? Promise.resolve(hName) : yahoo('/v1/finance/search?q=' + encodeURIComponent(code) + '&quotesCount=3&newsCount=0').then(function (t) {
-        var j = JSON.parse(t), q = (j.quotes || []).filter(function (x) { return String(x.symbol || '').toUpperCase().indexOf(code) === 0; })[0] || (j.quotes || [])[0];
-        return q ? (q.longname || q.shortname || '') : '';
-      });
-      return nameP.then(function (nm) {
-        CACHE.msTry[code] = { t: Date.now(), name: nm };
-        if (!nm || MFC.isMsCode(nm)) return;
-        return httpGet('https://api.mfapi.in/mf/search?q=' + encodeURIComponent(MFC.searchQuery(nm))).then(function (t) {
-          var pick = MFC.pickScheme(JSON.parse(t), nm);
-          if (!pick) return;
-          if (pick.sure) rememberMfCode(code, pick.schemeCode, pick.schemeName, 'auto');
-          else CACHE.msTry[code].suggest = { code: pick.schemeCode, name: pick.schemeName };
+      var hName = (todo[code].filter(function (h) { return h.name && h.name.length > 6 && !MFC.isMsCode(h.name); })[0] || {}).name || '';
+      var isMs = MFC.isMsCode(code), yP = isMs ? msYahooName(code) : Promise.resolve('');
+      return yP.then(function (yName) {
+        CACHE.msTry[code] = { t: Date.now(), name: yName || hName };
+        var names = [hName, yName].filter(function (n, i, a) { return n && a.indexOf(n) === i; });
+        if (!names.length) { CACHE.msTry[code].fail = 1; return; }
+        var best = null;
+        return names.reduce(function (p, nm) {
+          return p.then(function () { if (best && best.sure) return; return msMatch(nm).then(function (r) { if (r && (!best || r.sure || r.score > best.score)) best = r; }); });
+        }, Promise.resolve()).then(function () {
+          if (!best) { CACHE.msTry[code].fail = 1; return; }
+          if (best.sure) rememberMfCode(code, best.schemeCode, best.schemeName, 'auto');
+          else CACHE.msTry[code].suggest = { code: best.schemeCode, name: best.schemeName };
         });
       }).catch(function () { CACHE.msTry[code] = { t: Date.now(), fail: 1 }; });
     }).then(function () { mfCodeJob = null; saveCache(); save(); render(true); refreshAll(); }, function () { mfCodeJob = null; });
     return mfCodeJob;
   }
   // pick the scheme for a fund code by hand (search mfapi.in); remembered for every holding / import with that code
-  function chooseMfScheme(msId, after) {
-    var hint = (CACHE.msTry || {})[msId] || {}, hs = S.holdings.filter(function (h) { return h.msId === msId; });
-    openSheet('Which mutual fund is ' + msId + '?', function (body) {
-      var x = '<p class="hint" style="margin-top:0">Your broker lists this fund only by the code <b>' + esc(msId) + '</b> (a Morningstar fund id). Pick the scheme once: the app remembers it, prices it by NAV and uses it for future imports.' + (hint.name ? ' Yahoo calls it <b>' + esc(hint.name) + '</b>.' : '') + '</p>';
+  function chooseMfScheme(key, after) {
+    var hint = (CACHE.msTry || {})[key] || {}, hs = S.holdings.filter(function (h) { return h.type === 'mf' && MFC.fundKey(h) === key; });
+    var label = /^N:/.test(key) ? (hs[0] && hs[0].name) || key.slice(2) : key, isMs = MFC.isMsCode(key);
+    openSheet((hs.some(function (h) { return h.schemeCode; }) ? 'Change scheme · ' : 'Which mutual fund is ') + label + (hs.some(function (h) { return h.schemeCode; }) ? '' : '?'), function (body) {
+      var cur = hs.filter(function (h) { return h.schemeCode; })[0];
+      var x = '<p class="hint" style="margin-top:0">' + (isMs ? 'Your broker lists this fund only by the code <b>' + esc(key) + '</b> (a Morningstar fund id). ' : 'Your broker statement does not give the AMFI scheme for <b>' + esc(label) + '</b>. ') + 'Pick the scheme once: the app remembers it, prices it by NAV and uses it for future imports.' + (hint.name ? ' Yahoo / statement name: <b>' + esc(hint.name) + '</b>.' : '') + (cur ? ' Now: <b>' + esc(cur.name) + '</b> (AMFI ' + esc(cur.schemeCode) + ').' : '') + '</p>';
       if (hint.suggest) x += '<button type="button" class="btn block" id="ms_sug">Use: ' + esc(hint.suggest.name) + ' (AMFI ' + esc(hint.suggest.code) + ')</button>';
       x += fld('Search scheme', inp('f_search', '', 'search', 'placeholder="e.g. HDFC Pharma Direct Growth" autocomplete="off"') + '<div id="f_results"></div>');
-      x += '<p class="hint">' + hs.length + ' holding' + (hs.length === 1 ? '' : 's') + ' with this code: ' + esc(hs.map(function (h) { return folderPathOf(h.memberId) + ' · ' + C.fmtNum(h.units, 3) + ' units'; }).join('; ')) + '</p>';
+      x += '<p class="hint">' + hs.length + ' holding' + (hs.length === 1 ? '' : 's') + ' with this fund: ' + esc(hs.map(function (h) { return folderPathOf(h.memberId) + ' · ' + C.fmtNum(h.units, 3) + ' units'; }).join('; ')) + '</p>';
       body.innerHTML = x;
-      var done = function (code, name) { rememberMfCode(msId, code, name, 'user'); save(); closeTop(); toast('Saved: ' + msId + ' = ' + name); render(true); refreshAll(); if (after) after(); };
+      var done = function (code, name) { rememberMfCode(key, code, name, 'user'); save(); closeTop(); toast('Saved: ' + label + ' = ' + name); render(true); refreshAll(); if (after) after(); };
       var sb = $('#ms_sug', body); if (sb) sb.onclick = function () { done(hint.suggest.code, hint.suggest.name); };
       bindSearch(body, function (q) {
         return httpGet('https://api.mfapi.in/mf/search?q=' + encodeURIComponent(q)).then(function (t) { return JSON.parse(t).slice(0, 40).map(function (r) { return { title: r.schemeName, sub: 'AMFI ' + r.schemeCode, data: r }; }); });
       }, function (r) { done(String(r.schemeCode), r.schemeName); });
-      var si = $('#f_search', body); if (si && hint.name) { si.value = MFC.searchQuery(hint.name); si.oninput(); }
+      var si = $('#f_search', body), sq = hint.name || (hs[0] && !MFC.isMsCode(hs[0].name) ? hs[0].name : '');
+      if (si && sq) { si.value = MFC.searchQuery(sq); si.oninput(); }
     }, '', { size: 'form' });
   }
   function mfMigNoticeHtml() {
@@ -6922,13 +6970,26 @@
     $$('[data-act="migundo"]', el).forEach(function (b) { b.onclick = undoMfMigration; });
   }
   function undoMfMigration() {
+    var mg = S.settings.mfMig210 || {}, prev = null;
+    try { prev = JSON.parse(localStorage.getItem(STATE_KEY + '_premf') || 'null'); } catch (e) { }
+    if (prev && prev.length) {
+      return confirmBox('Put the ' + prev.length + ' fund(s) back under Stocks, as they were before they were moved? Nothing else changes, and the app will not move them again.', function () {
+        var byId = {}; prev.forEach(function (h) { byId[h.id] = h; });
+        var seen = {};
+        S.holdings = S.holdings.map(function (h) { if (byId[h.id]) { seen[h.id] = 1; var o = byId[h.id]; o.keepStock = 1; return o; } return h; });
+        prev.forEach(function (h) { if (!seen[h.id] && (mg.dropped || []).indexOf(h.id) >= 0) { h.keepStock = 1; S.holdings.push(h); } });
+        S.settings.mfMig210 = { undone: Date.now(), n: 0 }; S.settings.mfKeep210 = 1;
+        try { localStorage.removeItem(STATE_KEY + '_premf'); } catch (e) { }
+        save(); render(); toast('Undone: funds are back under Stocks');
+      });
+    }
     var raw = null; try { raw = localStorage.getItem(STATE_KEY + '_pre210'); } catch (e) { }
     if (!raw) return toast('No copy from before the move was found');
-    var mg = S.settings.mfMig210 || {};
     confirmBox('Put the ' + (mg.n || '') + ' fund(s) back under Stocks, exactly as before ' + (mg.at ? fmtTime(mg.at) : 'the update') + '? Other changes made since then are undone too.', function () {
       try {
         var old = C.migrate(JSON.parse(raw));
-        old.settings.mfMig210 = { undone: Date.now(), n: 0 };
+        old.settings.mfMig210 = { undone: Date.now(), n: 0 }; old.settings.mfKeep210 = 1;
+        old.holdings.forEach(function (h) { if (MFC.stockIsMf(h)) h.keepStock = 1; });
         old.mfCodeMap = S.mfCodeMap;
         S = old; save(); render(); renderDrawerScope(); toast('Undone: funds are back under Stocks');
       } catch (e) { toast('Could not undo: ' + e.message); }
@@ -7023,7 +7084,10 @@
   }
   function mfPickHtml() {
     var un = mfUnresolved(), ks = Object.keys(un); if (!ks.length) return '';
-    return '<div class="card span2"><h3 style="margin:0 0 6px">🔎 Funds to confirm <span class="muted small">' + ks.length + '</span></h3><div class="hint" style="margin-bottom:6px">Shown by the broker only as a fund code. Valued at the statement price until the scheme is known.</div>' + ks.map(function (k) { var hs = un[k], nm = (hs[0].name || ((CACHE.msTry || {})[k] || {}).name || ''); return '<div class="list-item"><div class="grow"><div class="li-title">' + esc(nm || 'Fund ' + k) + '</div><div class="li-sub">' + esc(k) + ' · ' + hs.length + ' holding' + (hs.length === 1 ? '' : 's') + '</div></div><button type="button" class="btn sm" data-mspick="' + esc(k) + '">Choose scheme</button></div>'; }).join('') + '</div>';
+    return '<div class="card span2 mf-confirm" style="border:2px solid var(--accent,#f59e0b)"><h3 style="margin:0 0 6px">🔎 Funds to confirm <span class="muted small">' + ks.length + '</span></h3><div class="hint" style="margin-bottom:6px">Your broker shows ' + (ks.length === 1 ? 'this mutual fund' : 'these mutual funds') + ' only by a code. Pick the scheme once (search by name) and the app remembers it and prices it by NAV. Until then it is valued at the statement price.</div>' + ks.map(function (k) {
+      var hs = un[k], tr = (CACHE.msTry || {})[k] || {}, nm = (hs[0].name && !MFC.isMsCode(hs[0].name) ? hs[0].name : '') || tr.name || '';
+      return '<div class="list-item"><div class="grow"><div class="li-title">' + esc(nm || 'Fund ' + k) + '</div><div class="li-sub">' + esc(/^N:/.test(k) ? 'no scheme code' : k) + ' · ' + hs.length + ' holding' + (hs.length === 1 ? '' : 's') + (tr.suggest ? ' · maybe ' + esc(tr.suggest.name) : '') + '</div></div>' + (tr.suggest ? '<button type="button" class="btn sm" data-msuse="' + esc(k) + '">Use</button> ' : '') + '<button type="button" class="btn sm' + (tr.suggest ? ' ghost' : '') + '" data-mspick="' + esc(k) + '">🔎 Search</button></div>';
+    }).join('') + '</div>';
   }
   window.__app = { secure: function () { return window.Secure; }, live: function () { return LIVE; }, setCls: function (c) { setClsFilter(c); }, sectorOf: function (ys, sym) { return sectorOf(ys, sym); }, appLocked: function () { return appLocked; }, unlockKeys: function (cb) { unlockKeys(cb); }, state: function () { return S; }, openForm: function (t, h) { openForm(t, h); }, refreshAll: refreshAll, httpGet: httpGet, exchangeQuote: exchangeQuote, EX: EX, setScope: setScope, setTab: function (t) { setTab(t); }, openProfile: function (id) { openProfile(id); }, openSyncPreview: openSyncPreview, openPreview: function (r) { openPreview(r); }, openStockSheet: function (id, o) { openStockSheet(id, o); }, setHoldView: function (v) { S.settings.holdView = v; render(); }, cache: function () { return CACHE; } };
   Object.assign(window.__app, { openAccountsCheck: function (pid) { openAccountsCheck(pid); }, openManageProfiles: function () { openManageProfiles(); }, addProfile: function () { addProfileForm(); }, audit: function () { return accountsAudit(true); }, undoLast: function (q) { undoLast(q); }, snaps: function () { return snapList().map(function (r) { return r.label; }); }, editSubFolder: function (id) { editSubFolder(id); }, deleteProfile: function (id) { deleteProfileFlow(id); }, deleteFolder: function (id) { deleteFolderFlow(id); }, moveHoldings: function (id) { moveHoldingsFlow(id); }, folderLabel: function (id) { return folderLabel(member(id)); } });
