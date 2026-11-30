@@ -4,7 +4,7 @@
  * not intercepted -> network only, never cached.
  * 2.10.0: jsPDF + AutoTable + the PDF font are precached so Downloads (PDF / ZIP) work offline.
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'fp-web-v2.10.0';
+var VERSION = 'fp-web-v2.10.1';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css',
