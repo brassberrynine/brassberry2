@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.7.1';
+  var APP_VERSION = '2.9.0';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
   var WEB = !(Bridge && Bridge.httpGet) && !!window.WebNet;
@@ -30,6 +30,8 @@
       try { if (!localStorage.getItem(STATE_KEY + '_pre27')) localStorage.setItem(STATE_KEY + '_pre27', raw); } catch (e) { }
     }
     S = C.migrate(S);
+    // 2.8.2: FDs are grouped Person > Bank; every FD keeps a short bank name derived from its bank field
+    if (window.FdGroup && FdGroup.migrateFds(S)) { try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (e) { } }
     // 2.4.0: exit confirmation is enforced for everyone (older 'smart' / 'confirm' / 'exit' choices are retired)
     if ((S.settings.backAsk || 0) < 2 || S.settings.backMode !== 'ask') { S.settings.backAsk = 2; S.settings.backMode = 'ask'; }
     C.setCustomBrokers(S.customBrokers || []);
@@ -47,6 +49,7 @@
   function save() {
     try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); }
     catch (e) { toast('Could not save: device storage is full'); }
+    acctChanged(); // 2.9.0: queue an encrypted upload to Google Drive
   }
   var cacheTimer;
   function saveCache() {
@@ -128,7 +131,8 @@
   function applySparkQuote(s, q) {
     var old = CACHE.quotes[s] || {};
     var np = Object.assign({}, q, { ts: Date.now(), src: 'yahoo' });
-    if (np.prevClose === undefined || np.prevClose === null) np.prevClose = old.prevClose;
+    // 2.8.0: carry an older previous close over only from a quote of the same IST trading day (never from yesterday's quote)
+    if (!(typeof np.prevClose === 'number' && np.prevClose > 0)) np.prevClose = (old.time && np.time && istDayKey(old.time) === istDayKey(np.time) && old.prevClose > 0) ? old.prevClose : NaN;
     if ((old.src === 'nse' || old.src === 'bse') && old.time >= (np.time || 0) && isFinite(old.price)) {
       // keep the fresher exchange price; take only the extra market data from Yahoo
       np.price = old.price; np.time = old.time; np.src = old.src; np.ts = old.ts; np.exCode = old.exCode; np.via = old.via;
@@ -176,10 +180,19 @@
       var n = C.parseMfLatest(t); n.ts = Date.now(); CACHE.navs[code] = n; return n;
     });
   }
+  // 2.8.0: AMFI has no previous NAV; use the cached one only when it is the NAV of the trading day just before (within 5 days)
+  function amfiPrevNav(old, cur) {
+    if (!old || !(old.nav > 0)) return NaN;
+    var ko = C.navDayKey(old.date), kn = C.navDayKey(cur.date);
+    if (!ko || !kn) return NaN;
+    if (ko === kn) return old.prevNav > 0 ? old.prevNav : NaN;
+    var gap = (Date.parse(kn) - Date.parse(ko)) / 86400000;
+    return gap > 0 && gap <= 5 ? old.nav : NaN;
+  }
   function fetchAmfi(codes) {
     return httpGet('https://www.amfiindia.com/spages/NAVAll.txt').then(function (t) {
       var m = C.parseAmfiNav(t, codes);
-      Object.keys(m).forEach(function (c) { m[c].ts = Date.now(); m[c].prevNav = CACHE.navs[c] && CACHE.navs[c].date !== m[c].date ? CACHE.navs[c].nav : (CACHE.navs[c] ? CACHE.navs[c].prevNav : NaN); CACHE.navs[c] = m[c]; });
+      Object.keys(m).forEach(function (c) { m[c].ts = Date.now(); m[c].prevNav = amfiPrevNav(CACHE.navs[c], m[c]); CACHE.navs[c] = m[c]; });
       return m;
     });
   }
@@ -231,7 +244,8 @@
   function applyExchangeQuote(ys, q) {
     var old = CACHE.quotes[ys] || {};
     var nq = Object.assign({}, old, { price: q.price, time: q.time, src: q.src, ts: Date.now(), exCode: q.exCode || old.exCode, via: q.via || '' });
-    if (isFinite(q.prevClose)) nq.prevClose = q.prevClose;
+    if (typeof q.prevClose === 'number' && q.prevClose > 0) nq.prevClose = q.prevClose;
+    else if (!(old.time && q.time && istDayKey(old.time) === istDayKey(q.time))) nq.prevClose = NaN; // 2.8.0: no stale previous close
     if (isFinite(q.dayHigh)) { nq.dayHigh = q.dayHigh; nq.dayLow = q.dayLow; }
     if (isFinite(q.high52)) { nq.high52 = q.high52; nq.low52 = q.low52; }
     if (!nq.name && q.name) nq.name = q.name;
@@ -483,7 +497,14 @@
     ['midnight', 'Midnight blue', true, '#0b1426', ['#0b1426', '#4cc9f0', '#4361ee']],
     ['emerald', 'Emerald night', true, '#07150f', ['#07150f', '#34d399', '#10b981']],
     ['dracula', 'Dracula', true, '#1e1f29', ['#1e1f29', '#ff79c6', '#bd93f9']],
-    ['mocha', 'Mocha', true, '#1c1714', ['#1c1714', '#e0a458', '#c97b4a']]
+    ['mocha', 'Mocha', true, '#1c1714', ['#1c1714', '#e0a458', '#c97b4a']],
+    // 2.7.9: light fintech mint (charcoal top, mint-to-teal cards) and dark navy with green accent + orange chips
+    ['mint', 'Mint', false, '#1f2229', ['#f5f7f8', '#3ee0a1', '#16b8a6']],
+    ['navy', 'Midnight', false, '#f3f4f8', ['#f3f4f8', '#13223a', '#1fb07a']],
+    // 2.8.0: Atom (fintech kit: charcoal header band, white rounded cards, mint-to-teal accents, Poppins) and
+    // Gadget (shop kit: deep navy panels, white cards, green buttons, orange / purple icon chips, pill inputs, Montserrat)
+    ['atom', 'Atom', false, '#1c1d21', ['#f2f4f5', '#2fd6a0', '#13b3a4']],
+    ['gadget', 'Gadget', false, '#ffffff', ['#f4f5f9', '#0f1f3d', '#1aa37a']]
   ];
   var FX3D = ['neon3d', 'dialglow', 'lav3d'];
   function themeInfo(id) { return THEMES.filter(function (t) { return t[0] === id; })[0] || THEMES[0]; }
@@ -501,11 +522,12 @@
     try { localStorage.setItem('fp_ui_hint', JSON.stringify({ dark: document.documentElement.classList.contains('dark'), theme: document.documentElement.getAttribute('data-theme') || '', layout: cur })); } catch (e) { }
     if (cur !== 'grid' && isWide()) closeDrawer();
     syncBottomNav();
+    setTimeout(measureBottomNav, 60);
   }
   function syncBottomNav() {
     $$('#bottomNav [data-bn]').forEach(function (b) { var on = b.getAttribute('data-bn') === tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   }
-  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['news', '📰', 'News'], ['import', '⬇️', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
+  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['themes', '🎨', 'Themes'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['news', '📰', 'News'], ['import', '⬇️', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
   function quickTilesHtml() {
     return '<div class="qtiles span2">' + QUICK_TILES.map(function (q) { return '<button type="button" class="qtile" data-qt="' + q[0] + '"><span class="qi">' + q[1] + '</span><span>' + esc(q[2]) + '</span></button>'; }).join('') + '</div>';
   }
@@ -524,11 +546,13 @@
     document.documentElement.classList.toggle('dark', dark);
     document.documentElement.setAttribute('data-theme', ti[2] === null ? (dark ? 'dark' : 'light') : ti[0]);
     document.documentElement.classList.toggle('fx3d', FX3D.indexOf(ti[0]) >= 0);
+    if (document.body) THEMES.forEach(function (t) { document.body.classList.toggle('theme-' + t[0], t[0] === ti[0]); });
     if (Bridge && Bridge.setStatusBar) try { Bridge.setStatusBar(dark); } catch (e) { }
     var meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.appendChild(meta); }
     meta.setAttribute('content', ti[3] || (dark ? '#0d1017' : '#f4f6fb'));
     if (S) try { localStorage.setItem('fp_ui_hint', JSON.stringify({ dark: dark, theme: document.documentElement.getAttribute('data-theme') || '', layout: layoutName() })); } catch (e) { }
+    setTimeout(measureBottomNav, 60); // icon tiles make the bottom bar taller in some themes
   }
   function ctx() { return { quotes: CACHE.quotes, navs: CACHE.navs }; }
   function member(id) { return S.members.filter(function (m) { return m.id === id; })[0]; }
@@ -538,7 +562,7 @@
   var CLASS_ICON = { stock: '📈', mf: '🧺', fd: '🏦', ppf: '🛡️', epf: '🏢', nps: '👴', gold: '🪙', bond: '📜', realestate: '🏠', crypto: '₿', other: '💼' };
 
   function updateHeader() {
-    var titles = { dashboard: 'Dugar Portfolio', stocks: 'Stocks', mfs: 'Mutual funds', fds: 'Fixed deposits', holdings: 'Holdings', reports: 'Reports', news: 'News', import: 'Import', settings: 'Settings', family: 'Family', analysis: 'Analysis', profiles: 'Profiles', docs: 'Documents', apikeys: 'API keys & live data' };
+    var titles = { dashboard: 'Dugar Portfolio', stocks: 'Stocks', mfs: 'Mutual funds', fds: 'Fixed deposits', holdings: 'Holdings', reports: 'Reports', news: 'News', import: 'Import', settings: 'Settings', family: 'Family', analysis: 'Analysis', profiles: 'Profiles', docs: 'Documents', apikeys: 'API keys & live data', themes: 'Themes' };
     $('#tbTitle').textContent = titles[tab] || 'Dugar Portfolio';
     var tbs = $('#tbSub'); if (tbs) tbs.hidden = tab !== 'dashboard';
     document.body.classList.toggle('on-home', tab === 'dashboard');
@@ -566,7 +590,9 @@
     else if (tab === 'profiles') renderProfiles(main);
     else if (tab === 'docs') renderDocs(main);
     else if (tab === 'apikeys') renderApiKeys(main);
+    else if (tab === 'themes') renderThemesTab(main);
     else renderSettings(main);
+    syncFab();
     if (keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
     var top = sheetStack[sheetStack.length - 1];
     if (top && top.refresh) top.refresh();
@@ -582,6 +608,7 @@
     var main = $('#main'); main.classList.remove('fade-in'); void main.offsetWidth; main.classList.add('fade-in');
     syncBottomNav();
     render();
+    if (S.settings.sidePanel) renderSidePanel();
   }
 
   // ---------------- shared UI helpers (tables, bars, treemap, heat) ----------------
@@ -595,6 +622,13 @@
     var a = Math.min(1, Math.abs(pct) / (cap || 5)); a = 0.08 + a * 0.32;
     return 'background:' + (pct > 0 ? 'rgba(16,163,94,' : 'rgba(224,56,74,') + a.toFixed(2) + ')';
   }
+  // 2.7.9: folder / person rows tinted by overall return (heat style only): green gain, red loss, min alpha .10, full at ~100%
+  function retTint(pct) {
+    if (dataStyle() !== 'heat' || pct === null || pct === undefined || !isFinite(pct) || !pct) return '';
+    var a = 0.10 + Math.min(1, Math.abs(pct) / 100) * 0.30;
+    return ' style="background:' + (pct > 0 ? 'rgba(16,163,94,' : 'rgba(224,56,74,') + a.toFixed(2) + ')"';
+  }
+  function tintCls(pct) { return dataStyle() === 'heat' && isFinite(pct) && pct ? ' ret-tint' : ''; }
   function fmtPctCell(v, cap) { return '<td class="num" style="' + heatBg(v, cap) + '"><span class="' + cls(v) + '">' + C.fmtPct(v) + '</span></td>'; }
   function money(v) { return C.fmtINR(v, 0); }
   function moneyS(v) { return sgn(v, function (x) { return C.fmtINR(x, 0); }); }
@@ -602,7 +636,7 @@
   function fmtDay(ms) { return ms ? new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—'; }
   function fmtTime(ms) { return ms ? new Date(ms).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '—'; }
   function memberDot(id) { var m = member(id); return '<i class="dot" style="background:' + esc((m && m.color) || '#999') + '"></i>'; }
-  function priceTag(src) { if (src === 'file') return ' <span class="badge" title="Price from the imported statement">STATEMENT PRICE</span>'; return src === 'cost' ? ' <span class="badge warn" title="No price loaded: valued at cost">AT COST</span>' : (src === 'stale' ? ' <span class="badge" title="Latest refresh failed: last known price">LAST KNOWN</span>' : ''); }
+  function priceTag(src) { if (src === 'manual') return ' <span class="badge" title="No market price: value per share set by you">YOUR VALUE</span>'; if (src === 'file') return ' <span class="badge" title="Price from the imported statement">STATEMENT PRICE</span>'; return src === 'cost' ? ' <span class="badge warn" title="No price loaded: valued at cost">AT COST</span>' : (src === 'stale' ? ' <span class="badge" title="Latest refresh failed: last known price">LAST KNOWN</span>' : ''); }
 
   // Sortable table. cols: [{k, label, v(item) -> sort value, td(item) -> '<td>..</td>', hideSm}]
   var TSORT = {};
@@ -757,7 +791,8 @@
     h += '<div class="big">' + C.fmtINR(t.value, 0) + '</div>';
     h += '<div class="grid3"><div><small>Invested</small><b>' + C.fmtShort(t.invested) + '</b></div>';
     h += '<div><small>Total P&amp;L</small><b>' + sgn(t.pnl, C.fmtShort) + '</b><small>' + C.fmtPct(t.pnlPct) + '</small></div>';
-    h += '<div><small>Today</small><b>' + sgn(t.dayChange, C.fmtShort) + '</b><small>' + C.fmtPct(t.dayChangePct) + '</small></div></div>';
+    h += '<div><small>Today</small><b>' + sgn(t.dayChange, C.fmtShort) + '</b><small>' + C.fmtPct(t.dayChangePct) + '</small>' + (t.dayFlagged ? '<small class="day-flag" title="' + esc('Left out of today: ' + t.dayFlags.slice(0, 8).join(', ') + ' (day move over 25% of value: price data looks wrong)') + '">⚠ ' + t.dayFlagged + ' left out</small>' : '') + '</div></div>';
+    (function () { var sp = classSplit(t), parts = [['stock', 'Stocks'], ['mf', 'MF'], ['fd', 'FD'], ['other', 'Other']].filter(function (k) { return Math.abs(sp[k[0]]) >= 1; }); if (parts.length > 1) h += '<div class="nw-split">' + parts.map(function (k) { return '<div><small>' + k[1] + '</small><b>' + C.fmtShort(sp[k[0]]) + '</b></div>'; }).join('') + '</div>'; })();
     if (S.holdings.length) h += '<div class="ret-lbl">Returns · ' + esc(isScoped() ? scopeName() : 'whole family') + '</div>' + heroReturnsHtml(t.rows);
     h += '<div class="hero-status">' + priceStatusHtml(t) + '</div></div>';
     h += reminderCardHtml();
@@ -812,7 +847,7 @@
       h += '<div class="card"><h3>' + (personFilter ? esc(scopeName()) + ' · folders' : 'Folders / accounts') + '</h3>';
       S.members.filter(function (m) { return inScope(m.id); }).map(function (m) { return { m: m, t: C.summarize(S, ctx(), { memberId: m.id }) }; }).sort(function (a, b) { return b.t.value - a.t.value; }).forEach(function (x) {
         var m = x.m, mt = x.t;
-        h += '<div class="list-item" data-report="' + esc(m.id) + '"><div class="avatar" style="background:' + esc(m.color || '#999') + '">' + esc(initials(m.name)) + '</div>';
+        h += '<div class="list-item' + tintCls(mt.pnlPct) + '" data-report="' + esc(m.id) + '"' + retTint(mt.pnlPct) + '><div class="avatar" style="background:' + esc(m.color || '#999') + '">' + esc(initials(m.name)) + '</div>';
         h += '<div class="grow"><div class="li-title">' + esc(m.name) + '</div><div class="li-sub">' + (personFilter ? '' : esc((person(m.personId) || {}).name || '') + ' · ') + mt.rows.length + ' holdings · <span class="' + cls(mt.dayChange) + '">' + sgn(mt.dayChange, C.fmtShort) + ' today</span>' + (mt.unpriced ? ' · <span class="warn-t">' + mt.unpriced + ' at cost</span>' : '') + '</div>';
         h += '<div class="mini-bar"><i style="width:' + (mt.value / (t.value || 1) * 100).toFixed(1) + '%;background:' + esc(m.color || '#999') + '"></i></div></div>';
         h += '<div class="li-right"><b>' + C.fmtShort(mt.value) + '</b><span class="' + cls(mt.pnl) + '">' + sgn(mt.pnl, C.fmtShort) + ' (' + C.fmtPct(mt.pnlPct) + ')</span></div></div>';
@@ -842,7 +877,8 @@
     var maturedFds = t.rows.filter(function (r) { return r.type === 'fd' && r.m.fd && r.m.fd.matured; });
     if (fds.length || maturedFds.length) {
       h += '<div class="card"><h3>Fixed deposits</h3>';
-      maturedFds.forEach(function (r) { h += '<div class="list-item" data-id="' + r.id + '"><div class="grow"><div class="li-title">' + esc(r.name) + ' <span class="badge">MATURED</span></div><div class="li-sub">' + esc(r.member) + ' · ' + C.fmtDate(r.m.fd.maturityDate) + '</div></div><div class="li-right"><b>' + C.fmtINR(r.m.fd.maturity, 0) + '</b></div></div>'; });
+      maturedFds.forEach(function (r) { h += '<div class="list-item fd-dask" data-id="' + r.id + '"><div class="grow"><div class="li-title">' + esc(r.name) + ' <span class="badge warn fd-unred">Matured – not redeemed</span></div><div class="li-sub">' + esc(r.member) + ' · ' + C.fmtDate(r.m.fd.maturityDate) + (r.h.maturityInstr === 'renew' ? ' · set to auto-renew' : '') + '</div>' +
+        '<div class="row wrap gap mt"><span class="small"><b>Auto-renewed or Withdrawn?</b></span><button type="button" class="btn sm" data-fdact="autorenewed" data-fid="' + esc(r.id) + '">↻ Auto-renewed</button><button type="button" class="btn sm ghost" data-fdact="withdrawn" data-fid="' + esc(r.id) + '">Withdrawn</button></div></div><div class="li-right"><b>' + C.fmtINR(r.m.fd.maturity, 0) + '</b></div></div>'; });
       fds.forEach(function (r) { h += '<div class="list-item" data-id="' + r.id + '"><div class="grow"><div class="li-title">' + esc(r.name) + '</div><div class="li-sub">' + esc(r.member) + ' · matures in ' + r.m.fd.daysLeft + ' days</div></div><div class="li-right"><b>' + C.fmtINR(r.m.fd.maturity, 0) + '</b><span class="muted">' + C.fmtDate(r.m.fd.maturityDate) + '</span></div></div>'; });
       h += '</div>';
     }
@@ -1005,7 +1041,12 @@
   function openUpdateSheet() {
     openSheet('App update', function (body) {
       var x = '<div class="install-hero"><img src="icons/icon-192.png" alt=""><div><b>Installed: ' + APP_VERSION + '</b><div class="hint">' + (updateInfo ? 'New version ' + esc(updateInfo.version) + ' is ready' : 'You are on the latest version') + '</div></div></div>';
-      if (updateInfo && updateInfo.notes && updateInfo.notes.length) x += '<div class="card soft"><b>What\'s new</b><ul class="upd-notes">' + updateInfo.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></div>';
+      if (updateInfo) {
+        // only the versions newer than the one installed, newest first
+        var groups = (updateInfo.history || []).filter(function (h) { return h && verNewer(h.version, APP_VERSION) && h.notes && h.notes.length; });
+        if (!groups.length && updateInfo.notes && updateInfo.notes.length) groups = [{ version: updateInfo.version, notes: updateInfo.notes }];
+        if (groups.length) x += '<div class="card soft"><b>What\'s new</b>' + groups.map(function (h) { return (groups.length > 1 ? '<div class="upd-ver">' + esc(h.version) + '</div>' : '') + '<ul class="upd-notes">' + h.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>'; }).join('') + '</div>';
+      }
       x += updateInfo ? '<button class="btn block" id="u_go" type="button">⬇ Update now</button><p class="hint">Your portfolio, profiles and documents stay on this device; only the app files are refreshed.</p>' : '<button class="btn ghost block" id="u_chk" type="button">🔄 Check again</button>';
       body.innerHTML = x;
       var g = $('#u_go', body); if (g) g.onclick = applyUpdate;
@@ -1069,7 +1110,7 @@
     CACHE.stats = CACHE.stats || {};
     var today = istDayKey();
     var qk = A.periodRefs().qeKey;
-    var syms = stockSymbols().filter(function (s) { var st = CACHE.stats[s]; return force || !st || istDayKey(st.ts) !== today || st.qeKey !== qk; });
+    var syms = stockSymbols().filter(function (s) { var st = CACHE.stats[s]; return force || !st || istDayKey(st.ts) !== today || st.qeKey !== qk || !('firstTrade' in st); });
     if (!syms.length) return Promise.resolve();
     var batches = []; for (var i = 0; i < syms.length; i += 20) batches.push(syms.slice(i, i + 20));
     var done = 0; statsProgress = { done: 0, total: syms.length };
@@ -1079,7 +1120,7 @@
       return pool(list, 2, function (b) {
         return yahoo('/v7/finance/spark?symbols=' + b.map(encodeURIComponent).join(',') + '&range=max&interval=1mo').then(function (t) {
           var m = A.parseSparkStats(t);
-          b.forEach(function (s) { var st = m[s]; if (st) { CACHE.stats[s] = { ts: Date.now(), ath: st.ath, atl: st.atl, athClose: st.athClose, atlClose: st.atlClose, athDate: st.athDate, atlDate: st.atlDate, high52: st.high52, low52: st.low52, yeClose: st.yeClose, qeClose: st.qeClose, yeKey: st.yeKey, qeKey: st.qeKey }; } });
+          b.forEach(function (s) { var st = m[s]; if (st) { CACHE.stats[s] = { ts: Date.now(), ath: st.ath, atl: st.atl, athClose: st.athClose, atlClose: st.atlClose, athDate: st.athDate, atlDate: st.atlDate, high52: st.high52, low52: st.low52, yeClose: st.yeClose, qeClose: st.qeClose, yeKey: st.yeKey, qeKey: st.qeKey, firstTrade: st.firstTrade || 0, listClose: st.listClose, m1Close: st.m1Close }; } });
           done += b.length; statsProgress.done = Math.min(done, syms.length); upd();
         }, function () { failed.push(b); });
       }).then(function () { return failed; });
@@ -1197,7 +1238,7 @@
 
   // ---------------- reports tab ----------------
   var rpSec = 'summary';
-  var RP_SECTIONS = [['summary', 'Portfolios'], ['heatmaps', 'Heatmaps'], ['movers', 'Gainers / losers'], ['volume', 'Volume'], ['dayrange', 'Day high / low'], ['w52', '52-week'], ['ath', 'All-time high / low'], ['nonperf', 'Non-performers'], ['biggest', 'Biggest holdings'], ['events', 'Events & dividends'], ['share', 'Shareholding'], ['insights', 'Insights']];
+  var RP_SECTIONS = [['summary', 'Portfolios'], ['heatmaps', 'Heatmaps'], ['movers', 'Gainers / losers'], ['volume', 'Volume'], ['dayrange', 'Day high / low'], ['w52', '52-week'], ['ath', 'All-time high / low'], ['nonperf', 'Non-performers'], ['biggest', 'Biggest holdings'], ['events', 'Events & dividends'], ['share', 'Shareholding'], ['newlist', '🆕 New listings'], ['nottrading', '💤 Not trading'], ['insights', 'Insights']];
   function stockCols(extra, base) {
     var cols = [{ k: 'sym', label: 'Stock', v: function (a) { return a.label || a.symbol; }, td: stockNameTd },
       { k: 'ltp', label: 'Price', num: 1, v: function (a) { return a.price; }, td: function (a) { return '<td class="num">' + (a.hasPrice ? C.fmtINR(a.price) + '<small>' + srcTag(CACHE.quotes[a.ys]) + '</small>' : '—') + '</td>'; } },
@@ -1286,6 +1327,8 @@
       body += '<div class="card"><h3>Allocation by stock</h3><div class="donut-wrap"><canvas id="dStock"></canvas>' + legend(stockAlloc(R.stocks, 10)) + '</div></div></div>';
     } else if (sec === 'events') body = eventsSection(t);
     else if (sec === 'share') body = shareSection(t, R);
+    else if (sec === 'newlist') body = newListingsCard(R);
+    else if (sec === 'nottrading') body = notTradingCard(t);
     else if (sec === 'insights') {
       var ins = A.insights(S, ctxFull(), Object.assign(scopeOpts(), { events: evList(), dividends: divIncome() }));
       body = '<div class="card wide"><h3>Insights <span class="badge">rule-based · not investment advice</span></h3>' + (ins.length ? ins.map(insightHtml).join('') : '<div class="muted">No flags right now.</div>') + '</div>';
@@ -1302,8 +1345,147 @@
     var shb = $('#shLoad', el); if (shb) shb.onclick = function () { loadShareholdingTop(30); renderReports(el); };
     var evb = $('#evReload', el); if (evb) evb.onclick = function () { ensureEvents(true); toast('Reloading NSE events…'); };
     bindTables(el, rr);
+    $$('[data-act="ntopen"]', el).forEach(function (n) { n.onclick = function () { openNotTrading(); }; });
     if ($('#rpTmap', el)) drawTreemap($('#rpTmap', el), treemapItems(t.rows, 150));
     ensureStats(); ensureEvents(); if (sec === 'heatmaps') loadIndices();
+    if (sec === 'nottrading') ensureVol();
+  }
+
+  // ================= 2.7.9: new listings report =================
+  function newListingsCard(R) {
+    var list = A.newListings(R.stocks, CACHE.stats || {});
+    var loading = statsProgress || R.stocks.some(function (a) { var st = (CACHE.stats || {})[a.ys]; return !st || !('firstTrade' in st); });
+    var cols = [{ k: 'sym', label: 'Stock', v: function (a) { return a.label || a.symbol; }, td: stockNameTd },
+      { k: 'ld', label: 'Listed on', v: function (a) { return a.listedOn; }, td: function (a) { return '<td>' + fmtDay(a.listedOn) + '</td>'; } },
+      { k: 'lp', label: 'Listing price <small>(first month close)</small>', num: 1, hideSm: 1, v: function (a) { return a.listPrice; }, td: function (a) { return '<td class="num">' + (a.listPrice > 0 ? C.fmtNum(a.listPrice) : '—') + '</td>'; } },
+      { k: 'cp', label: 'Current price', num: 1, v: function (a) { return a.price; }, td: function (a) { return '<td class="num">' + C.fmtNum(a.price) + '</td>'; } },
+      { k: 'm1', label: '1-month %', num: 1, hideSm: 1, v: function (a) { return a.m1Ret; }, td: function (a) { return fmtPctCell(a.m1Ret, 20); } },
+      { k: 'sl', label: 'Since listing %', num: 1, v: function (a) { return a.sinceList; }, td: function (a) { return fmtPctCell(a.sinceList, 60); } },
+      { k: 'yr', label: 'Your return %', num: 1, v: function (a) { return a.yourRet; }, td: function (a) { return fmtPctCell(a.yourRet, 60); } }];
+    return '<div class="card wide"><h3>🆕 New listings in your portfolio <span class="muted small">last 12 months · ' + list.length + '</span></h3>' +
+      tableHtml('newl', cols, list, { sort: 'ld', rowAttr: symAttr, empty: loading ? 'Loading listing dates…' : 'None of your stocks listed in the last 12 months' }) +
+      '<p class="hint">Listed on = first trade date on Yahoo Finance. Listing price is the <b>first month\'s closing price</b> (approximate: the actual issue / listing-day price can differ). 1-month % compares today\'s price with the previous monthly close. Your return % is against your average buy price. A stock that changed its symbol (merger, demerger, re-listing) can show a recent first trade date.</p></div>';
+  }
+
+  // ================= 2.7.9: "Not trading" virtual folder =================
+  // Held stocks with no price ever found, no trade for 90 days, or zero volume over 3 months. A virtual view: data stays in its folder
+  // unless the user moves it to a real "Not trading" sub-folder.
+  var volJob = null, VOL_TTL = 7 * 86400000;
+  function ensureVol(force) {
+    if (volJob) return volJob;
+    CACHE.vol3m = CACHE.vol3m || {};
+    var syms = A.volumeCandidates(C.summarize(S, ctx(), {}).rows, CACHE.quotes).filter(function (sy) { var v = CACHE.vol3m[sy]; return force || !v || Date.now() - v.ts > VOL_TTL; });
+    if (!syms.length) return Promise.resolve();
+    var batches = [], need = []; for (var i = 0; i < syms.length; i += 20) batches.push(syms.slice(i, i + 20));
+    function put(sy, v) { CACHE.vol3m[sy] = { ts: Date.now(), sum: v.sum, bars: v.bars }; }
+    volJob = pool(batches, 2, function (b) {
+      return yahoo('/v7/finance/spark?symbols=' + b.map(encodeURIComponent).join(',') + '&range=3mo&interval=1d').then(function (t) {
+        var m = A.parseVolume3m(t);
+        b.forEach(function (sy) { var v = m[sy]; if (v && v.bars > 0) put(sy, v); else need.push(sy); });
+      }, function () { need = need.concat(b); });
+    }).then(function () {
+      // spark gave no volume: weekly chart per symbol (at most 40 per run; the rest next time)
+      return pool(need.slice(0, 40), 2, function (sy) {
+        return yahoo('/v8/finance/chart/' + encodeURIComponent(sy) + '?range=3mo&interval=1wk').then(function (t) { var m = A.parseVolume3m(t), k = Object.keys(m)[0]; if (k) put(sy, m[k]); });
+      });
+    }).then(function () {
+      volJob = null; saveCache();
+      if (tab === 'reports') render(true); else refreshSheets();
+      renderDrawerScope();
+    }, function () { volJob = null; });
+    return volJob;
+  }
+  function isNtFolder(m) { return !!m && (m.notTrading || /^not trading$/i.test(folderLabel(m))); }
+  function notTradingList(opts) {
+    var rows = C.summarize(S, ctx(), opts || {}).rows;
+    return A.notTrading(rows, CACHE.quotes, CACHE.vol3m || {}, { refreshed: !!CACHE.lastRefresh });
+  }
+  function ntQty(r) { return C.fmtNum(r.h.qty, 4) + (r.h.position === 'short' ? ' sh short' : ' sh'); }
+  function notTradingCard(t) {
+    var list = A.notTrading(t.rows, CACHE.quotes, CACHE.vol3m || {}, { refreshed: !!CACHE.lastRefresh });
+    var tv = list.reduce(function (sm, x) { return sm + (x.row.value || 0); }, 0);
+    var cols = [{ k: 'n', label: 'Stock', v: function (x) { return C.stockLabel(x.row.h); }, td: function (x) { return '<td class="nm"><b>' + esc(C.stockLabel(x.row.h)) + '</b>' + priceTag(x.row.m.priceSource) + '<small>' + esc(folderPathOf(x.row.memberId)) + '</small></td>'; } },
+      { k: 'q', label: 'Qty', num: 1, hideSm: 1, v: function (x) { return +x.row.h.qty || 0; }, td: function (x) { return '<td class="num">' + C.fmtNum(x.row.h.qty, 4) + '</td>'; } },
+      { k: 'v', label: 'Counted at', num: 1, v: function (x) { return x.row.value; }, td: function (x) { return '<td class="num">' + money(x.row.value) + '</td>'; } },
+      { k: 'r', label: 'Reason', v: function (x) { return x.reasons[0].k; }, td: function (x) { return '<td class="nt-why">' + x.reasons.map(function (z) { return esc(z.text); }).join('<br>') + '</td>'; } }];
+    return '<div class="card wide"><div class="row between wrap gap"><h3 style="margin:0">💤 Not trading <span class="muted small">' + list.length + ' holding' + (list.length === 1 ? '' : 's') + ' · counted at ' + C.fmtShort(tv) + '</span></h3><button type="button" class="btn sm" data-act="ntopen">Open list · move / set value</button></div>' +
+      (CACHE.lastRefresh ? '' : '<p class="hint warn-t">Prices have not loaded yet: refresh first, or every stock looks unpriced.</p>') +
+      tableHtml('ntr', cols, list, { sort: 'v', rowAttr: function (x) { return ' data-id="' + esc(x.row.id) + '"'; }, empty: 'Every held stock has a recent price and volume' }) +
+      '<p class="hint">A virtual folder: these stay in their own folders. Collected automatically when no price was ever found (unlisted, delisted, grey market or a wrong symbol), the last trade is older than ' + A.NT_DAYS + ' days, or Yahoo shows zero volume over the last 3 months (checked weekly, only for stocks without volume today)' + (volJob ? ' · checking volumes…' : '') + '. Set a stock to “Listed” in its edit form to keep it out of here.</p></div>';
+  }
+  function folderPathOf(mid) { var m = member(mid); return m ? folderPath(m) : 'No folder'; }
+  function openNotTrading() {
+    var sel = {};
+    openSheet('💤 Not trading', function (body, entry) {
+      function draw() {
+        var list = notTradingList({}).sort(function (a, b) { return (b.row.value || 0) - (a.row.value || 0); });
+        var tv = list.reduce(function (sm, x) { return sm + (x.row.value || 0); }, 0);
+        var movable = list.filter(function (x) { return !isNtFolder(member(x.row.memberId)); });
+        var nSel = movable.filter(function (x) { return sel[x.row.id]; }).length;
+        var x = '<p class="hint" style="margin-top:0">Held stocks with no price found, no trade for ' + A.NT_DAYS + ' days, or zero volume for 3 months: ' + list.length + ' · counted in net worth at ' + C.fmtINR(tv, 0) + '. This list is virtual: nothing moves unless you choose to.' + (volJob ? ' Checking 3-month volumes…' : '') + '</p>';
+        if (!CACHE.lastRefresh) x += '<p class="hint warn-t">Prices have not loaded yet: tap ⟳ first.</p>';
+        if (!list.length) x += '<div class="empty"><div class="em">✅</div>Every held stock has a recent price and volume.</div>';
+        else {
+          x += (movable.length ? '<label class="row check-row mh-all"><input type="checkbox" id="nt_all"' + (nSel && nSel === movable.length ? ' checked' : '') + '> <span><b>Select all</b> <small class="muted">' + movable.length + ' not yet in a “Not trading” sub-folder</small></span></label>' : '') + '<div class="mh-list">';
+          x += list.map(function (it) {
+            var r = it.row, inNt = isNtFolder(member(r.memberId)), canVal = !(CACHE.quotes[it.ys] && isFinite(CACHE.quotes[it.ys].price));
+            return '<div class="mh-row nt-row">' + (inNt ? '<span class="nt-in" title="Already in a Not trading sub-folder">📁</span>' : '<input type="checkbox" data-nt="' + esc(r.id) + '"' + (sel[r.id] ? ' checked' : '') + '>') +
+              '<span class="grow"><b>' + esc(C.stockLabel(r.h)) + '</b>' + priceTag(r.m.priceSource) + '<small>' + esc(folderPathOf(r.memberId)) + ' · ' + ntQty(r) + '</small><small class="nt-why">' + it.reasons.map(function (z) { return esc(z.text); }).join(' · ') + '</small>' +
+              '<span class="row gap nt-btns"><button type="button" class="btn sm ghost" data-ntopen="' + esc(r.id) + '">Open</button>' + (canVal ? '<button type="button" class="btn sm ghost" data-ntval="' + esc(r.id) + '">' + (+r.h.manualPrice > 0 ? 'Change value' : 'Set value') + '</button>' : '') + '</span></span>' +
+              '<span class="num">' + C.fmtShort(r.value) + '</span></div>';
+          }).join('') + '</div>';
+          if (movable.length) x += '<div class="sticky-save row"><button class="btn grow" id="nt_go" type="button"' + (nSel ? '' : ' disabled') + '>Move ' + nSel + ' to a “Not trading” sub-folder</button></div><p class="hint">Each goes to a sub-folder named “Not trading” under the same person (created if needed). Values still count in net worth. An undo copy is kept. Note: a later statement import into the old sub-folder may add a moved stock back there.</p>';
+        }
+        body.innerHTML = x;
+        var all = $('#nt_all', body); if (all) all.onchange = function () { var on = this.checked; movable.forEach(function (z) { sel[z.row.id] = on; }); draw(); };
+        $$('[data-nt]', body).forEach(function (c) { c.onchange = function () { sel[c.getAttribute('data-nt')] = c.checked; draw(); }; });
+        $$('[data-ntopen]', body).forEach(function (b) { b.onclick = function () { openHolding(b.getAttribute('data-ntopen')); }; });
+        $$('[data-ntval]', body).forEach(function (b) { b.onclick = function () { openManualValue(b.getAttribute('data-ntval')); }; });
+        var go = $('#nt_go', body); if (go) go.onclick = function () {
+          var ids = movable.filter(function (z) { return sel[z.row.id]; }).map(function (z) { return z.row.id; }); if (!ids.length) return;
+          var res = { n: 0, skipped: 0 };
+          sel = {};
+          doChange('Move ' + ids.length + ' to Not trading', function () { res = opMoveToNotTrading(ids); }, ids.length + ' moved to “Not trading” sub-folders');
+          if (res.skipped) toast(res.skipped + ' skipped: their folder is not under a main name');
+        };
+      }
+      entry.refresh = draw; draw();
+      ensureVol();
+    }, '', { size: 'form' });
+  }
+  function opMoveToNotTrading(ids) {
+    var n = 0, skipped = 0;
+    ids.forEach(function (id) {
+      var h = S.holdings.filter(function (x) { return x.id === id; })[0]; if (!h) return;
+      var m = member(h.memberId), p = m && person(m.personId);
+      if (!p) { skipped++; return; }
+      if (isNtFolder(m)) return;
+      var tgt = personFolders(p.id).filter(isNtFolder)[0];
+      if (!tgt) {
+        var used = {}; S.members.forEach(function (o) { used[o.color] = 1; });
+        tgt = { id: C.uid(), name: p.name + ' · Not trading', relation: p.relation || '', color: Charts.PALETTE.filter(function (c) { return !used[c]; })[0] || '#95a5a6', personId: p.id, kind: 'demat', broker: '', fromName: p.name, notTrading: true };
+        S.members.push(tgt);
+      }
+      h.ntFrom = h.memberId; h.memberId = tgt.id; n++;
+    });
+    return { n: n, skipped: skipped };
+  }
+  // value per share for a stock with no market price (stored as h.manualPrice; a live price always wins)
+  function openManualValue(hid) {
+    var h = S.holdings.filter(function (x) { return x.id === hid; })[0]; if (!h) return;
+    openSheet('Set value · ' + C.stockLabel(h), function (body) {
+      var x = '<p class="hint" style="margin-top:0">No market price is found for this stock, so it is counted at ' + (+h.lastPrice > 0 ? 'the statement price' : 'cost') + '. Enter what one share is worth (e.g. a grey-market or last deal price; 0 to write it off is not allowed, use a tiny value like 0.01).</p>';
+      x += fld('Value per share (₹)', inp('mv_p', h.manualPrice || '', 'number', 'inputmode="decimal" step="any" min="0"'));
+      x += '<div class="preview-box" id="mv_prev"></div><br><button class="btn block" id="mv_save" type="button">Save</button>' + (+h.manualPrice > 0 ? '<br><br><button class="btn ghost block" id="mv_clr" type="button">Remove my value</button>' : '');
+      body.innerHTML = x;
+      var pv = function () { var v = +$('#mv_p', body).value; $('#mv_prev', body).innerHTML = v > 0 ? C.fmtNum(h.qty, 4) + ' × ' + C.fmtINR(v) + ' = <b>' + C.fmtINR(v * (+h.qty || 0), 0) + '</b>' : ''; };
+      $('#mv_p', body).oninput = pv; pv();
+      $('#mv_save', body).onclick = function () {
+        var v = +$('#mv_p', body).value; if (!(v > 0)) return toast('Enter a value above 0');
+        closeTop(); doChange('Set value of ' + C.stockLabel(h), function () { h.manualPrice = v; }, C.stockLabel(h) + ' now counted at ' + C.fmtINR(v) + ' a share');
+      };
+      var clr = $('#mv_clr', body); if (clr) clr.onclick = function () { closeTop(); doChange('Remove value of ' + C.stockLabel(h), function () { delete h.manualPrice; }, 'Value removed'); };
+    }, '', { size: 'form' });
   }
   function stockAlloc(list, n) {
     var s = list.slice().sort(function (a, b) { return b.value - a.value; }), out = s.slice(0, n).map(function (a, i) { return { label: a.label || a.symbol, value: a.value, color: Charts.PALETTE[i % Charts.PALETTE.length] }; });
@@ -1415,7 +1597,7 @@
     else right = '<b>' + C.fmtINR(r.type === 'stock' && r.h.position === 'short' ? r.m.marketValue : r.value, 0) + '</b><span class="' + cls(r.pnl) + '">' + sgn(r.pnl, function (v) { return C.fmtINR(v, 0); }) + ' (' + C.fmtPct(r.pnlPct) + ')</span>';
     var badge = r.type === 'stock' && r.h.position === 'short' ? ' <span class="badge short">SHORT</span>' : '';
     if (r.type === 'stock') badge += priceTag(r.m.priceSource);
-    var day = (r.type === 'stock' || r.type === 'mf') && r.m.hasPrice && r.m.priceSource !== 'file' && mode !== 'day' ? ' · <span class="' + cls(r.dayChange) + '">' + C.fmtPct(r.dayChangePct) + ' today</span>' : '';
+    var day = (r.type === 'stock' || r.type === 'mf') && r.m.hasPrice && r.m.priceSource !== 'file' && r.m.priceSource !== 'manual' && mode !== 'day' ? ' · <span class="' + cls(r.dayChange) + '">' + C.fmtPct(r.dayChangePct) + ' today</span>' : '';
     var price = r.type === 'stock' && r.m.hasPrice ? ' · ' + C.fmtINR(r.m.price) + ' ' + srcTag(CACHE.quotes[C.yahooSymbol(r.h.symbol, r.h.exchange)]) : (r.type === 'mf' && r.m.hasPrice ? ' · NAV ' + C.fmtNum(r.m.price, 4) : '');
     return '<div class="list-item" data-id="' + esc(r.id) + '"><div class="avatar" style="background:' + (CLASS_COLOR[r.cls] || '#999') + '22;font-size:18px">' + icon + '</div>' +
       '<div class="grow"><div class="li-title">' + esc(r.name) + badge + '</div><div class="li-sub">' + esc(memberFilter ? '' : r.member + ' · ') + esc(r.sub) + (r.h.source && r.h.source !== 'Manual' ? ' · ' + esc(r.h.source) : '') + '</div>' + (price || day ? '<div class="li-sub">' + price.replace(/^ · /, '') + day + '</div>' : '') + '</div>' +
@@ -1427,6 +1609,7 @@
     $$('[data-id]', el).forEach(function (n) { n.onclick = function () { openHolding(n.getAttribute('data-id')); }; });
     $$('[data-member]', el).forEach(function (n) { n.onclick = function () { setScope('folder', n.getAttribute('data-member')); }; });
     $$('[data-act="add"]', el).forEach(function (n) { n.onclick = chooseAddType; });
+    bindFdActs(el);
     $$('[data-act="goimport"]', el).forEach(function (n) { n.onclick = function () { setTab('import'); }; });
   }
 
@@ -1526,7 +1709,6 @@
       }
     }
     if (!comb && holdFilter.cls !== 'dead') h += deadSectionHtml(deadRows);
-    h += '<button class="fab" data-act="add">+</button>';
     el.innerHTML = h;
     bindTables(el, function () { again(); });
     bindCommon(el);
@@ -1661,6 +1843,7 @@
   function canGoBack() { return true; }
   window.__onBack = function () {
     if (appLocked) return true; // the lock screen cannot be dismissed with back
+    if (document.body.classList.contains('fab-open')) { fabOpen(false); return true; }
     if (sheetStack.length) { closeTop(); return true; }
     if (document.body.classList.contains('drawer-open')) { closeDrawer(); return true; }
     if (isScoped() && (tab === 'dashboard' || tab === 'holdings' || tab === 'stocks' || tab === 'mfs' || tab === 'fds' || tab === 'reports' || tab === 'analysis')) { setScope('', ''); return true; }
@@ -2011,7 +2194,7 @@
         var m = r.m;
         var x = '<div class="card"><div class="row between"><div><div class="muted small">' + esc(ys) + ' · ' + esc(h.exchange || 'NSE') + (h.position === 'short' ? ' · <span class="badge short">SHORT</span>' : '') + '</div>';
         x += '<div style="font-size:28px;font-weight:800;margin-top:4px">' + (m.hasPrice ? C.fmtINR(m.price) : '—') + '</div>';
-        if (q) x += '<div class="' + cls(q.price - q.prevClose) + '" style="font-weight:600">' + sgn(q.price - q.prevClose, function (v) { return C.fmtNum(v, 2); }) + ' (' + C.fmtPct((q.price - q.prevClose) / q.prevClose * 100) + ') today</div>';
+        if (q && q.prevClose > 0 && q.price > 0) x += '<div class="' + cls(q.price - q.prevClose) + '" style="font-weight:600">' + sgn(q.price - q.prevClose, function (v) { return C.fmtNum(v, 2); }) + ' (' + C.fmtPct((q.price - q.prevClose) / q.prevClose * 100) + ') today</div>';
         x += '<div class="psrc">' + (q ? srcTag(q) + (q.src === 'yahoo' || !q.src ? ' <span class="muted">Yahoo Finance may be delayed ~15 min</span>' : '') + (q.stale ? ' · <span class="warn-t">last known (refresh failed)</span>' : '') : '<span class="warn-t">No price yet: valued at cost</span>') + '</div>';
         x += '<div class="psrc" id="bseLive"><button class="btn sm ghost" id="bseBtn" type="button">⚡ Get live ' + (isBseScrip(h) || !nseAvailable() ? 'BSE' : 'NSE / BSE') + ' price now</button></div>';
         x += '</div></div>';
@@ -2165,12 +2348,15 @@
   function fld(label, inner) { return '<div class="field"><label>' + label + '</label>' + inner + '</div>'; }
   function inp(id, val, type, extra) { return '<input id="' + id + '" type="' + (type || 'text') + '" value="' + esc(val === undefined || val === null ? '' : val) + '" ' + (extra || '') + '>'; }
 
-  function openForm(type, h) {
-    var isNew = !h;
+  // fopts (2.7.9): { isNew: true } opens a prefilled draft as a new holding (e.g. the renewed FD), { title }
+  function openForm(type, h, fopts) {
+    fopts = fopts || {};
+    var isNew = !h || !!fopts.isNew;
     h = h ? JSON.parse(JSON.stringify(h)) : { id: C.uid(), type: type, memberId: defaultFolderId(), source: 'Manual' };
+    var prevFdStatus = h.fdStatus || '';
     var titles = { stock: 'stock', mf: 'mutual fund', fd: 'fixed deposit', other: 'investment' };
-    openSheet((isNew ? 'Add ' : 'Edit ') + titles[type], function (body) {
-      var x = fld('Folder (person · account)', '<select id="f_member">' + memberOptions(h.memberId) + '</select>');
+    openSheet(fopts.title || ((isNew ? 'Add ' : 'Edit ') + titles[type]), function (body) {
+      var x = type === 'fd' ? fdHolderHtml(h, isNew) : fld('Folder (person · account)', '<select id="f_member">' + memberOptions(h.memberId) + '</select>');
       if (type === 'stock') {
         x += fld('Search company (NSE/BSE)', inp('f_search', '', 'search', 'placeholder="e.g. Reliance, TCS, HDFC Bank" autocomplete="off"') + '<div id="f_results"></div>');
         x += '<div class="grid2">' + fld('Symbol', inp('f_symbol', h.symbol, 'text', 'autocapitalize="characters" placeholder="RELIANCE"')) + fld('Exchange', '<select id="f_exch"><option' + (h.exchange !== 'BSE' ? ' selected' : '') + '>NSE</option><option' + (h.exchange === 'BSE' ? ' selected' : '') + '>BSE</option></select>') + '</div>';
@@ -2194,6 +2380,17 @@
         x += '<div class="grid2">' + fld('Tenure (months)', inp('f_tm', h.tenureMonths, 'number', 'inputmode="numeric"')) + fld('+ days', inp('f_td', h.tenureDays, 'number', 'inputmode="numeric"')) + '</div>';
         x += '<div class="grid2">' + fld('Maturity date (fills tenure)', inp('f_mdate', h.startDate ? (function () { var md = C.fdValue(h).maturityDate; return md ? isoDay(md) : ''; })() : '', 'date')) + fld('Maturity amount on receipt (₹)', inp('f_mamt', h.maturityAmount, 'number', 'inputmode="decimal" step="any" placeholder="optional"')) + '</div>';
         x += '<div class="grid2">' + fld('FD / receipt number', inp('f_fdno', h.fdNo, 'text', 'autocapitalize="characters"')) + fld('Notes', inp('f_notes', h.notes)) + '</div>';
+        x += '<div class="grid2">' + fld('Nominee', inp('f_nominee', h.nominee || '', 'text', 'autocapitalize="words" placeholder="blank if none"')) +
+          fld('Maturity instruction', '<select id="f_minstr">' + FD_INSTR.map(function (o) { return '<option value="' + o[0] + '"' + ((h.maturityInstr || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>') + '</div>';
+        if (!isNew) x += fdChainHtml(h);
+        if (!isNew) {
+          // 2.7.9: a matured FD that was paid out or renewed stops counting in net worth
+          var fdMd = C.fdValue(h).maturityDate;
+          x += '<div class="grid2">' + fld('Status', '<select id="f_fdst">' + [['', 'Active (matured FDs stay active until redeemed)'], ['closed', 'Redeemed (paid out)'], ['renewed', 'Renewed']].map(function (o) { return '<option value="' + o[0] + '"' + ((h.fdStatus || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>') +
+            fld('Redeemed / renewed on', inp('f_cdate', h.closedDate || (fdMd ? isoDay(fdMd) : ''), 'date')) + '</div>';
+          x += '<p class="hint" style="margin-top:-6px">A matured FD stays in net worth (at its maturity value) until you mark it Redeemed or Renewed. Redeemed and renewed FDs are kept on the FDs screen under “Redeemed / renewed” but no longer count in net worth or any total.</p>';
+        }
+        if (h.renewedFrom) x += '<p class="hint">Renewal of an earlier FD: principal = its maturity value, start = its maturity date. Check the new rate and tenure.</p>';
         x += '<div class="row between toggle-row"><div><b>Maturity reminder</b><div class="hint">Dashboard alert' + ' and notification before it matures</div></div><label class="switch"><input type="checkbox" id="f_rem"' + (h.remind !== false ? ' checked' : '') + '><span></span></label></div>';
         if (!isNew) x += '<div class="row"><button type="button" class="btn ghost sm grow" id="fd_gcal">📅 Google Calendar</button><button type="button" class="btn ghost sm grow" id="fd_ics">📅 Calendar file (.ics)</button></div>';
         x += '<div class="preview-box" id="f_prev"></div><br>';
@@ -2211,7 +2408,7 @@
       var g = function (id) { var e = $('#' + id, body); return e ? e.value.trim() : ''; };
       var pos = h.position || 'long';
       var scanSt = { files: [] };
-      if (type === 'fd') bindFdScan(body, h, scanSt);
+      if (type === 'fd') { bindFdHolder(body, h, scanSt); bindFdScan(body, h, scanSt); bindFdActs(body); if (fopts.scanFile && scanSt.handle) scanSt.handle(fopts.scanFile); }
 
       function preview() {
         var p = $('#f_prev', body); if (!p) return;
@@ -2281,10 +2478,23 @@
           h.schemeCode = g('f_code'); h.name = g('f_name'); h.units = +g('f_units'); h.invested = +g('f_inv'); h.buyDate = g('f_date');
           if (!h.schemeCode || !(h.units > 0)) return toast('Scheme and units are required');
         } else if (type === 'fd') {
-          h.bank = g('f_bank'); h.principal = +g('f_p'); h.rate = +g('f_rate'); h.startDate = g('f_start'); h.tenureMonths = +g('f_tm') || 0; h.tenureDays = +g('f_td') || 0; h.compounding = g('f_comp'); h.notes = g('f_notes'); h.fdNo = g('f_fdno'); h.maturityAmount = +g('f_mamt') || ''; h.remind = $('#f_rem', body).checked;
+          h.bank = g('f_bank'); h.principal = +g('f_p'); h.rate = +g('f_rate'); h.startDate = g('f_start'); h.tenureMonths = +g('f_tm') || 0; h.tenureDays = +g('f_td') || 0; h.compounding = g('f_comp'); h.notes = g('f_notes'); h.fdNo = g('f_fdno'); h.nominee = (g('f_nominee') || '').trim(); h.maturityAmount = +g('f_mamt') || ''; h.remind = $('#f_rem', body).checked;
+          h.maturityInstr = g('f_minstr'); if (!h.maturityInstr) delete h.maturityInstr;
           if (!(h.principal > 0) && h.rate > 0 && h.maturityAmount > 0 && (h.tenureMonths || h.tenureDays)) h.principal = Math.round(h.maturityAmount / C.fdAmountAt(1, h.rate, h.tenureMonths / 12 + h.tenureDays / 365, h.compounding || 'quarterly'));
           if (!h.compounding) h.compounding = 'quarterly';
           if (!(h.principal > 0) || !(h.tenureMonths || h.tenureDays)) return toast('Principal and tenure (or maturity date) are required');
+          // 2.8.2: the FD goes under the holder's person (their FD folder, created when they have none)
+          var fpid = g('f_person');
+          if (!person(fpid)) return toast('Pick the holder (person) of this FD');
+          h.memberId = g('f_member') && g('f_member') !== '__newfd' && member(g('f_member')) ? g('f_member') : ensureFdFolder(fpid);
+          h.holderName = g('f_holder'); if (!h.holderName) delete h.holderName;
+          h.bankShort = FdGroup.bankShort(h.bank);
+          if (scanSt.aliasFor === fpid && h.holderName) addPersonAlias(fpid, h.holderName);
+          if ($('#f_fdst', body)) {
+            var fst = g('f_fdst');
+            if (fst) { h.fdStatus = fst; h.closedDate = g('f_cdate') || h.closedDate || (function () { var md = C.fdValue(h).maturityDate; return md ? isoDay(md) : C.isoDate(new Date()); })(); }
+            else { delete h.fdStatus; delete h.closedDate; }
+          }
         } else {
           h.subtype = g('f_sub'); h.name = g('f_name'); h.invested = +g('f_inv') || 0; h.currentValue = g('f_cur') === '' ? '' : +g('f_cur'); h.date = g('f_date'); h.qty = g('f_qty') === '' ? '' : +g('f_qty'); h.notes = g('f_notes');
           if (!h.name && !h.invested) return toast('Add a name and amount');
@@ -2297,6 +2507,10 @@
         render(true);
         if (type === 'stock' || type === 'mf') refreshAll();
         if (type === 'fd') saveFdDocs(h, scanSt.files).then(function () { notifyDueFds(); });
+        if (type === 'fd' && h.renewedFrom) { var oldFd = S.holdings.filter(function (o) { return o.id === h.renewedFrom; })[0]; if (oldFd && isNew) { oldFd.renewedTo = h.id; if (!C.fdInactive(oldFd)) { oldFd.fdStatus = 'renewed'; oldFd.closedDate = h.startDate; } save(); render(true); }
+          // 2.8.3: gentle nudge when the bank was told to auto-renew but no renewal advice copy is attached
+          if (isNew && !scanSt.files.length && !(h.renewalDocIds || []).length) setTimeout(function () { toast((oldFd && oldFd.maturityInstr === 'renew' ? 'Auto-renewed FD saved. ' : 'Renewed FD saved. ') + 'When the bank sends the renewal advice, attach it with 📎 on the FD.'); }, 1800); }
+        if (type === 'fd' && h.fdStatus === 'renewed' && prevFdStatus !== 'renewed' && !h.renewedTo && !isNew) confirmBox('Add the renewed FD now? (same bank and folder, principal = maturity value)', function () { openRenewedFd(h.id); });
       };
       if ($('#f_del', body)) $('#f_del', body).onclick = function () { deleteHolding(h); };
     }, '', { size: 'form' });
@@ -2660,9 +2874,13 @@
   // ---------------- settings (menu of popups) ----------------
   function renderSettings(el) {
     var rows = [
+      ['account', '☁️', 'Account & Google Drive sync', acctStatus()],
       ['family', '👪', 'Persons & folders', (S.persons || []).length + ' persons · ' + S.members.length + ' folders'],
       ['manage', '👥', 'Manage profiles', 'Add, delete, move or reorder main names and sub-folders'],
       ['check', '🩺', 'Check accounts', 'Every sub-folder with broker, holdings and issues'],
+      ['nottrading', '💤', 'Not trading', 'Held stocks with no price, no trade for ' + A.NT_DAYS + ' days or zero volume · move them to a sub-folder'],
+      ['newlist', '🆕', 'New listings', 'Stocks you hold that listed in the last 12 months'],
+      ['sidepanel', '📌', 'Side panel (shortcuts)', S.settings.sidePanel ? 'On · ' + spItems().filter(Boolean).length + ' of 5 slots used' : 'Off · 5 quick shortcuts on the side of the screen'],
       ['brokers', '🏦', 'Brokers, banks & accounts', 'Fix which broker / bank each account is with · add new ones'],
       ['prices', '⚡', 'Live prices & data sources', S.settings.liveExchange ? 'NSE / BSE first, Yahoo fallback' : 'Yahoo only (~15 min delayed)'],
       ['security', '🔒', 'Security, PIN & fingerprint', S.settings.pin ? 'PIN on' + (window.Secure && Secure.bio.enrolled() ? ' · fingerprint / Face ID on' : '') + (S.settings.lockOnOpen ? ' · locks when opened' : ' · required for profiles') : 'No PIN set'],
@@ -2674,21 +2892,30 @@
       ['install', '⬇', 'Install app', isStandalone() ? 'Installed' : 'Phone home screen or PC app'],
       ['about', 'ℹ️', 'About', 'Dugar Portfolio ' + APP_VERSION]
     ];
-    var x = '<div class="card menu-list">' + rows.map(function (r) {
-      return '<button type="button" class="menu-row" data-set="' + r[0] + '"><span class="mr-ic">' + r[1] + '</span><span class="grow"><b>' + esc(r[2]) + '</b><small>' + esc(r[3]) + '</small></span><span class="muted">›</span></button>';
+    var x = '<div class="card set-themes"><div class="row between"><h3 style="margin:0">🎨 Themes</h3><button type="button" class="btn sm ghost" id="setThMore">All themes ›</button></div><div class="mt">' + themesPickerHtml() + '</div></div>';
+    x += '<div class="card menu-list">' + rows.map(function (r) {
+      var pd = SET_DEST[r[0]];
+      return '<button type="button" class="menu-row" data-set="' + r[0] + '"><span class="mr-ic">' + r[1] + '</span><span class="grow"><b>' + esc(r[2]) + '</b><small>' + esc(r[3]) + '</small></span>' + (pd ? pinHtml(pd) : '') + '<span class="muted">›</span></button>';
     }).join('') + '</div>';
-    x += '<div class="card hint">🔒 All portfolio data, profiles and documents are stored only in this browser on this device. Nothing is uploaded unless you turn on Dropbox backup (encrypted on this device first, into your own private app folder). API keys are encrypted here and sent only to the provider / relay you set for them.</div>';
+    x += '<div class="card hint">🔒 All portfolio data, profiles and documents are stored only in this browser on this device. Nothing is uploaded unless you turn on an account with Google Drive sync or Dropbox backup (both encrypted on this device first, into your own private app folder). API keys are encrypted here and sent only to the provider / relay you set for them.</div>';
     x += '<button class="btn danger block" id="wipe">Delete all data on this device</button>';
     el.innerHTML = x;
+    bindPins(el);
+    bindThemesPicker(el, function () { render(true); });
+    $('#setThMore', el).onclick = function () { setTab('themes'); };
     $$('[data-set]', el).forEach(function (b) {
       b.onclick = function () {
         var k = b.getAttribute('data-set');
         if (k === 'family') setTab('family');
         else if (k === 'manage') openManageProfiles();
         else if (k === 'check') openAccountsCheck();
+        else if (k === 'nottrading') openNotTrading();
+        else if (k === 'newlist') goDest('act:newlist');
+        else if (k === 'sidepanel') openSidePanelSettings();
         else if (k === 'prices') openPriceSettings();
         else if (k === 'brokers') openBrokers();
         else if (k === 'security') openSecurity();
+        else if (k === 'account') openAccount();
         else if (k === 'apikeys') setTab('apikeys');
         else if (k === 'appearance') openAppearance();
         else if (k === 'backup') openBackup();
@@ -2702,7 +2929,7 @@
       confirmBox('Delete ALL persons, folders, holdings, profiles, documents and saved API keys from this ' + (WEB ? 'browser' : 'phone') + '?', function () {
         S = C.emptyState(); CACHE = { quotes: {}, navs: {}, news: {} }; memberFilter = ''; personFilter = ''; unlockedUntil = 0;
         if (window.Vault) Vault.clearDocs().catch(function () { });
-        if (window.Secure) { Secure.vault.reset(); Secure.bio.remove(); } try { localStorage.removeItem('fp_dbx_on'); } catch (e) { } clsFilter = '';
+        if (window.Secure) { Secure.vault.reset(); Secure.bio.remove(); } if (window.Account) { Account.clear(); Account.bioForget(); ACC = null; DEK = null; } try { localStorage.removeItem('fp_dbx_on'); } catch (e) { } clsFilter = '';
         save(); saveCache(); applyTheme(); render(); renderDrawerScope(); toast('All data deleted');
       });
     };
@@ -2717,16 +2944,18 @@
         x += '<div class="field"><label>Colour theme</label><div class="theme-grid" id="themeSeg">' + THEMES.map(function (t) {
           var sw = t[4];
           return '<button type="button" data-v="' + t[0] + '" class="theme-opt' + (cur === t[0] ? ' on' : '') + '"><span class="th-prev" style="background:' + sw[0] + '"><i style="background:linear-gradient(135deg,' + sw[1] + ',' + sw[2] + ')"></i></span><span>' + esc(t[1]) + '</span></button>';
-        }).join('') + '</div><div class="hint">New in 2.7: <b>Neon 3D Dark</b>, <b>Dial Glow</b> and <b>Lavender 3D</b> — soft 3D cards with depth, glowing rings for allocation %, gradient charts, on every screen. 2.6: Neon pulse, Midnight dial, Violet night, Soft indigo. “Classic” keeps the original look (light or dark with your phone). Saved on this device.</div></div>';
+        }).join('') + '</div><div class="hint">New in 2.8.0: <b>Atom</b> (charcoal top, white rounded cards, mint-to-teal buttons) and <b>Gadget</b> (navy panels, green buttons, orange / purple icon chips); all theme kits are in Menu › Themes. 2.7.9: <b>Mint</b> (light, mint-to-teal cards, charcoal top bar) and <b>Midnight</b> (navy side menu and panels, green cards, orange chips); also in Menu › Themes. 2.7: <b>Neon 3D Dark</b>, <b>Dial Glow</b> and <b>Lavender 3D</b> — soft 3D cards with depth, glowing rings for allocation %, gradient charts, on every screen. 2.6: Neon pulse, Midnight dial, Violet night, Soft indigo. “Classic” keeps the original look (light or dark with your phone). Saved on this device.</div></div>';
         x += '<div class="field"><label>Back button</label><div class="card soft yn-note">🚪 Back closes popups and returns to the previous screen. On the Home dashboard it always asks <b>“Exit Dugar Portfolio?”</b> with <b>Yes</b> / <b>No</b> (also in the installed app). Menu › Exit app asks the same.</div></div>';
         var ds = S.settings.dataStyle === 'column' ? 'column' : 'heat';
         x += '<div class="field"><label>Data style (whole app)</label><div class="style-pick" id="dsSeg"><button type="button" data-v="heat" class="opt-card ds-opt' + (ds === 'heat' ? ' on' : '') + '"><span class="ds-prev ds-heat"><i></i><i></i><i></i><i></i><i></i></span><b>🔥 Heat</b><small>Heatmap tiles and cells coloured by % change</small></button><button type="button" data-v="column" class="opt-card ds-opt' + (ds === 'column' ? ' on' : '') + '"><span class="ds-prev ds-col"><i></i><i></i><i></i><i></i><i></i></span><b>📊 Column</b><small>Column / bar charts and plain columnar tables</small></button></div><div class="hint">Every screen follows this: dashboard, holdings, stocks, sectors, indices, advances / declines, family, and single person or folder views. A toggle on a screen changes only that screen until you reopen the app.</div></div>';
+        x += '<div class="row between toggle-row"><div><b>Show side panel</b><div class="hint">5 shortcuts on the right edge (Menu › Side panel to fill the slots)</div></div><label class="switch"><input type="checkbox" id="spOn2"' + (S.settings.sidePanel ? ' checked' : '') + '><span></span></label></div>';
         x += '<div class="row between toggle-row"><div><b>Auto-refresh prices</b><div class="hint">' + (WEB ? 'Every 5 min' : 'Every 60 s') + ' during NSE hours (9:15–15:30 IST, Mon–Fri)</div></div><label class="switch"><input type="checkbox" id="autoRf"' + (S.settings.autoRefresh ? ' checked' : '') + '><span></span></label></div>';
         body.innerHTML = x;
         $$('#themeSeg button', body).forEach(function (b) { b.onclick = function () { S.settings.theme = b.getAttribute('data-v'); save(); applyTheme(); draw(); }; });
         $$('#layoutSeg button', body).forEach(function (b) { b.onclick = function () { S.settings.layout = b.getAttribute('data-v'); save(); applyLayout(); draw(); render(true); toast(layoutInfo(S.settings.layout)[1] + ' layout'); }; });
         $$('#dsSeg button', body).forEach(function (b) { b.onclick = function () { S.settings.dataStyle = b.getAttribute('data-v'); styleOverride = {}; save(); applyDataStyle(); draw(); render(true); toast((S.settings.dataStyle === 'column' ? 'Column' : 'Heat') + ' style everywhere'); }; });
         $('#autoRf', body).onchange = function () { S.settings.autoRefresh = this.checked; save(); };
+        $('#spOn2', body).onchange = function () { S.settings.sidePanel = this.checked; save(); renderSidePanel(); };
       }
       draw();
     }, '', { size: 'form' });
@@ -3019,7 +3248,7 @@
   function openAbout() {
     openSheet('About', function (body) {
       setTimeout(function () { var hb = document.createElement('button'); hb.className = 'btn block mt'; hb.type = 'button'; hb.textContent = updateInfo ? '⬇ Update to ' + updateInfo.version : '🔄 Check for updates'; hb.onclick = function () { closeTop(); if (updateInfo) openUpdateSheet(); else checkForUpdate(true); }; body.appendChild(hb); }, 0);
-      body.innerHTML = '<div class="install-hero"><img src="icons/icon-192.png" alt=""><div><b>Dugar Portfolio ' + APP_VERSION + '</b><div class="hint">' + (WEB ? 'Web app (PWA)' : 'Android') + '</div></div></div><p class="hint">Prices: NSE India / BSE India where reachable, otherwise Yahoo Finance (unofficial, ~15 min delayed). MF NAV: mfapi.in / AMFI. Events: NSE. News: Google News. For information only, not investment advice.</p><p class="hint">All data stays on this device. Nothing is uploaded to any server; network requests only fetch public prices, NAVs and news. API keys you add are encrypted here and sent only to the provider / relay you set for them; Dropbox backup (optional) uploads a file encrypted on this device to your own app folder.</p>';
+      body.innerHTML = '<div class="install-hero"><img src="icons/icon-192.png" alt=""><div><b>Dugar Portfolio ' + APP_VERSION + '</b><div class="hint">' + (WEB ? 'Web app (PWA)' : 'Android') + '</div></div></div><p class="hint">Prices: NSE India / BSE India where reachable, otherwise Yahoo Finance (unofficial, ~15 min delayed). MF NAV: mfapi.in / AMFI. Events: NSE. News: Google News. For information only, not investment advice.</p><p class="hint">All data stays on this device. Nothing is uploaded to any server; network requests only fetch public prices, NAVs and news. API keys you add are encrypted here and sent only to the provider / relay you set for them; Dropbox backup and the account’s Google Drive sync (both optional) upload a file encrypted on this device to your own app folder.</p>';
     }, '', { size: 'form' });
   }
 
@@ -3318,7 +3547,7 @@
     var x = '<div class="ds-top"><div class="ds-label">Viewing</div><button type="button" class="ds-edit' + (drawerEdit ? ' on' : '') + '" id="dsEdit" aria-pressed="' + drawerEdit + '">' + (drawerEdit ? '✓ Done' : '✎ Edit') + '</button></div>';
     x += '<div class="ds-chips"><button type="button" class="ds-chip' + (!isScoped() && !clsFilter ? ' on' : '') + '" data-scope="" data-cls="">👪 Whole family</button></div>';
     var nIss = issueCount();
-    x += '<div class="ds-tools"><button type="button" class="ds-tool" id="dsCheck">🩺 Check accounts' + (nIss ? ' <b>' + nIss + '</b>' : '') + '</button><button type="button" class="ds-tool" id="dsManage">👥 Manage profiles</button></div>';
+    x += '<div class="ds-tools"><button type="button" class="ds-tool" id="dsCheck">🩺 Check accounts' + (nIss ? ' <b>' + nIss + '</b>' : '') + '</button><button type="button" class="ds-tool" id="dsManage">👥 Manage profiles</button>' + (function () { var nNt = 0; try { nNt = notTradingList({}).length; } catch (e) { } return '<button type="button" class="ds-tool" id="dsNotTrading">💤 Not trading' + (nNt ? ' <b>' + nNt + '</b>' : '') + '</button>'; })() + '<button type="button" class="ds-tool" id="dsThemes">🎨 Themes</button></div>';
     if (sugg) x += '<button type="button" class="ds-org" id="dsOrg">✨ Organise into main names <b>' + sugg + '</b></button>';
     if (drawerEdit) x += '<div class="ds-hint">Tap ✎ to rename, add a sub-folder, move under a main name or change the order. Long-press works too.</div>';
     DS_SECS.forEach(function (sec) {
@@ -3377,6 +3606,8 @@
     if ($('#dsOrg', box)) $('#dsOrg', box).onclick = function () { openOrganise(); };
     $('#dsCheck', box).onclick = function () { if (drawerIsOverlay()) closeDrawer(); openAccountsCheck(); };
     $('#dsManage', box).onclick = function () { if (drawerIsOverlay()) closeDrawer(); openManageProfiles(); };
+    $('#dsNotTrading', box).onclick = function () { if (drawerIsOverlay()) closeDrawer(); openNotTrading(); };
+    $('#dsThemes', box).onclick = function () { if (drawerIsOverlay()) closeDrawer(); openThemes(); };
     if ($('#dsOrph', box)) $('#dsOrph', box).onclick = function () { if (drawerIsOverlay()) closeDrawer(); openAccountsCheck(); };
     $$('[data-bare]', box).forEach(function (b) { b.onclick = function () { if (lpFired) { lpFired = false; return; } addSubFolderQuick(b.getAttribute('data-bare')); }; });
     $$('[data-vcls]', box).forEach(function (b) { b.onclick = function () { var c = b.getAttribute('data-vcls'); if ((tab === 'stocks' || tab === 'mfs' || tab === 'fds') && c) { clsFilter = c; setTab('dashboard'); renderDrawerScope(); } else setClsFilter(c); if (drawerIsOverlay()) closeDrawer(); }; });
@@ -3581,7 +3812,7 @@
     var h = '<div class="card"><h3>By person <span class="muted small">tap for combined view</span></h3>';
     ps.map(function (p) { return { p: p, t: personTotals(p.id) }; }).sort(function (a, b) { return b.t.value - a.t.value; }).forEach(function (x) {
       var p = x.p, pt = x.t, n = personFolders(p.id).length;
-      h += '<div class="list-item" data-person="' + esc(p.id) + '"><div class="avatar" style="background:' + esc(p.color || '#999') + '">' + esc(initials(p.name)) + '</div>';
+      h += '<div class="list-item' + tintCls(pt.pnlPct) + '" data-person="' + esc(p.id) + '"' + retTint(pt.pnlPct) + '><div class="avatar" style="background:' + esc(p.color || '#999') + '">' + esc(initials(p.name)) + '</div>';
       h += '<div class="grow"><div class="li-title">' + esc(p.name) + entityBadge(p) + '</div><div class="li-sub">' + n + ' folder' + (n > 1 ? 's' : '') + ' · ' + pt.rows.length + ' holdings · <span class="' + cls(pt.dayChange) + '">' + sgn(pt.dayChange, C.fmtShort) + ' today</span></div>';
       h += '<div class="mini-bar"><i style="width:' + (pt.value / (t.value || 1) * 100).toFixed(1) + '%;background:' + esc(p.color || '#999') + '"></i></div></div>';
       h += '<div class="li-right"><b>' + C.fmtShort(pt.value) + '</b><span class="' + cls(pt.pnl) + '">' + sgn(pt.pnl, C.fmtShort) + ' (' + C.fmtPct(pt.pnlPct) + ')</span></div></div>';
@@ -3664,9 +3895,9 @@
     }, '', { size: 'wide' });
   }
   var ENT_REL = ['Self', 'Spouse', 'Father', 'Mother', 'Son', 'Daughter', 'Brother', 'Sister', 'Other'];
-  function personForm(p, onSaved) {
+  function personForm(p, onSaved, presetName) {
     var isNew = !p;
-    p = p ? JSON.parse(JSON.stringify(p)) : { id: 'p_' + C.uid(), name: '', entity: 'Individual', relation: '', color: Charts.PALETTE[(S.persons || []).length % Charts.PALETTE.length], profile: {} };
+    p = p ? JSON.parse(JSON.stringify(p)) : { id: 'p_' + C.uid(), name: presetName || '', entity: C.entityGuess(presetName || ''), relation: '', color: Charts.PALETTE[(S.persons || []).length % Charts.PALETTE.length], profile: {} };
     openSheet(isNew ? 'Add person / entity' : 'Edit ' + p.name, function (body) {
       var x = fld('Holder name (exact, as on statements)', inp('pf_name', p.name, 'text', 'placeholder="e.g. Rajiv Dugar HUF"'));
       x += '<p class="hint" style="margin-top:-6px">Folders are grouped by this exact name. "Rajiv Dugar" and "Rajiv Dugar HUF" are separate persons.</p>';
@@ -3746,7 +3977,7 @@
   // 2.6: optional lock when the app opens (and after 5 minutes in the background). PIN always works; fingerprint optional.
   var appLocked = false, hiddenAt = 0;
   function showAppLock() {
-    if (appLocked || !(S.settings.lockOnOpen && S.settings.pin && S.settings.pin.hash)) return;
+    if (appLocked || ACC || !(S.settings.lockOnOpen && S.settings.pin && S.settings.pin.hash)) return; // 2.9.0: the account sign-in replaces the PIN lock
     appLocked = true; document.body.classList.add('app-locked');
     var unlock = function () { appLocked = false; document.body.classList.remove('app-locked'); unlockedUntil = Date.now() + 5 * 60000; };
     pinPrompt('Dugar Portfolio is locked', bioAvailable() ? 'Use your fingerprint / Face ID or enter the app PIN' : 'Enter your app PIN', function (pin, done) {
@@ -4054,7 +4285,7 @@
       return T.createWorker('eng', 1, {
         workerPath: base + 'worker.min.js', corePath: base, langPath: base.replace(/\/$/, ''), gzip: true,
         logger: function (m) { if (ocrProg && m.status === 'recognizing text') ocrProg(Math.round(m.progress * 100)); }
-      });
+      }).then(function (w) { return Promise.resolve(w.setParameters && w.setParameters({ tessedit_pageseg_mode: '3', preserve_interword_spaces: '1' })).then(function () { return w; }, function () { return w; }); });
     });
     ocrWorker.catch(function () { ocrWorker = null; });
     return ocrWorker;
@@ -4075,7 +4306,7 @@
   function ocrCanvas(c, onProg) {
     return getOcrWorker().then(function (w) { ocrProg = onProg; return w.recognize(c); }).then(function (r) { ocrProg = null; return (r && r.data && r.data.text) || ''; });
   }
-  function pdfToCanvases(file, maxPages) {
+  function pdfToCanvases(file, maxPages, scale) {
     var lib = window.pdfjsLib; if (!lib) return Promise.reject(new Error('PDF reader not loaded'));
     lib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
     return readAsArrayBuffer(file).then(function (buf) {
@@ -4086,7 +4317,7 @@
       var out = [], n = Math.min(pdf.numPages, maxPages || 3), ch = Promise.resolve();
       for (var i = 1; i <= n; i++) (function (k) {
         ch = ch.then(function () { return pdf.getPage(k); }).then(function (pg) {
-          var vp = pg.getViewport({ scale: 2 }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+          var vp = pg.getViewport({ scale: scale || 2 }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
           return pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise.then(function () { out.push(c); });
         });
       })(i);
@@ -4114,90 +4345,107 @@
     return imageToCanvas(file).then(function (c) { return ocrCanvas(c, function (p) { onStatus('Scanning photo · ' + p + '%'); }); });
   }
 
-  // ---------------- FD receipt parsing ----------------
-  var MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11 };
-  var DATE_RE = /(\d{1,2})[\/\-. ](\d{1,2}|jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*[\/\-., ]+(\d{4}|\d{2})\b|\b(\d{4})-(\d{2})-(\d{2})\b/ig;
-  function mkDate(d, m, y) {
-    y = +y; if (y < 100) y += 2000;
-    var mm = isNaN(+m) ? MONTHS[String(m).toLowerCase().slice(0, 4)] : (+m - 1);
-    if (mm === undefined) mm = MONTHS[String(m).toLowerCase().slice(0, 3)];
-    if (mm === undefined || mm < 0 || mm > 11 || +d < 1 || +d > 31 || y < 1990 || y > 2100) return null;
-    return new Date(y, mm, +d);
+  // ---------------- FD receipt parsing (2.8.0: moved to js/fdparse.js so it can be tested with node) ----------------
+  var FP = window.FdParse, BANKS = FP.BANKS, parseFdText = FP.parseFdText, tenureBetween = FP.tenureBetween;
+
+  // ---------------- 2.8.1: FD receipt OCR pipeline ----------------
+  // Phone screenshots of bank advices are small and the values are light grey italic in a table (header row above
+  // the value row). Raw OCR reads only the bold labels and the FD number. So: 1) upscale 2-3x, grey + contrast
+  // stretch + darken light grey (js/fdocr.js), read the page; 2) find the FD table's value row, cut it into cells
+  // at the table borders and read each cell on its own (single-line mode), retrying an empty cell thresholded;
+  // 3) only if still few fields: a thresholded full-page pass and the sparse-text pass. PDFs: text layer first.
+  var FO = window.FdOcr;
+  function fdImageCanvas(file) {
+    return new Promise(function (res, rej) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var sc = FO.scaleFor(img.width, img.height);
+        var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * sc)); c.height = Math.max(1, Math.round(img.height * sc));
+        var g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); rej(new Error('Could not open the image')); };
+      img.src = url;
+    });
   }
-  function allDates(s) {
-    var out = [], m; DATE_RE.lastIndex = 0;
-    while ((m = DATE_RE.exec(s))) { var d = m[4] ? mkDate(m[6], m[5], m[4]) : mkDate(m[1], m[2], m[3]); if (d) out.push({ d: d, i: m.index }); }
-    return out;
+  function dataToCanvas(data, w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(new ImageData(data, w, h), 0, 0); return c; }
+  function ocrRead(src, psm, onProg) {
+    return getOcrWorker().then(function (w) {
+      return Promise.resolve(w.setParameters({ tessedit_pageseg_mode: String(psm || 3) })).then(function () { ocrProg = onProg || null; return w.recognize(src); })
+        .then(function (r) { ocrProg = null; var d = (r && r.data) || {}; return Promise.resolve(psm && psm !== 3 ? w.setParameters({ tessedit_pageseg_mode: '3' }) : null).then(function () { return d; }); },
+          function (e) { ocrProg = null; return Promise.resolve(w.setParameters({ tessedit_pageseg_mode: '3' })).then(function () { throw e; }); });
+    });
   }
-  function dateAfter(s, labelRe) {
-    var m = labelRe.exec(s); if (!m) return null;
-    var tail = s.slice(m.index + m[0].length, m.index + m[0].length + 40);
-    var ds = allDates(tail); return ds.length ? ds[0].d : null;
+  // canvas (photo, or a rendered PDF page) -> OCR text for the FD parser
+  function fdOcrCanvas(c, onStatus, label) {
+    onStatus = onStatus || function () { };
+    var W = c.width, H = c.height, orig = c.getContext('2d').getImageData(0, 0, W, H).data;
+    var p1 = new Uint8ClampedArray(orig); FO.prep(p1, W, H, { mode: 'stretch' });
+    var text = '', lines = [];
+    return ocrRead(dataToCanvas(p1, W, H), 3, function (p) { onStatus((label || 'Scanning') + ' · ' + p + '%'); }).then(function (d) {
+      text = d.text || ''; lines = d.lines || [];
+      var r = parseFdText(text);
+      if (r.tableRow && r.principal > 0 && r.maturityAmount > 0 && r.rate > 0 && r.maturityDate) return '';
+      var L = FO.valueRowLine(lines);
+      if (!L) return '';
+      onStatus('Reading the FD table…');
+      var lh = Math.max(8, L.bbox.y1 - L.bbox.y0), y0 = Math.max(0, Math.round(L.bbox.y0 - lh * 0.5)), y1 = Math.min(H, Math.round(L.bbox.y1 + lh * 0.5));
+      var cells = FO.bandCells(p1, W, H, y0, y1, lh);
+      if (cells.length < 3) {
+        var band = FO.crop(orig, W, H, { x: 0, y: y0, w: W, h: y1 - y0 }, 2); FO.prep(band.data, band.w, band.h, { mode: 'stretch' });
+        return ocrRead(dataToCanvas(band.data, band.w, band.h), 7).then(function (d2) { return 'FD table row: ' + String(d2.text || '').replace(/\n+/g, ' '); });
+      }
+      var vals = [];
+      return cells.reduce(function (ch, cb, i) {
+        return ch.then(function () {
+          var k = cb.h < 60 ? 2 : 1, cr = FO.crop(orig, W, H, cb, k); FO.prep(cr.data, cr.w, cr.h, { mode: 'stretch' });
+          return ocrRead(dataToCanvas(cr.data, cr.w, cr.h), 7).then(function (d3) {
+            var t = String(d3.text || '').replace(/\s+/g, ' ').trim();
+            if (t) { vals[i] = t; return; }
+            var cr2 = FO.crop(orig, W, H, cb, k); FO.prep(cr2.data, cr2.w, cr2.h, { mode: 'binary', thr: 170 });
+            return ocrRead(dataToCanvas(cr2.data, cr2.w, cr2.h), 7).then(function (d4) { vals[i] = String(d4.text || '').replace(/\s+/g, ' ').trim(); });
+          });
+        });
+      }, Promise.resolve()).then(function () { return 'FD table row: ' + vals.map(function (v) { return v || ''; }).join(' | '); });
+    }).then(function (row) {
+      var all = text + (row ? '\n' + row : '');
+      if (FO.fieldScore(parseFdText(all)) >= 5) return all;
+      // still thin: thresholded full page, then sparse text (cells anywhere on the page)
+      onStatus('Reading the page again…');
+      var p2 = new Uint8ClampedArray(orig); FO.prep(p2, W, H, { mode: 'binary', thr: 215 });
+      var pc = dataToCanvas(p2, W, H);
+      return ocrRead(pc, 3).then(function (d5) {
+        all += '\n' + (d5.text || '');
+        if (FO.fieldScore(parseFdText(all)) >= 5) return all;
+        return ocrRead(pc, 11).then(function (d6) { return all + '\n' + (d6.text || ''); });
+      }).catch(function () { return all; });
+    });
   }
-  function amountAfter(s, labelRe) {
-    var m = labelRe.exec(s); if (!m) return NaN;
-    var tail = s.slice(m.index + m[0].length, m.index + m[0].length + 45);
-    var a = tail.match(/(?:rs\.?|inr|₹|`)?\s*([\d,]{3,}(?:\.\d{1,2})?)/i);
-    return a ? parseFloat(a[1].replace(/,/g, '')) : NaN;
-  }
-  var BANKS = ['State Bank of India', 'SBI', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak Mahindra Bank', 'Punjab National Bank', 'PNB', 'Bank of Baroda', 'Canara Bank', 'Union Bank of India', 'Bank of India', 'IndusInd Bank', 'Yes Bank', 'IDFC First Bank', 'IDBI Bank', 'Federal Bank', 'Indian Bank', 'Indian Overseas Bank', 'Central Bank of India', 'UCO Bank', 'Bank of Maharashtra', 'Punjab & Sind Bank', 'AU Small Finance Bank', 'Equitas Small Finance Bank', 'Ujjivan Small Finance Bank', 'Suryoday Small Finance Bank', 'Utkarsh Small Finance Bank', 'Jana Small Finance Bank', 'RBL Bank', 'Bandhan Bank', 'DCB Bank', 'Karur Vysya Bank', 'South Indian Bank', 'City Union Bank', 'Karnataka Bank', 'Tamilnad Mercantile Bank', 'Saraswat Bank', 'Cosmos Bank', 'TJSB', 'SVC Bank', 'Kalupur Commercial Co-operative Bank', 'Ahmedabad Mercantile Co-operative Bank', 'Nutan Nagarik Sahakari Bank', 'Ahmedabad District Co-operative Bank', 'Gujarat State Co-operative Bank', 'Post Office', 'India Post', 'Bajaj Finance', 'Shriram Finance', 'Mahindra Finance', 'LIC Housing Finance', 'PNB Housing Finance', 'Sundaram Finance', 'ICICI Home Finance', 'HDFC Ltd'];
-  function parseFdText(raw) {
-    var s = String(raw || '').replace(/\r/g, '').replace(/[ \t]+/g, ' ');
-    var flat = s.replace(/\n/g, ' ');
-    var r = { raw: s };
-    var low = flat.toLowerCase();
-    for (var i = 0; i < BANKS.length; i++) { var b = BANKS[i]; var re = new RegExp('\\b' + b.replace(/[.*+?^${}()|[\]\\&]/g, function (c) { return c === '&' ? '(?:&|and)' : '\\' + c; }) + '\\b', 'i'); if (re.test(flat)) { r.bank = b === 'SBI' ? 'State Bank of India' : (b === 'PNB' ? 'Punjab National Bank' : b); break; } }
-    r.maturityAmount = amountAfter(flat, /(maturity\s*(amount|value|amt)|amount\s*(on|at|payable on)\s*maturity|maturity\s*proceeds)\s*(\(\s*(rs|inr|₹)\.?\s*\))?\s*[:\-]?/i);
-    var noMat = flat.replace(/(maturity\s*(amount|value|amt)|amount\s*(on|at|payable on)\s*maturity)[^\d]{0,25}[\d,]+(\.\d+)?/ig, ' ');
-    r.principal = amountAfter(noMat, /(principal(\s*amount)?|deposit\s*amount|amount\s*of\s*(the\s*)?deposit|deposit\s*amt|amount\s*deposited|investment\s*amount|fd\s*amount|term\s*deposit\s*amount|amount\s*\(?(rs|inr|₹)|\bamount)\s*(\(\s*(rs|inr|₹)\.?\s*\))?\s*[:\-]?/i);
-    var rm = flat.match(/(rate\s*of\s*interest|interest\s*rate|\broi\b|int\.?\s*rate|\brate)\s*(\(\s*%?\s*p\.?\s*a\.?\s*\))?\s*(%|p\.?a\.?)?\s*[:\-]?\s*(\d{1,2}(?:\.\d{1,3})?)\s*%?/i);
-    if (rm && +rm[4] > 0 && +rm[4] < 20) r.rate = +rm[4];
-    else { var pm = flat.match(/(\d{1,2}\.\d{1,3})\s*%/); if (pm && +pm[1] < 20) r.rate = +pm[1]; }
-    r.startDate = dateAfter(flat, /(date\s*of\s*(deposit|issue|opening|investment)|deposit\s*date|start\s*date|value\s*date|opening\s*date|issue\s*date|booking\s*date|effective\s*date|period\s*from|\bfrom\b)/i);
-    r.maturityDate = dateAfter(flat, /(maturity\s*date|date\s*of\s*maturity|due\s*date|matur(es|ing|ity)\s*on|period\s*to|\bto\b)/i);
-    var ds = allDates(flat).map(function (x) { return x.d; }).sort(function (a, b) { return a - b; });
-    if (!r.startDate && ds.length >= 2) r.startDate = ds[0];
-    if (!r.maturityDate && ds.length >= 2) r.maturityDate = ds[ds.length - 1];
-    if (r.startDate && r.maturityDate && r.maturityDate <= r.startDate) { if (ds.length >= 2) { r.startDate = ds[0]; r.maturityDate = ds[ds.length - 1]; } }
-    var tm = flat.match(/(?:period|tenure|term)\s*[:\-]?\s*(?:(\d{1,3})\s*(?:years?|yrs?|y)\b)?\s*(?:(\d{1,3})\s*(?:months?|mths?|m)\b)?\s*(?:(\d{1,4})\s*(?:days?|d)\b)?/i);
-    if (tm && (tm[1] || tm[2] || tm[3])) { r.tenureMonths = (+tm[1] || 0) * 12 + (+tm[2] || 0); r.tenureDays = +tm[3] || 0; }
-    var fm = flat.match(/(fdr?|deposit|term\s*deposit|account|a\/c|receipt|certificate|td)\s*(no|number|num|#)\.?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{4,24})/i);
-    if (fm) r.fdNo = fm[3];
-    if (/monthly\s*(compound|interest\s*compound)/i.test(flat)) r.compounding = 'monthly';
-    else if (/half[\s-]*yearly/i.test(flat)) r.compounding = 'half-yearly';
-    else if (/(simple\s*interest|interest\s*pay\s*out|payout|non[\s-]*cumulative)/i.test(flat)) r.compounding = 'simple';
-    else if (/(yearly|annual)\s*compound/i.test(flat)) r.compounding = 'yearly';
-    else if (/quarter/i.test(flat)) r.compounding = 'quarterly';
-    var nm = s.match(/(name\s*of\s*(the\s*)?(depositor|holder|customer|applicant|investor)s?|depositor\s*name|customer\s*name|account\s*holder|first\s*holder|name)\s*[:\-]?\s*([A-Za-z][A-Za-z .]{2,40})/i);
-    if (nm) r.holder = nm[4].trim().replace(/\s{2,}/g, ' ');
-    // tenure from dates
-    if (r.startDate && r.maturityDate) { var t = tenureBetween(r.startDate, r.maturityDate); r.tenureMonths = t.m; r.tenureDays = t.d; }
-    // rate from amounts when the receipt did not show it
-    if (!r.rate && r.principal > 0 && r.maturityAmount > r.principal && r.startDate && r.maturityDate) r.rate = solveRate(r.principal, r.maturityAmount, (r.maturityDate - r.startDate) / (365 * DAYMS), r.compounding || 'quarterly');
-    if (isNaN(r.principal)) delete r.principal; if (isNaN(r.maturityAmount)) delete r.maturityAmount;
-    return r;
-  }
-  function tenureBetween(a, b) {
-    var m = (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
-    if (b.getDate() < a.getDate()) m--;
-    var base = new Date(a.getFullYear(), a.getMonth() + m, a.getDate());
-    if (base.getDate() !== a.getDate()) base = new Date(a.getFullYear(), a.getMonth() + m + 1, 0);
-    return { m: Math.max(0, m), d: Math.max(0, Math.round((b - base) / DAYMS)) };
-  }
-  function solveRate(P, M, yrs, comp) {
-    var f = function (r) { return amountAt(P, r, yrs, comp) - M; }, lo = 0.01, hi = 25;
-    for (var i = 0; i < 60; i++) { var mid = (lo + hi) / 2; if (f(mid) > 0) hi = mid; else lo = mid; }
-    return Math.round((lo + hi) / 2 * 100) / 100;
-  }
-  function amountAt(P, ratePct, yrs, comp) {
-    var r = ratePct / 100, n = { monthly: 12, quarterly: 4, 'half-yearly': 2, yearly: 1 }[comp];
-    if (comp === 'simple' || !n) return P * (1 + r * yrs);
-    return P * Math.pow(1 + r / n, n * yrs);
+  // FD receipt file -> text: PDF text layer first (OCR of the rendered pages only when it has too little),
+  // photos through fdOcrCanvas
+  function fdFileToText(file, onStatus) {
+    onStatus = onStatus || function () { };
+    var isPdf = /pdf/i.test(file.type) || /\.pdf$/i.test(file.name || '');
+    if (isPdf) {
+      onStatus('Reading PDF…');
+      return readPdf(file).then(function (lines) { return (lines || []).join('\n'); }, function () { return ''; }).then(function (t) {
+        if (t.replace(/\s/g, '').length >= 40 && FO.fieldScore(parseFdText(t)) >= 4) return t;
+        onStatus('Scanned PDF · starting scanner…');
+        return pdfToCanvases(file, 2, 3).then(function (cs) {
+          var all = t, ch = Promise.resolve();
+          cs.forEach(function (c, i) { ch = ch.then(function () { return fdOcrCanvas(c, onStatus, 'Scanning page ' + (i + 1) + ' / ' + cs.length); }).then(function (tx) { all += '\n' + tx; }); });
+          return ch.then(function () { return all; });
+        });
+      });
+    }
+    onStatus('Starting scanner…');
+    return fdImageCanvas(file).then(function (c) { return fdOcrCanvas(c, onStatus, 'Scanning photo'); });
   }
 
   // FD form scanner block (called from openForm for type 'fd')
   function fdScanHtml(h) {
-    return '<div class="card soft scan-box"><b>📷 Scan FD receipt</b><div class="hint">PDF or photo of the FD receipt / advice. It is read on this device and the details are filled in below; the file is saved in Documents › FD receipts.</div>' +
+    var ren = !!h.renewedFrom;
+    return '<div class="card soft scan-box' + (ren ? ' ren-box' : '') + '">' + (ren ? '<b>📎 Renewal advice copy</b><div class="hint">Scan or attach the bank’s renewal advice (PDF / photo). The new FD is filled in from it (same person and bank; new principal is usually the old maturity value, new dates) and the copy is saved with both the old and the new FD.</div>' : '<b>📷 Scan FD receipt</b><div class="hint">PDF or photo of the FD receipt / advice. It is read on this device and the details are filled in below; the file is saved in Documents › FD receipts.</div>') +
       '<div class="row mt"><button type="button" class="btn sm grow" id="fd_pick">📄 Choose PDF / photo</button><button type="button" class="btn sm ghost grow" id="fd_camb">📷 Camera</button></div>' +
       '<input type="file" id="fd_file" accept="application/pdf,image/*" hidden><input type="file" id="fd_cam" accept="image/*" capture="environment" hidden>' +
       '<div id="fd_scan_out" class="hint mt"></div><div id="fd_docs" class="mt"></div></div>';
@@ -4210,20 +4458,30 @@
       if (file.size > 25 * 1048576) return toast('File is over 25 MB');
       st.files.push(file);
       out.innerHTML = '⏳ Reading ' + esc(file.name || 'file') + '…';
-      fileToText(file, function (msg) { out.textContent = '⏳ ' + msg; }).then(function (text) {
+      fdFileToText(file, function (msg) { out.textContent = '⏳ ' + msg; }).then(function (text) {
         var r = parseFdText(text), got = [];
         if (r.bank) { setV('f_bank', r.bank); got.push('bank'); }
-        if (r.principal) { setV('f_p', r.principal); got.push('principal ' + C.fmtINR(r.principal, 0)); }
+        if (r.principal) { setV('f_p', r.principal); got.push((r.principalDerived ? 'principal (calculated, edit if different) ' : 'principal ') + C.fmtINR(r.principal, 0)); }
         if (r.rate) { setV('f_rate', r.rate); got.push(r.rate + '%'); }
         if (r.startDate) { setV('f_start', isoDay(r.startDate)); got.push('start ' + fmtLocal(r.startDate)); }
         if (r.maturityDate) { setV('f_mdate', isoDay(r.maturityDate)); got.push('maturity ' + fmtLocal(r.maturityDate)); }
         if (r.tenureMonths !== undefined) { setV('f_tm', r.tenureMonths); setV('f_td', r.tenureDays || 0); }
         if (r.compounding) { var sc = $('#f_comp', body); if (sc) { sc.value = r.compounding; sc.dispatchEvent(new Event('change', { bubbles: true })); } }
         if (r.fdNo) { setV('f_fdno', r.fdNo); got.push('FD no. ' + r.fdNo); }
+        if (r.nominee) { setV('f_nominee', r.nominee); got.push('nominee ' + r.nominee); }
         if (r.maturityAmount) { setV('f_mamt', r.maturityAmount); got.push('maturity amount ' + C.fmtINR(r.maturityAmount, 0)); }
-        out.innerHTML = got.length ? '✅ Found: ' + esc(got.join(' · ')) + '. <b>Please check the fields before saving.</b>' + (r.holder ? '<br>Holder on receipt: ' + esc(r.holder) : '') :
+        if (r.maturityInstr) { setV('f_minstr', r.maturityInstr); got.push('on maturity: ' + fdInstrLabel(r.maturityInstr).toLowerCase()); }
+        if (r.holder) got.push('holder ' + r.holder);
+        if (r.tenurePrinted) got.push('tenure ' + [r.tenurePrinted.m ? r.tenurePrinted.m + ' months' : '', r.tenurePrinted.d ? r.tenurePrinted.d + ' days' : ''].filter(Boolean).join(' '));
+        if (r.renewal) got.push('renewal advice' + (r.firstValueDate ? ' (first deposited ' + fmtLocal(r.firstValueDate) + ', this term starts ' + fmtLocal(r.startDate) + ')' : ''));
+        // 2.8.1: keep the extra receipt facts in Notes when it is empty
+        var nb = $('#f_notes', body);
+        if (nb && !nb.value) { var extra = [r.renewal ? 'Renewal' : '', r.firstValueDate ? 'first deposit ' + isoDay(r.firstValueDate) : '', r.cif ? 'CIF ' + r.cif : '', r.payoutAccount ? 'proceeds to a/c ' + r.payoutAccount : ''].filter(Boolean).join(' · '); if (extra) setV('f_notes', extra); }
+        out.innerHTML = got.length ? '✅ Found: ' + esc(got.join(' · ')) + '. <b>Please check the fields before saving.</b>' :
           '⚠️ Could not read FD details from this file. The file will still be saved with the FD; fill the fields by hand.';
         out.innerHTML += '<details class="mt"><summary>Text read from the file</summary><div class="pre small">' + esc(text.slice(0, 3000)) + '</div></details>';
+        // 2.8.2: the holder name on the receipt picks the person (fuzzy, OCR slips tolerated); unsure -> ask
+        if (r.holder) { setV('f_holder', r.holder); if (st.matchHolder) st.matchHolder(r.holder, true); }
         drawDocs();
       }).catch(function (e) { out.textContent = '⚠️ ' + e.message + ' · the file will still be saved with the FD.'; drawDocs(); });
     }
@@ -4232,11 +4490,12 @@
       var pend = st.files.map(function (f) { return '<div class="doc"><div class="doc-ic">' + (/pdf/i.test(f.type) ? '📄' : '🖼️') + '</div><div class="grow"><div class="li-title">' + esc(f.name || 'scan') + '</div><div class="li-sub">will be saved with this FD</div></div></div>'; }).join('');
       if (!window.Vault) { box.innerHTML = pend; return; }
       Vault.listDocs().then(function (l) {
-        var mine = l.filter(function (d) { return d.holdingId === h.id; });
-        box.innerHTML = mine.map(function (d) { return '<div class="doc"><div class="doc-ic">' + (/pdf/i.test(d.type) ? '📄' : '🖼️') + '</div><div class="grow"><div class="li-title">' + esc(d.name) + '</div><div class="li-sub">saved · ' + fmtLocal(new Date(d.added)) + '</div></div><button type="button" class="btn sm ghost" data-fdv="' + esc(d.id) + '">View</button></div>'; }).join('') + pend;
+        var mine = l.filter(function (d) { return d.holdingId === h.id || (d.linkedHoldingIds || []).indexOf(h.id) >= 0; });
+        box.innerHTML = mine.map(function (d) { return '<div class="doc"><div class="doc-ic">' + (/pdf/i.test(d.type) ? '📄' : '🖼️') + '</div><div class="grow"><div class="li-title">' + esc(d.name) + '</div><div class="li-sub">' + (d.kind === 'renewal' ? 'renewal copy · ' : '') + 'saved · ' + fmtLocal(new Date(d.added)) + '</div></div><button type="button" class="btn sm ghost" data-fdv="' + esc(d.id) + '">View</button></div>'; }).join('') + pend;
         $$('[data-fdv]', box).forEach(function (b) { b.onclick = function () { viewDoc(b.getAttribute('data-fdv')); }; });
       }).catch(function () { box.innerHTML = pend; });
     }
+    st.handle = handle;
     $('#fd_pick', body).onclick = function () { $('#fd_file', body).click(); };
     $('#fd_camb', body).onclick = function () { $('#fd_cam', body).click(); };
     ['fd_file', 'fd_cam'].forEach(function (id) { $('#' + id, body).onchange = function (e) { handle((e.target.files || [])[0]); e.target.value = ''; }; });
@@ -4251,18 +4510,93 @@
     var ci = $('#fd_ics', body); if (ci) ci.onclick = function () { exportFdIcs([h]); };
     drawDocs();
   }
+  // ---------------- 2.8.2: FD holder (person) + folder ----------------
+  function fdFolderFor(pid) {
+    var fs = personFolders(pid);
+    return fs.filter(function (m) { return m.kind === 'fd' && !m.notTrading; })[0] || fs.filter(function (m) { return /\b(fd|fds|fixed|bank|banks)\b/i.test(m.name) || /^bank\s*\/\s*fd$/i.test(m.broker || ''); })[0] || null;
+  }
+  function ensureFdFolder(pid) {
+    var f = fdFolderFor(pid); if (f) return f.id;
+    var p = person(pid), used = {}; S.members.forEach(function (o) { used[o.color] = 1; });
+    var m = { id: C.uid(), name: p.name + ' · FD', relation: p.relation || '', color: Charts.PALETTE.filter(function (c) { return !used[c]; })[0] || '#95a5a6', personId: p.id, kind: 'fd', broker: 'Bank/FD', fromName: p.name };
+    S.members.push(m); return m.id;
+  }
+  function addPersonAlias(pid, name) {
+    var p = person(pid); if (!p || !name) return;
+    var k = C.personKey(name); if (!k || C.personKey(p.name) === k) return;
+    p.aliases = p.aliases || []; if (!p.aliases.some(function (a) { return C.personKey(a) === k; })) p.aliases.push(titleCase(name));
+  }
+  function personOptions(sel) {
+    return (S.persons || []).map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === sel ? ' selected' : '') + '>' + esc(p.name) + (p.entity && p.entity !== 'Individual' ? ' (' + esc(p.entity) + ')' : '') + '</option>'; }).join('') + '<option value="__new">+ New person…</option>';
+  }
+  function fdFolderOptions(pid, sel, keep) {
+    var fs = personFolders(pid), ff = fdFolderFor(pid);
+    if (!keep || !fs.some(function (m) { return m.id === sel; })) sel = ff ? ff.id : '__newfd';
+    var p = person(pid);
+    return fs.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === sel ? ' selected' : '') + '>' + esc(m.name) + (m === ff ? ' (FDs)' : '') + '</option>'; }).join('') +
+      (ff ? '' : '<option value="__newfd"' + (sel === '__newfd' ? ' selected' : '') + '>New folder “' + esc(p ? p.name : '') + ' · FD”</option>');
+  }
+  function fdHolderHtml(h, isNew) {
+    var m = member(h.memberId), pid = (m && m.personId) || ((S.persons || [])[0] || {}).id;
+    return '<div class="grid2">' + fld('Holder (person)', '<select id="f_person">' + personOptions(pid) + '</select>') + fld('Folder', '<select id="f_member">' + fdFolderOptions(pid, h.memberId, !isNew || !!h.renewedFrom) + '</select>') + '</div>' +
+      fld('Name on receipt', inp('f_holder', h.holderName || '', 'text', 'autocapitalize="characters" autocomplete="off" placeholder="as printed on the FD (optional)"')) + '<div id="f_hmatch"></div>';
+  }
+  function bindFdHolder(body, h, st) {
+    var ps = $('#f_person', body), fs = $('#f_member', body), hn = $('#f_holder', body), box = $('#f_hmatch', body), last = ps.value;
+    function setPerson(pid, keep) {
+      ps.innerHTML = personOptions(pid); ps.value = pid; last = pid;
+      fs.innerHTML = fdFolderOptions(pid, fs.value, keep);
+    }
+    function newPerson(name) {
+      personForm(null, function (p) { setPerson(p.id); box.innerHTML = '<div class="hint">✅ New person <b>' + esc(p.name) + '</b>: the FD goes in their FD folder.</div>'; }, name ? titleCase(name) : '');
+    }
+    ps.onchange = function () {
+      if (ps.value === '__new') { ps.value = last; newPerson(hn.value.trim()); return; }
+      setPerson(ps.value); st.aliasFor = ''; box.innerHTML = '';
+    };
+    // name on the receipt -> person. Confident: switch (unless this is a renewal of an FD already filed). Unsure: ask.
+    st.matchHolder = function (name, fromScan) {
+      name = String(name || '').trim(); if (!name) { box.innerHTML = ''; return; }
+      var res = FdGroup.matchPerson(name, S.persons || []), cur = person(ps.value);
+      if (res.confident) {
+        var exact = C.personKey(res.person.name) === C.personKey(name);
+        if (!cur || cur.id !== res.person.id) {
+          if (h.renewedFrom && cur) { box.innerHTML = '<div class="card soft hint mt">⚠️ Name on the advice looks like <b>' + esc(res.person.name) + '</b>, the earlier FD is filed under <b>' + esc(cur.name) + '</b>. <button type="button" class="btn sm" id="hm_sw">Use ' + esc(res.person.name) + '</button></div>'; $('#hm_sw', box).onclick = function () { setPerson(res.person.id); box.innerHTML = ''; }; return; }
+          setPerson(res.person.id);
+        }
+        box.innerHTML = '<div class="hint">✅ Holder: <b>' + esc(res.person.name) + '</b>' + (exact ? '' : ' (read as “' + esc(name) + '”)') + '</div>';
+        return;
+      }
+      var cands = res.candidates.filter(function (c) { return c.score >= 0.5; }).slice(0, 3);
+      box.innerHTML = '<div class="card soft mt fd-hask"><b>Who is “' + esc(name) + '”?</b><div class="hint">No sure match among your persons. Pick the holder or add a new person.</div><div class="row wrap gap mt">' +
+        cands.map(function (c) { return '<button type="button" class="btn sm ghost" data-hpick="' + esc(c.person.id) + '">' + esc(c.person.name) + '</button>'; }).join('') +
+        '<button type="button" class="btn sm" id="hm_new">+ New person “' + esc(titleCase(name)) + '”</button>' + (cur ? '<button type="button" class="btn sm ghost" id="hm_keep">Keep ' + esc(cur.name) + '</button>' : '') + '</div></div>';
+      $$('[data-hpick]', box).forEach(function (b) { b.onclick = function () { var pid = b.getAttribute('data-hpick'); setPerson(pid); st.aliasFor = pid; box.innerHTML = '<div class="hint">✅ Holder: <b>' + esc(person(pid).name) + '</b> · “' + esc(name) + '” will be remembered for this person.</div>'; }; });
+      $('#hm_new', box).onclick = function () { newPerson(name); };
+      var kp = $('#hm_keep', box); if (kp) kp.onclick = function () { st.aliasFor = ''; box.innerHTML = ''; };
+      if (fromScan) toast('Check the FD holder');
+    };
+    hn.addEventListener('change', function () { st.matchHolder(hn.value, false); });
+  }
   function fmtLocal(d) { return d ? d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; }
   function saveFdDocs(h, files) {
     if (!files || !files.length || !window.Vault) return Promise.resolve();
     var m = member(h.memberId), pid = m && m.personId;
     Vault.persist();
-    var base = ('FD ' + (h.bank || '') + ' ' + (h.fdNo || '') + ' ' + (h.startDate || '')).replace(/\s+/g, ' ').trim();
+    var ren = !!h.renewedFrom, ids = [];
+    var base = ((ren ? 'FD renewal ' : 'FD ') + (h.bank || '') + ' ' + (h.fdNo || '') + ' ' + (h.startDate || '')).replace(/\s+/g, ' ').trim();
     return files.reduce(function (ch, f, i) {
       return ch.then(function () {
-        var ext = (/pdf/i.test(f.type) ? '.pdf' : ((f.name || '').match(/\.\w+$/) || ['.jpg'])[0]);
-        return Vault.putDoc({ id: 'd_' + C.uid(), personId: pid || '', holdingId: h.id, folder: 'FD receipts', name: base + (files.length > 1 ? ' (' + (i + 1) + ')' : '') + ext, type: f.type || 'application/octet-stream', size: f.size, added: Date.now(), blob: f });
+        var ext = (/pdf/i.test(f.type) ? '.pdf' : ((f.name || '').match(/\.\w+$/) || ['.jpg'])[0]), id = 'd_' + C.uid();
+        var doc = { id: id, personId: pid || '', holdingId: h.id, folder: 'FD receipts', name: base + (files.length > 1 ? ' (' + (i + 1) + ')' : '') + ext, type: f.type || 'application/octet-stream', size: f.size, added: Date.now(), blob: f };
+        if (ren) { doc.kind = 'renewal'; doc.linkedHoldingIds = [h.renewedFrom, h.id]; }
+        return Vault.putDoc(doc).then(function () { ids.push(id); });
       });
-    }, Promise.resolve()).then(function () { toast('FD receipt saved in Documents › FD receipts'); }).catch(function (e) { toast('Could not save receipt: ' + e.message); });
+    }, Promise.resolve()).then(function () {
+      if (ren) { linkRenewalDocs(h.id, ids); toast('Renewal copy saved with the old and the new FD (Documents › FD receipts)'); }
+      else toast('FD receipt saved in Documents › FD receipts');
+      return ids;
+    }).catch(function (e) { toast('Could not save receipt: ' + e.message); });
   }
 
   // ---------------- FD maturity reminders ----------------
@@ -4339,7 +4673,7 @@
           if (!on) { cfg.notify = false; save(); return; }
           Notification.requestPermission().then(function (p) { cfg.notify = p === 'granted'; save(); draw(); if (p === 'granted') { toast('Notifications on'); notifyDueFds(); } else toast('Notifications not allowed'); });
         };
-        $('#rm_ics', body).onclick = function () { exportFdIcs(S.holdings.filter(function (h) { return h.type === 'fd'; })); };
+        $('#rm_ics', body).onclick = function () { exportFdIcs(S.holdings.filter(function (h) { return h.type === 'fd' && !C.fdInactive(h); })); };
         $$('[data-id]', body).forEach(function (n) { n.onclick = function () { openHolding(n.getAttribute('data-id')); }; });
       }
       draw();
@@ -4908,17 +5242,36 @@
     var cov = function (p) { return isFinite(p.pct) ? (p.cover < 99 ? 'covers ' + Math.round(p.cover) + '%' : 'all holdings') : (loading ? 'loading…' : 'no history yet'); };
     return '<div class="grid3 ret3">' + retCell(R.ytd.label, R.ytd.pct, cov(R.ytd), R.ytd.gain) + retCell(R.qtd.label, R.qtd.pct, cov(R.qtd), R.qtd.gain) + retCell('Yearly · ' + R.yr.label, R.yr.pct, R.yr.sub) + '</div>';
   }
+  // v2.7.8: split of net worth by asset class (stocks / mutual funds / FDs / other: PPF, EPF, NPS, gold, bonds...)
+  function classSplit(t) {
+    var o = { stock: 0, mf: 0, fd: 0, other: 0 };
+    (t.rows || []).forEach(function (r) { var k = r.type === 'stock' || r.type === 'mf' || r.type === 'fd' ? r.type : 'other'; o[k] += r.value || 0; });
+    return o;
+  }
   function personReturnsCardHtml() {
     var ps = (S.persons || []).filter(function (p) { return personFolders(p.id).length; });
-    var all = C.summarize(S, ctx(), {}), R0 = returnsSet(all.rows);
-    var rowsH = '<tr class="fam-row"><td><b>👪 Whole family</b></td><td class="num"><b>' + C.fmtShort(all.value) + '</b></td>' + ['ytd', 'qtd'].map(function (k) { return '<td class="num ' + cls(R0[k].pct) + '" style="' + heatBg(R0[k].pct, 15) + '">' + (isFinite(R0[k].pct) ? C.fmtPct(R0[k].pct) : '—') + '</td>'; }).join('') + '<td class="num ' + cls(R0.yr.pct) + '">' + (isFinite(R0.yr.pct) ? C.fmtPct(R0.yr.pct) : '—') + '<small>' + esc(R0.yr.label) + '</small></td></tr>';
+    var all = C.summarize(S, ctx(), {}), R0 = returnsSet(all.rows), A0 = classSplit(all);
+    var showOther = Math.abs(A0.other) >= 1;
+    var cols = ['stock', 'mf', 'fd'].concat(showOther ? ['other'] : []);
+    var splitTds = function (sp, bold) { return cols.map(function (k) { var v = sp[k]; return '<td class="num">' + (Math.abs(v) >= 1 ? (bold ? '<b>' + C.fmtShort(v) + '</b>' : C.fmtShort(v)) : '<span class="muted">—</span>') + '</td>'; }).join(''); };
+    var retTds = function (R) { return ['ytd', 'qtd'].map(function (k) { return '<td class="num ' + cls(R[k].pct) + '" style="' + heatBg(R[k].pct, 15) + '">' + (isFinite(R[k].pct) ? C.fmtPct(R[k].pct) : '—') + '</td>'; }).join('') + '<td class="num ' + cls(R.yr.pct) + '">' + (isFinite(R.yr.pct) ? C.fmtPct(R.yr.pct) : '—') + '<small>' + esc(R.yr.label) + '</small></td>'; };
+    var rowsH = '<tr class="fam-row"><td><b>👪 Whole family</b></td><td class="num"><b>' + C.fmtShort(all.value) + '</b></td>' + splitTds(A0, true) + retTds(R0) + '</tr>';
+    var inPerson = {};
     ps.forEach(function (p) {
+      personFolders(p.id).forEach(function (m) { inPerson[m.id] = 1; });
       var t = personTotals(p.id); if (!t.rows.length) return; var R = returnsSet(t.rows);
-      rowsH += '<tr data-person="' + esc(p.id) + '"><td><i class="dot" style="background:' + esc(p.color || '#999') + '"></i>' + esc(p.name) + '</td><td class="num">' + C.fmtShort(t.value) + '</td>' + ['ytd', 'qtd'].map(function (k) { return '<td class="num ' + cls(R[k].pct) + '" style="' + heatBg(R[k].pct, 15) + '">' + (isFinite(R[k].pct) ? C.fmtPct(R[k].pct) : '—') + '</td>'; }).join('') + '<td class="num ' + cls(R.yr.pct) + '">' + (isFinite(R.yr.pct) ? C.fmtPct(R.yr.pct) : '—') + '<small>' + esc(R.yr.label) + '</small></td></tr>';
+      rowsH += '<tr data-person="' + esc(p.id) + '"><td><i class="dot" style="background:' + esc(p.color || '#999') + '"></i>' + esc(p.name) + '</td><td class="num">' + C.fmtShort(t.value) + '</td>' + splitTds(classSplit(t)) + retTds(R) + '</tr>';
     });
+    // holdings in no person's folder (no folder, or a folder not under a main name) still count in the family total: show them so the rows add up
+    var loose = all.rows.filter(function (r) { return !inPerson[r.memberId]; });
+    if (loose.length) {
+      var lt = { rows: loose, value: loose.reduce(function (s, r) { return s + (r.value || 0); }, 0) };
+      if (Math.abs(lt.value) >= 1) rowsH += '<tr><td><i class="dot" style="background:#999"></i>Not under a name <small>' + loose.length + ' holding' + (loose.length > 1 ? 's' : '') + ' · Menu › Check accounts</small></td><td class="num">' + C.fmtShort(lt.value) + '</td>' + splitTds(classSplit(lt)) + retTds(returnsSet(loose)) + '</tr>';
+    }
     var ref = A.periodRefs();
-    return '<div class="card span2"><h3>Net worth &amp; returns <span class="muted small">family and each person</span></h3><div class="tbl-wrap"><table class="tbl ret-tbl"><thead><tr><th>Person</th><th class="num">Net worth</th><th class="num">This year</th><th class="num">Q' + ref.quarter + '</th><th class="num">Yearly</th></tr></thead><tbody>' + rowsH + '</tbody></table></div>' +
-      '<p class="hint">This year = since 1 Jan ' + ref.year + ', this quarter = since the start of Q' + ref.quarter + ' (calendar). Start values: stock month-end closes, fund NAVs and FD accrual on that day; holdings bought later start at cost; PPF / EPF and other assets without history are left out. Yearly = XIRR when buy dates exist, else CAGR / simple return.</p></div>';
+    var head = '<th>Person</th><th class="num">Net worth</th><th class="num">Stocks</th><th class="num">MF</th><th class="num">FD</th>' + (showOther ? '<th class="num">Other</th>' : '') + '<th class="num">This year</th><th class="num">Q' + ref.quarter + '</th><th class="num">Yearly</th>';
+    return '<div class="card span2"><h3>Net worth &amp; returns <span class="muted small">family and each person</span></h3><div class="tbl-wrap"><table class="tbl ret-tbl"><thead><tr>' + head + '</tr></thead><tbody>' + rowsH + '</tbody></table></div>' +
+      '<p class="hint">Net worth = Stocks + MF + FD' + (showOther ? ' + Other (PPF, EPF, NPS, gold, bonds, property…)' : '') + '. FDs count at today\'s value with interest accrued so far. This year = since 1 Jan ' + ref.year + ', this quarter = since the start of Q' + ref.quarter + ' (calendar). Start values: stock month-end closes, fund NAVs and FD accrual on that day; holdings bought later start at cost; PPF / EPF and other assets without history are left out. Yearly = XIRR when buy dates exist, else CAGR / simple return.</p></div>';
   }
 
   // ---------------- heatmaps: whole family / one person, green = gain, red = loss ----------------
@@ -5019,52 +5372,180 @@
   }
 
   // ---------------- Fixed deposits menu (calculator view) ----------------
-  var fdShowMatured = false;
+  var fdShowMatured = false, fdShowClosed = false;
+  // 2.8.0: a matured FD is never closed automatically: it stays in net worth (at its maturity value) with a
+  // "Matured – not redeemed" badge until the user marks it Redeemed (paid out, stored as fdStatus 'closed' as in 2.7.9) or Renewed.
+  function fdMaturityValue(h) { var f = C.fdValue(h); return +h.maturityAmount > 0 ? +h.maturityAmount : Math.round(f.maturity || +h.principal || 0); }
+  function setFdStatus(id, st) {
+    var h = S.holdings.filter(function (x) { return x.id === id && x.type === 'fd'; })[0]; if (!h) return;
+    var md = C.fdValue(h).maturityDate, nm = (h.bank || 'FD') + (h.fdNo ? ' #' + h.fdNo : '');
+    doChange((st ? (st === 'closed' ? 'Redeem' : 'Renew') : 'Reopen') + ' FD ' + nm, function () {
+      if (st) { h.fdStatus = st; h.closedDate = h.closedDate || (md ? isoDay(md) : C.isoDate(new Date())); }
+      else { delete h.fdStatus; delete h.closedDate; }
+    }, st ? nm + (st === 'closed' ? ' marked redeemed' : ' marked renewed') + ' · out of net worth' : nm + ' is active again');
+  }
+  function openRenewedFd(id, file) {
+    var o = S.holdings.filter(function (x) { return x.id === id && x.type === 'fd'; })[0]; if (!o) return;
+    var md = C.fdValue(o).maturityDate;
+    var d = { id: C.uid(), type: 'fd', memberId: o.memberId, source: o.source || 'Manual', bank: o.bank || '', bankShort: o.bankShort || '', nominee: o.nominee || '', principal: fdMaturityValue(o),
+      startDate: md ? isoDay(md) : C.isoDate(new Date()), tenureMonths: o.tenureMonths || 0, tenureDays: o.tenureDays || 0, compounding: o.compounding || 'quarterly', remind: o.remind !== false, renewedFrom: o.id };
+    if (o.holderName) d.holderName = o.holderName;
+    if (o.maturityInstr) d.maturityInstr = o.maturityInstr;
+    openForm('fd', d, { isNew: true, title: 'Add renewed FD', scanFile: file || null });
+  }
+  // ---- 2.8.3: maturity instruction, "Auto-renewed or Withdrawn?", renewal copies and the renewal chain ----
+  var FD_INSTR = [['', '—'], ['renew', 'Auto renewal'], ['withdraw', 'Withdraw on maturity'], ['unsure', 'Not sure']];
+  function fdInstrLabel(v) { var o = FD_INSTR.filter(function (x) { return x[0] === v; })[0]; return o && v ? o[1] : ''; }
+  function fdById(id) { return id ? S.holdings.filter(function (x) { return x.id === id && x.type === 'fd'; })[0] : null; }
+  function fdName(h) { return (h.bankShort || FdGroup.bankShort(h.bank) || 'FD') + (h.fdNo ? ' #' + h.fdNo : '') + (h.startDate ? ' · ' + C.fmtDate(h.startDate) : ''); }
+  // oldest -> newest, following renewedFrom / renewedTo (guarded against loops)
+  function fdChain(h) {
+    var seen = {}, back = [], cur = h;
+    while (cur && cur.renewedFrom && !seen[cur.id]) { seen[cur.id] = 1; cur = fdById(cur.renewedFrom); if (cur && !seen[cur.id]) back.unshift(cur); else break; }
+    var out = back.concat([h]); seen = {}; out.forEach(function (x) { seen[x.id] = 1; }); cur = h;
+    while (cur && cur.renewedTo) { cur = fdById(cur.renewedTo); if (!cur || seen[cur.id]) break; seen[cur.id] = 1; out.push(cur); }
+    return out;
+  }
+  function fdChainHtml(h) {
+    var ch = fdChain(h); if (ch.length < 2) return '';
+    return '<div class="card soft fd-chainbox"><b>↻ Renewal chain</b> <span class="muted small">' + ch.length + ' terms</span>' + ch.map(function (x, i) {
+      var f = C.fdValue(x);
+      return '<div class="row between small fd-chain-row' + (x.id === h.id ? ' on' : '') + '"><span>' + (i + 1) + '. ' + esc(fdName(x)) + (f.maturityDate ? ' → ' + C.fmtDate(f.maturityDate) : '') + ' · ' + C.fmtINR(+x.principal || 0, 0) + '</span>' + ((x.renewalDocIds || []).length ? '<button type="button" class="btn sm ghost" data-fdact="viewren" data-fid="' + esc(x.id) + '">View copy</button>' : '') + '</div>';
+    }).join('') + '</div>';
+  }
+  function linkRenewalDocs(newId, ids) {
+    if (!ids || !ids.length) return;
+    var n = fdById(newId), o = n && fdById(n.renewedFrom);
+    [n, o].forEach(function (x) { if (!x) return; x.renewalDocIds = (x.renewalDocIds || []).concat(ids.filter(function (i) { return (x.renewalDocIds || []).indexOf(i) < 0; })); });
+    save(); render(true);
+  }
+  function viewRenewalCopy(id) {
+    var h = fdById(id), ids = (h && h.renewalDocIds) || []; if (!ids.length || !window.Vault) return;
+    Promise.all(ids.map(function (i) { return Vault.getDoc(i).catch(function () { return null; }); })).then(function (docs) {
+      var live = docs.filter(Boolean);
+      if (live.length !== ids.length) { var keep = live.map(function (d) { return d.id; }); fdChain(h).forEach(function (x) { if (x.renewalDocIds) x.renewalDocIds = x.renewalDocIds.filter(function (i) { return keep.indexOf(i) >= 0 || ids.indexOf(i) < 0; }); }); save(); render(true); }
+      if (!live.length) return toast('The renewal copy was deleted from Documents');
+      if (live.length === 1) return viewDoc(live[0].id);
+      picker('Renewal copies', live.map(function (d) { return { label: d.name, sub: fmtLocal(new Date(d.added)), value: d.id }; }), function (v) { viewDoc(v); });
+    });
+  }
+  // attach the renewal advice later. With a renewed FD already added: the copy is linked to both. Without one: the
+  // copy opens "Add renewed FD" and is scanned there to fill it in.
+  function attachRenewalCopy(id) {
+    var h = fdById(id); if (!h) return;
+    var nw = h.renewedFrom ? h : fdById(h.renewedTo);
+    var inp0 = document.createElement('input'); inp0.type = 'file'; inp0.accept = 'application/pdf,image/*'; inp0.style.display = 'none'; document.body.appendChild(inp0);
+    inp0.onchange = function () {
+      var f = (inp0.files || [])[0]; inp0.remove(); if (!f) return;
+      if (f.size > 25 * 1048576) return toast('File is over 25 MB');
+      if (!nw) { if (!C.fdInactive(h)) setFdStatus(h.id, 'renewed'); openRenewedFd(h.id, f); return; }
+      saveFdDocs(nw, [f]);
+    };
+    inp0.click();
+  }
+  function fdAskHtml(h, f) {
+    var ins = h.maturityInstr === 'renew' ? 'Set to auto-renew at the bank. ' : (h.maturityInstr === 'withdraw' ? 'Set to be paid out on maturity. ' : '');
+    return '<div class="fd-ask mt"><b>Matured on ' + C.fmtDate(f.maturityDate) + ': Auto-renewed or Withdrawn?</b><div class="small muted">' + ins + 'Still counted in net worth at its maturity value (' + C.fmtINR(fdMaturityValue(h), 0) + ') until you answer.</div>' +
+      '<div class="row wrap gap mt"><button type="button" class="btn sm' + (h.maturityInstr === 'withdraw' ? ' ghost' : '') + '" data-fdact="autorenewed" data-fid="' + esc(h.id) + '">↻ Auto-renewed</button><button type="button" class="btn sm' + (h.maturityInstr === 'withdraw' ? '' : ' ghost') + '" data-fdact="withdrawn" data-fid="' + esc(h.id) + '">Withdrawn</button></div></div>';
+  }
+  function fdLinksHtml(h) {
+    var x = '', rf = fdById(h.renewedFrom), rt = fdById(h.renewedTo), docs = (h.renewalDocIds || []).length;
+    if (rf) x += '<span>↻ Renewal of <a href="#" data-fdact="goto" data-fid="' + esc(rf.id) + '">' + esc(fdName(rf)) + '</a></span>';
+    if (rt) x += '<span>→ Renewed as <a href="#" data-fdact="goto" data-fid="' + esc(rt.id) + '">' + esc(fdName(rt)) + '</a></span>';
+    var btn = '';
+    if (docs) btn += '<button type="button" class="btn sm ghost" data-fdact="viewren" data-fid="' + esc(h.id) + '">📄 View renewal copy</button>';
+    else if (rf || h.fdStatus === 'renewed') {
+      var auto = h.maturityInstr === 'renew' || (rf && rf.maturityInstr === 'renew');
+      btn += '<span class="small muted grow">' + (auto ? 'Auto-renewed: attach the bank’s renewal advice when you have it.' : 'No renewal advice copy yet.') + '</span><button type="button" class="btn sm ghost" data-fdact="attachren" data-fid="' + esc(h.id) + '">📎 Attach renewal copy</button>';
+    }
+    return x || btn ? '<div class="fd-links small mt">' + x + (btn ? '<div class="row wrap gap">' + btn + '</div>' : '') + '</div>' : '';
+  }
+  function bindFdActs(el) {
+    $$('[data-fdact]', el).forEach(function (b) {
+      b.onclick = function (e) {
+        e.stopPropagation(); e.preventDefault();
+        var a = b.getAttribute('data-fdact'), id = b.getAttribute('data-fid');
+        if (a === 'closed' || a === 'withdrawn') setFdStatus(id, 'closed');
+        else if (a === 'renewed' || a === 'autorenewed') { setFdStatus(id, 'renewed'); openRenewedFd(id); }
+        else if (a === 'renewadd') openRenewedFd(id);
+        else if (a === 'reopen') setFdStatus(id, '');
+        else if (a === 'goto') openHolding(id);
+        else if (a === 'viewren') viewRenewalCopy(id);
+        else if (a === 'attachren') attachRenewalCopy(id);
+      };
+    });
+  }
   function fdCompLabel(c) { return { quarterly: 'quarterly', monthly: 'monthly', 'half-yearly': 'half-yearly', yearly: 'yearly', simple: 'simple interest' }[c || 'quarterly'] || 'quarterly'; }
   function renderFds(el) {
-    var t = C.summarize(S, ctx(), scopeOpts());
-    var all = t.rows.filter(function (r) { return r.type === 'fd'; });
+    var t = C.summarize(S, ctx(), Object.assign(scopeOpts(), { includeClosed: true }));
+    var all0 = t.rows.filter(function (r) { return r.type === 'fd'; });
+    var closed = all0.filter(function (r) { return C.fdInactive(r.h); }), all = all0.filter(function (r) { return !C.fdInactive(r.h); });
     var live = all.filter(function (r) { return !(r.m.fd && r.m.fd.matured); }), matured = all.filter(function (r) { return r.m.fd && r.m.fd.matured; });
     var P = 0, cur = 0, mat = 0, accr = 0, wr = 0;
-    live.forEach(function (r) { var f = r.m.fd || {}; var p0 = +r.h.principal || 0; P += p0; cur += r.value; mat += (f.maturity || p0); accr += f.interestEarned || 0; wr += p0 * (f.rate || 0); });
+    all.forEach(function (r) { var f = r.m.fd || {}; var p0 = +r.h.principal || 0; P += p0; cur += r.value; mat += (f.maturity || p0); accr += f.interestEarned || 0; wr += p0 * (f.rate || 0); });
     var x = '<div class="dgrid">';
-    x += '<div class="kpis span2 asset-kpis"><div class="kpi k1"><small>Active FDs</small><b>' + live.length + '</b><span>' + esc(scopeName()) + '</span></div>' +
+    x += '<div class="kpis span2 asset-kpis"><div class="kpi k1"><small>FDs in net worth</small><b>' + all.length + '</b><span>' + (matured.length ? matured.length + ' matured – not redeemed' : esc(scopeName())) + '</span></div>' +
       '<div class="kpi k2"><small>Principal</small><b>' + C.fmtShort(P) + '</b><span>avg rate ' + (P ? (wr / P).toFixed(2) : '0') + '%</span></div>' +
       '<div class="kpi k3"><small>Value today</small><b>' + C.fmtShort(cur) + '</b><span>interest so far ' + C.fmtShort(accr) + '</span></div>' +
       '<div class="kpi k4"><small>At maturity</small><b>' + C.fmtShort(mat) + '</b><span>interest ' + C.fmtShort(mat - P) + '</span></div></div>';
     x += '<div class="card span2"><div class="row between wrap gap"><h3 style="margin:0">Fixed deposits <span class="muted small">calculated · compounding quarterly unless set</span></h3><div class="row gap"><button class="btn sm" data-act="addfd">+ Add / scan FD</button></div></div>';
-    if (!all.length) x += '<div class="empty"><div class="em">🏦</div>No FDs yet. Add one, or scan an FD receipt (PDF / photo): with the principal known, the maturity amount, interest and today’s value are calculated.</div>';
+    if (!all0.length) x += '<div class="empty"><div class="em">🏦</div>No FDs yet. Add one, or scan an FD receipt (PDF / photo): with the principal known, the maturity amount, interest and today’s value are calculated.</div>';
     var list = live.slice().sort(function (a, b) { return ((a.m.fd && a.m.fd.daysLeft) || 9e9) - ((b.m.fd && b.m.fd.daysLeft) || 9e9); });
-    if (fdShowMatured) list = list.concat(matured);
-    x += '<div class="fd-grid">' + list.map(function (r) {
-      var f = r.m.fd || {}, h = r.h, p0 = +h.principal || 0;
+    // 2.8.0: matured FDs still count in net worth, so they are always listed first until redeemed / renewed
+    list = matured.slice().sort(function (a, b) { return a.m.fd.maturityDate - b.m.fd.maturityDate; }).concat(list);
+    function fdCard(r) {
+      var f = r.m.fd || {}, h = r.h, p0 = +h.principal || 0, inact = C.fdInactive(h);
       var prog = f.totalDays ? Math.min(100, f.elapsedDays / f.totalDays * 100) : 0;
       var miss = [];
       if (!h.startDate) miss.push('start date'); if (!(h.tenureMonths || h.tenureDays)) miss.push('tenure / maturity date'); if (!(f.rate > 0)) miss.push('rate (or maturity amount)');
       var diff = +h.maturityAmount > 0 && f.maturity ? +h.maturityAmount - f.maturity : 0;
-      return '<div class="fd-card' + (f.matured ? ' matured' : '') + '" data-id="' + esc(r.id) + '"><div class="row between"><div><b>' + esc(h.bank || 'FD') + '</b>' + (h.fdNo ? ' <small class="muted">#' + esc(h.fdNo) + '</small>' : '') + (f.matured ? ' <span class="badge">MATURED</span>' : '') + '<div class="li-sub">' + esc(r.member) + '</div></div><div class="fd-rate">' + (f.rate ? (+f.rate).toFixed(2) + '%' : '—') + '<small>' + (f.rateDerived ? 'from maturity amt' : fdCompLabel(f.compounding)) + '</small></div></div>' +
+      return '<div class="fd-card' + (f.matured ? ' matured' : '') + (inact ? ' closed' : '') + '" data-id="' + esc(r.id) + '"><div class="row between"><div><b>' + esc(h.bank || 'FD') + '</b>' + (h.fdNo ? ' <small class="muted">#' + esc(h.fdNo) + '</small>' : '') + (h.nominee ? ' <small class="muted">· Nominee: ' + esc(h.nominee) + '</small>' : '') + (inact ? ' <span class="badge">' + (h.fdStatus === 'renewed' ? 'RENEWED' : 'REDEEMED') + '</span>' : (f.matured ? ' <span class="badge warn fd-unred">Matured – not redeemed</span>' : '')) + '<div class="li-sub">' + esc(r.member) + '</div></div><div class="fd-rate">' + (f.rate ? (+f.rate).toFixed(2) + '%' : '—') + '<small>' + (f.rateDerived ? 'from maturity amt' : fdCompLabel(f.compounding)) + '</small></div></div>' +
         '<div class="fd-kv"><div><small>Principal</small><b>' + C.fmtINR(p0, 0) + '</b></div><div><small>Value today</small><b>' + C.fmtINR(r.value, 0) + '</b></div><div><small>Interest so far</small><b class="gain">' + C.fmtINR(f.interestEarned || 0, 0) + '</b></div>' +
         '<div><small>Maturity amount</small><b>' + C.fmtINR(f.maturity || p0, 0) + '</b></div><div><small>Interest at maturity</small><b class="gain">' + C.fmtINR(f.interestAtMaturity || 0, 0) + '</b></div><div><small>Effective yield</small><b>' + (f.yield ? f.yield.toFixed(2) + '%' : '—') + '</b></div></div>' +
         '<div class="fd-prog"><i style="width:' + prog.toFixed(1) + '%"></i></div><div class="row between small muted"><span>' + (h.startDate ? C.fmtDate(h.startDate) : '—') + '</span><span>' + (f.matured ? 'matured' : (f.maturityDate ? f.daysLeft + ' days left' : '')) + '</span><span>' + (f.maturityDate ? C.fmtDate(f.maturityDate) : '—') + '</span></div>' +
         (miss.length ? '<div class="warn-t small mt">Add ' + esc(miss.join(', ')) + ' to calculate.</div>' : '') +
-        (Math.abs(diff) >= 2 ? '<div class="small muted mt">Receipt says ' + C.fmtINR(+h.maturityAmount, 0) + ' (' + (diff > 0 ? '+' : '') + C.fmtINR(diff, 0) + ' vs calculated: bank day-count / compounding may differ)</div>' : '') + '</div>';
-    }).join('') + '</div>';
-    if (matured.length) x += '<button class="btn ghost sm mt" data-act="fdmat">' + (fdShowMatured ? 'Hide' : 'Show') + ' ' + matured.length + ' matured FD' + (matured.length === 1 ? '' : 's') + '</button>';
+        (Math.abs(diff) >= 2 ? '<div class="small muted mt">Receipt says ' + C.fmtINR(+h.maturityAmount, 0) + ' (' + (diff > 0 ? '+' : '') + C.fmtINR(diff, 0) + ' vs calculated: bank day-count / compounding may differ)</div>' : '') +
+        (inact ? '<div class="row wrap gap mt fd-acts"><span class="small muted grow">' + (h.fdStatus === 'renewed' ? 'Renewed' : 'Redeemed') + (h.closedDate ? ' on ' + C.fmtDate(h.closedDate) : '') + ' · not in net worth</span>' + (h.fdStatus === 'renewed' && !h.renewedTo ? '<button type="button" class="btn sm" data-fdact="renewadd" data-fid="' + esc(r.id) + '">+ Add renewed FD</button>' : '') + '<button type="button" class="btn sm ghost" data-fdact="reopen" data-fid="' + esc(r.id) + '">Mark active</button></div>'
+          : (f.matured ? fdAskHtml(h, f) : (h.maturityInstr ? '<div class="small muted mt">On maturity: ' + esc(fdInstrLabel(h.maturityInstr).toLowerCase()) + '</div>' : ''))) + fdLinksHtml(h) + '</div>';
+    }
+    var seenFd = {};
+    list = list.filter(function (r) { if (seenFd[r.id]) return false; seenFd[r.id] = 1; return true; });
+    // 2.8.2: Person > Bank groups (default) or one list by maturity
+    var grouped = S.settings.fdGroup !== 'list';
+    if (list.length) x += '<div class="seg fd-gseg mt"><button type="button" data-fdg="person" class="' + (grouped ? 'on' : '') + '">Person › Bank</button><button type="button" data-fdg="list" class="' + (grouped ? '' : 'on') + '">By maturity</button></div>';
+    if (grouped && list.length) {
+      var gr = FdGroup.group(list.map(function (r) { return { personId: (member(r.memberId) || {}).personId || '', bank: r.h.bank, bankShort: r.h.bankShort, value: r.value, r: r }; }), S.persons || []);
+      x += gr.map(function (g) {
+        var pn = g.person ? g.person.name : 'No person', col = (g.person && g.person.color) || '#999';
+        return '<details class="fdg-person" open><summary class="fdg-ph" style="border-left-color:' + esc(col) + '"><b>' + esc(pn) + '</b><span class="muted small">' + g.count + ' FD' + (g.count === 1 ? '' : 's') + ' · ' + g.banks.length + ' bank' + (g.banks.length === 1 ? '' : 's') + '</span><b class="fdg-tot">' + C.fmtINR(g.total, 0) + '</b></summary>' +
+          g.banks.map(function (b) {
+            return '<details class="fdg-bank" open><summary><span class="fdg-bn">🏦 ' + esc(b.bank) + '</span><span class="muted small">' + b.count + ' FD' + (b.count === 1 ? '' : 's') + '</span><b class="fdg-tot">' + C.fmtINR(b.total, 0) + '</b></summary><div class="fd-grid">' + b.items.map(function (it) { return fdCard(it.r); }).join('') + '</div></details>';
+          }).join('') + '</details>';
+      }).join('');
+    } else x += '<div class="fd-grid">' + list.map(fdCard).join('') + '</div>';
+    if (matured.length) x += '<p class="hint mt">' + matured.length + ' matured FD' + (matured.length === 1 ? ' is' : 's are') + ' still counted in net worth. Answer <b>Auto-renewed or Withdrawn?</b> on each: Withdrawn marks it redeemed (paid out); Auto-renewed marks it renewed and opens <i>Add renewed FD</i>, where you can scan the renewal advice.</p>';
+    if (closed.length) {
+      var cv = closed.reduce(function (sm, r) { return sm + fdMaturityValue(r.h); }, 0);
+      x += ' <button class="btn ghost sm mt" data-act="fdclosed">' + (fdShowClosed ? 'Hide' : 'Show') + ' redeemed / renewed (' + closed.length + ')</button>';
+      if (fdShowClosed) x += '<div class="section-title" style="margin:14px 0 6px">Redeemed / renewed <span class="muted small">' + closed.length + ' · paid out ' + C.fmtShort(cv) + ' · not counted in net worth</span></div><div class="fd-grid">' + closed.sort(function (a, b) { return String(b.h.closedDate || '').localeCompare(String(a.h.closedDate || '')); }).map(fdCard).join('') + '</div>';
+    }
     x += '</div>';
     if (live.length) {
       var byY = {}; live.forEach(function (r) { if (r.m.fd && r.m.fd.maturityDate) { var y = r.m.fd.maturityDate.getFullYear(); byY[y] = (byY[y] || 0) + r.m.fd.maturity; } });
       x += '<div class="card"><h3>Maturity ladder <span class="muted small">maturity value by year</span></h3>' + barsHtml(Object.keys(byY).sort().map(function (y) { return { label: y, value: byY[y], color: 'var(--accent)' }; })) + '</div>';
-      var bank = {}; live.forEach(function (r) { var k = r.h.bank || 'Unknown'; bank[k] = (bank[k] || 0) + r.value; });
+      var bank = {}; live.forEach(function (r) { var k = r.h.bankShort || FdGroup.bankShort(r.h.bank) || 'Unknown'; bank[k] = (bank[k] || 0) + r.value; });
       var bi = Object.keys(bank).map(function (k, i) { return { label: k, value: bank[k], color: Charts.PALETTE[i % Charts.PALETTE.length] }; }).sort(function (a, b) { return b.value - a.value; });
       x += '<div class="card"><h3>By bank</h3><div class="donut-wrap"><canvas id="fdBank"></canvas>' + legend(bi) + '</div></div>';
     }
     x += '</div><p class="hint">Maturity = P × (1 + r/n)^(n×years), n = 4 for quarterly (the Indian bank default), 12 monthly, 2 half-yearly, 1 yearly; simple interest for payout FDs. Value today = the same formula up to today. When only the maturity amount is known, the rate is worked out from it. Banks may round or count days slightly differently.</p>';
-    x += '<button class="fab" data-act="addfd">+</button>';
     el.innerHTML = x;
     var c = $('#fdBank', el); if (c) Charts.donut(c, bi, { size: 120 });
     $$('[data-id]', el).forEach(function (n) { n.onclick = function () { openHolding(n.getAttribute('data-id')); }; });
     $$('[data-act="addfd"]', el).forEach(function (n) { n.onclick = function () { openForm('fd'); }; });
     $$('[data-act="fdmat"]', el).forEach(function (n) { n.onclick = function () { fdShowMatured = !fdShowMatured; render(true); }; });
+    $$('[data-act="fdclosed"]', el).forEach(function (n) { n.onclick = function () { fdShowClosed = !fdShowClosed; render(true); }; });
+    $$('[data-fdg]', el).forEach(function (b) { b.onclick = function () { S.settings.fdGroup = b.getAttribute('data-fdg'); save(); render(true); }; });
+    bindFdActs(el);
   }
 
   // ---------------- stock-market hero banner (Home only; bundled SVG, no hotlink) ----------------
@@ -5165,9 +5646,564 @@
     }, '', { size: 'form' });
   }
 
+  // ================= 2.7.9: Themes section (Menu › Themes and the top of Settings) =================
+  var THEME_KITS = [['auto', 'Default', 'Classic look, light or dark with your phone'], ['mint', 'Mint', 'Light fintech: mint-to-teal cards, charcoal top bar'], ['navy', 'Midnight', 'Navy side menu, green cards, orange chips'], ['atom', 'Atom', 'Charcoal top, white rounded cards, mint-to-teal buttons'], ['gadget', 'Gadget', 'Navy panels, green buttons, orange & purple icon chips']];
+  function themesPickerHtml() {
+    var cur = S.settings.theme || 'auto';
+    return '<div class="thp-grid">' + THEME_KITS.map(function (k) {
+      return '<button type="button" class="thp thp-' + (k[0] === 'auto' ? 'default' : k[0]) + (cur === k[0] ? ' on' : '') + '" data-thk="' + k[0] + '" aria-pressed="' + (cur === k[0]) + '"><span class="thp-m"><i class="h"></i><i class="c"></i><i class="l1"></i><i class="l2"></i><i class="s"></i></span><b>' + esc(k[1]) + (cur === k[0] ? ' ✓' : '') + '</b><small>' + esc(k[2]) + '</small></button>';
+    }).join('') + '</div>';
+  }
+  function bindThemesPicker(root, after) {
+    $$('[data-thk]', root).forEach(function (b) { b.onclick = function () { S.settings.theme = b.getAttribute('data-thk'); save(); applyTheme(); toast(themeInfo(S.settings.theme)[0] === 'auto' ? 'Default theme' : themeInfo(S.settings.theme)[1] + ' theme'); if (after) after(); }; });
+  }
+  // 2.8.0: Themes is its own screen (side menu, bottom bar, quick tile, top of Settings); openThemes() goes there
+  function openThemes() { while (sheetStack.length) closeTop(); if (drawerIsOverlay()) closeDrawer(); setTab('themes'); }
+  function renderThemesTab(el) {
+    var cur = S.settings.theme || 'auto', ti = themeInfo(cur), sw = ti[4];
+    var x = '<div class="themes-page">';
+    x += '<div class="card"><div class="th-now"><span class="th-sw" style="background:linear-gradient(135deg,' + sw[1] + ',' + sw[2] + ')"></span><div class="grow"><small class="muted">Theme now</small><div style="font-weight:800;font-size:17px">' + esc(cur === 'auto' ? 'Default' : ti[1]) + '</div></div><button type="button" class="btn sm ghost" id="thLayout">Layout…</button></div>' +
+      '<p class="hint" style="margin-bottom:0">Tap a theme: it changes the background, cards, fonts, buttons, icons, the top bar, the side menu and the bottom bar at once. Saved on this device. <b>New in 2.8.0:</b> Atom and Gadget.</p></div>';
+    x += '<div class="card"><h3>Theme kits</h3>' + themesPickerHtml() + '</div>';
+    x += '<div class="card"><h3>More colour themes</h3><div class="theme-grid" id="thAll">' + THEMES.filter(function (t) { return !THEME_KITS.some(function (k) { return k[0] === t[0]; }); }).map(function (t) {
+      var w = t[4];
+      return '<button type="button" data-v="' + t[0] + '" class="theme-opt' + (cur === t[0] ? ' on' : '') + '"><span class="th-prev" style="background:' + w[0] + '"><i style="background:linear-gradient(135deg,' + w[1] + ',' + w[2] + ')"></i></span><span>' + esc(t[1]) + '</span></button>';
+    }).join('') + '</div></div></div>';
+    el.innerHTML = x;
+    bindThemesPicker(el, function () { render(true); });
+    $$('#thAll [data-v]', el).forEach(function (b) { b.onclick = function () { S.settings.theme = b.getAttribute('data-v'); save(); applyTheme(); toast(themeInfo(S.settings.theme)[1] + ' theme'); render(true); }; });
+    $('#thLayout', el).onclick = function () { openAppearance(); };
+  }
+
+  // ================= 2.8.0: "+" button on every screen with a small chooser =================
+  var FAB_ITEMS = [['stock', '📈', 'Add stock', 'NSE / BSE · long or short'], ['mf', '🧺', 'Add mutual fund', 'Search by scheme name'], ['fd', '🏦', 'Add FD', 'Type it in or scan the receipt'], ['other', '💼', 'Other asset', 'PPF, EPF, NPS, gold, bonds, property, crypto'], ['sep'], ['import', '⬇️', 'Import statement', 'Broker / CAS file, PDF or text']];
+  function fabMenuHtml() {
+    return FAB_ITEMS.map(function (f) { return f[0] === 'sep' ? '<div class="fm-sep"></div>' : '<button type="button" role="menuitem" data-fab="' + f[0] + '"><span class="fm-ic">' + f[1] + '</span><span>' + esc(f[2]) + '<small>' + esc(f[3]) + '</small></span></button>'; }).join('');
+  }
+  function fabOpen(on) {
+    var b = document.body; on = on === undefined ? !b.classList.contains('fab-open') : !!on;
+    if (on) { var m = $('#fabMenu'); if (m && !m.innerHTML) m.innerHTML = fabMenuHtml(); measureBottomNav(); }
+    b.classList.toggle('fab-open', on);
+    var g = $('#gFab'); if (g) g.setAttribute('aria-expanded', String(on));
+  }
+  function fabPick(k) {
+    fabOpen(false);
+    if (k === 'import') return setTab('import');
+    if (k === 'other') return picker('Add other asset', OTHER_TYPES.map(function (o) { return { label: (CLASS_ICON[o[0]] || '💼') + '  ' + o[1], value: o[0] }; }), function (v) {
+      openForm('other', { id: C.uid(), type: 'other', subtype: v, memberId: defaultFolderId(), source: 'Manual' }, { isNew: true, title: 'Add ' + (OTHER_TYPES.filter(function (o) { return o[0] === v; })[0] || [0, 'investment'])[1] });
+    });
+    openForm(k, null);
+  }
+  function syncFab() { var g = $('#gFab'); if (g) g.hidden = !!appLocked; if (appLocked) fabOpen(false); }
+  // the + sits just above the bottom bar (Cards / grid layout): measure its real height per theme
+  function measureBottomNav() {
+    var bn = $('#bottomNav'); if (!bn || bn.hidden) return;
+    var h = bn.getBoundingClientRect().height, cs = getComputedStyle(bn), off = parseFloat(cs.bottom) || 0;
+    if (h > 0) document.documentElement.style.setProperty('--bn-h', Math.round(h + off) + 'px');
+  }
+  function bindFab() {
+    var g = $('#gFab'); if (!g) return;
+    g.onclick = function (e) { e.stopPropagation(); fabOpen(); };
+    var sc = $('#fabScrim'); if (sc) sc.onclick = function () { fabOpen(false); };
+    var m = $('#fabMenu'); if (m) m.onclick = function (e) { var b = e.target.closest('[data-fab]'); if (b) fabPick(b.getAttribute('data-fab')); };
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.body.classList.contains('fab-open')) fabOpen(false); });
+    window.addEventListener('resize', function () { clearTimeout(bindFab._t); bindFab._t = setTimeout(measureBottomNav, 150); });
+  }
+
+  // ================= 2.7.9: side panel ("Shortcuts"): 5 slots on the right edge =================
+  // Destinations come from the drawer menu (#tabbar) plus the menu actions below, so the list follows the menu.
+  var SP_SLOTS = 5;
+  var SP_ACTIONS = [['act:check', '🩺', 'Check accounts', 'Accounts'], ['act:nottrading', '💤', 'Not trading', 'Not trading'], ['act:newlist', '🆕', 'New listings', 'New listings'], ['act:manage', '👥', 'Manage profiles', 'Profiles']];
+  var SET_DEST = { themes: 'tab:themes', check: 'act:check', manage: 'act:manage', nottrading: 'act:nottrading', newlist: 'act:newlist' };
+  function navDests() {
+    var icon = { dashboard: ['🏠', 'Home'], themes: ['🎨', 'Themes'] };
+    QUICK_TILES.forEach(function (q) { icon[q[0]] = [q[1], q[2]]; });
+    var out = $$('#tabbar button[data-tab]').map(function (b) {
+      var t = b.getAttribute('data-tab'), sp = b.querySelector('span'), lbl = sp ? sp.textContent.trim() : t, ic = icon[t] || ['•', lbl];
+      return { id: 'tab:' + t, icon: ic[0], label: lbl, short: ic[1] };
+    });
+    SP_ACTIONS.forEach(function (a) { out.push({ id: a[0], icon: a[1], label: a[2], short: a[3] }); });
+    return out;
+  }
+  function destById(id) { return navDests().filter(function (d) { return d.id === id; })[0]; }
+  function goDest(id) {
+    while (sheetStack.length) closeTop();
+    if (drawerIsOverlay()) closeDrawer();
+    document.body.classList.remove('sp-open');
+    if (/^tab:/.test(id)) return setTab(id.slice(4));
+    if (id === 'act:themes') return openThemes();
+    if (id === 'act:check') return openAccountsCheck();
+    if (id === 'act:manage') return openManageProfiles();
+    if (id === 'act:nottrading') return openNotTrading();
+    if (id === 'act:newlist') { rpSec = 'newlist'; return setTab('reports'); }
+  }
+  function spItems() {
+    var l = Array.isArray(S.settings.sidePanelItems) ? S.settings.sidePanelItems.slice(0, SP_SLOTS) : [];
+    while (l.length < SP_SLOTS) l.push(null);
+    return l.map(function (id) { if (id === 'act:themes') id = 'tab:themes'; return id && destById(id) ? id : null; });
+  }
+  function spSet(i, id) { var l = spItems(); l[i] = id || null; S.settings.sidePanelItems = l; save(); renderSidePanel(); refreshSheets(); }
+  function pinToPanel(id) {
+    var l = spItems(), d = destById(id); if (!d) return;
+    if (l.indexOf(id) >= 0) return toast(d.label + ' is already in the side panel');
+    var i = l.indexOf(null); if (i < 0) return toast('Side panel is full (5 slots): long-press a slot to replace it');
+    spSet(i, id);
+    if (!S.settings.sidePanel) { S.settings.sidePanel = true; save(); renderSidePanel(); }
+    toast('📌 ' + d.label + ' added to the side panel');
+  }
+  function pinHtml(id) { return '<span class="pin-btn" role="button" tabindex="0" data-pin="' + esc(id) + '" title="Add to side panel" aria-label="Add to side panel">📌</span>'; }
+  function bindPins(root) {
+    $$('[data-pin]', root).forEach(function (p) {
+      var go = function (e) { e.preventDefault(); e.stopPropagation(); pinToPanel(p.getAttribute('data-pin')); };
+      p.onclick = go; p.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') go(e); };
+    });
+  }
+  function spPick(i) {
+    var cur = spItems(), opts = navDests().filter(function (d) { return cur.indexOf(d.id) < 0 || cur[i] === d.id; }).map(function (d) { return { label: d.icon + '  ' + d.label, value: d.id, on: cur[i] === d.id }; });
+    picker('Shortcut ' + (i + 1) + ' of ' + SP_SLOTS, opts, function (v) { spSet(i, v); });
+  }
+  function spEdit(i) {
+    var d = destById(spItems()[i]); if (!d) return spPick(i);
+    picker(d.icon + ' ' + d.label, [{ label: '🔁 Replace with…', value: 'rep' }, { label: '✕ Remove from side panel', value: 'del' }, { label: 'Cancel', value: '' }], function (v) { if (v === 'rep') spPick(i); else if (v === 'del') spSet(i, null); });
+  }
+  var spEditMode = false;
+  function renderSidePanel() {
+    var on = !!S.settings.sidePanel;
+    document.body.classList.toggle('has-sidepanel', on);
+    var box = $('#sidePanel');
+    if (!on) { if (box) box.remove(); document.body.classList.remove('sp-open'); return; }
+    if (!box) {
+      box = document.createElement('aside'); box.id = 'sidePanel'; box.className = 'side-panel'; box.setAttribute('aria-label', 'Shortcuts');
+      box.addEventListener('click', function (e) { e.stopPropagation(); }); // the panel redraws itself on tap: keep the outside-tap closer away
+      ($('#app') || document.body).appendChild(box);
+    }
+    var items = spItems();
+    var x = '<button type="button" class="sp-tab" id="spTab" aria-label="Shortcuts" aria-expanded="' + document.body.classList.contains('sp-open') + '"><span>⋮</span></button><div class="sp-rail">';
+    x += items.map(function (id, i) {
+      var d = id && destById(id);
+      return d ? '<button type="button" class="sp-slot' + (('tab:' + tab) === id ? ' on' : '') + (spEditMode ? ' editing' : '') + '" data-sp="' + i + '" title="' + esc(d.label) + '"><span class="sp-ic">' + d.icon + '</span><span class="sp-l">' + esc(d.short) + '</span>' + (spEditMode ? '<i class="sp-x">✕</i>' : '') + '</button>'
+        : '<button type="button" class="sp-slot empty" data-sp="' + i + '" aria-label="Add shortcut ' + (i + 1) + '"><span class="sp-ic">+</span></button>';
+    }).join('');
+    x += '<button type="button" class="sp-edit' + (spEditMode ? ' on' : '') + '" id="spEdit" aria-pressed="' + spEditMode + '" title="Edit shortcuts">' + (spEditMode ? '✓' : '✎') + '</button></div>';
+    box.innerHTML = x;
+    $('#spTab', box).onclick = function () { document.body.classList.toggle('sp-open'); renderSidePanel(); };
+    $('#spEdit', box).onclick = function () { spEditMode = !spEditMode; renderSidePanel(); };
+    $$('[data-sp]', box).forEach(function (b) {
+      var i = +b.getAttribute('data-sp'), t = null, long = false;
+      var start = function () { long = false; clearTimeout(t); t = setTimeout(function () { long = true; if (items[i]) spEdit(i); }, 550); };
+      var stop = function () { clearTimeout(t); };
+      b.addEventListener('touchstart', start, { passive: true }); b.addEventListener('touchend', stop); b.addEventListener('touchmove', stop, { passive: true });
+      b.addEventListener('mousedown', start); b.addEventListener('mouseup', stop); b.addEventListener('mouseleave', stop);
+      b.addEventListener('contextmenu', function (e) { e.preventDefault(); if (items[i]) { long = true; spEdit(i); } });
+      b.onclick = function () { if (long) { long = false; return; } if (!items[i]) return spPick(i); if (spEditMode) return spEdit(i); goDest(items[i]); };
+    });
+  }
+  function initSidePanel() {
+    // a pin on every drawer menu item (shown only while the side panel is on)
+    $$('#tabbar button[data-tab]').forEach(function (b) { if (!b.querySelector('.pin-btn')) b.insertAdjacentHTML('beforeend', pinHtml('tab:' + b.getAttribute('data-tab'))); });
+    bindPins($('#tabbar'));
+    document.addEventListener('click', function (e) { if (document.body.classList.contains('sp-open') && e.target.isConnected && !e.target.closest('#sidePanel') && !e.target.closest('.modal-bg')) { document.body.classList.remove('sp-open'); renderSidePanel(); } });
+    renderSidePanel();
+  }
+  function openSidePanelSettings() {
+    openSheet('Side panel (shortcuts)', function (body, entry) {
+      function draw() {
+        var items = spItems();
+        var x = '<div class="row between toggle-row"><div><b>Show side panel</b><div class="hint">A slim rail with 5 shortcuts on the right edge: a small pull tab on phones, docked on wide screens.</div></div><label class="switch"><input type="checkbox" id="spOn"' + (S.settings.sidePanel ? ' checked' : '') + '><span></span></label></div>';
+        x += '<div class="section-title">Slots</div><div class="mh-list">' + items.map(function (id, i) { var d = id && destById(id); return '<div class="mh-row"><span class="grow"><b>' + (i + 1) + '. ' + (d ? d.icon + ' ' + esc(d.label) : '<span class="muted">Empty</span>') + '</b></span><button type="button" class="btn sm ghost" data-sps="' + i + '">' + (d ? 'Change' : '+ Add') + '</button>' + (d ? '<button type="button" class="btn sm ghost" data-spd="' + i + '">Remove</button>' : '') + '</div>'; }).join('') + '</div>';
+        x += '<p class="hint">Also: tap 📌 next to a menu item to put it in the first empty slot; long-press a slot (or tap ✎ on the panel) to replace or remove it.</p>';
+        body.innerHTML = x;
+        $('#spOn', body).onchange = function () { S.settings.sidePanel = this.checked; save(); renderSidePanel(); render(true); };
+        $$('[data-sps]', body).forEach(function (b) { b.onclick = function () { spPick(+b.getAttribute('data-sps')); }; });
+        $$('[data-spd]', body).forEach(function (b) { b.onclick = function () { spSet(+b.getAttribute('data-spd'), null); draw(); }; });
+      }
+      entry.refresh = draw; draw();
+    }, '', { size: 'form' });
+  }
+
   // ---------------- boot ----------------
+  // ---------------- 2.9.0: account + encrypted Google Drive sync (no server) ----------------
+  // Account record (this device): Account.load() / 'fp_account_v1' = { userId, email, created, keyring, fileId,
+  // profileId, localStamp (last change here), syncedStamp (stamp both sides had at the last sync), lastSync,
+  // withDocs, bio }. The data key (DEK) is only in memory while signed in.
+  var ACC = null, DEK = null, syncT = null, syncBusy = false, syncMsg = '', acctRefresh = null;
+  var GCFG = window.DUGAR_CONFIG || {};
+  function acctOn() { return !!(window.Account && window.GDrive && window.Secure); }
+  function acctSave() { if (ACC) Account.save(ACC); }
+  function googleReady() { return acctOn() && GDrive.configured(); }
+  function notSetUpHtml() { return '<div class="card soft warn-t">⚠️ <b>Google sign-in not set up yet.</b> The app keeps working on this device only (local mode). Add the OAuth client ID in <code>js/config.js</code> (see README).</div>'; }
+  function fmtAgo(t) { if (!t) return 'never'; var m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : (m < 60 ? m + ' min ago' : (m < 1440 ? Math.round(m / 60) + ' h ago' : fmtLocal(new Date(t)))); }
+  function acctStatus() { if (!ACC) return 'Off · data only on this device'; return ACC.userId + ' · ' + (DEK ? (syncMsg || ('synced ' + fmtAgo(ACC.lastSync))) : 'signed out'); }
+  function setSyncMsg(m) { syncMsg = m || ''; var d = $('#drawerVer'); if (d) d.textContent = 'Dugar Portfolio ' + APP_VERSION + (WEB ? ' · web' : '') + (ACC ? ' · ☁ ' + (DEK ? (syncMsg || 'synced ' + fmtAgo(ACC.lastSync)) : 'signed out') : ''); if (acctRefresh) acctRefresh(); }
+  // every save() marks the state changed; a quiet upload follows 8 s later while signed in to Google
+  function acctChanged() { if (!ACC) return; ACC.localStamp = Date.now(); acctSave(); if (DEK) { clearTimeout(syncT); syncT = setTimeout(function () { syncNow({ auto: true }); }, 8000); } }
+  function syncPayload() {
+    var obj = { app: 'DugarPortfolio', version: C.STATE_VERSION, appVersion: APP_VERSION, savedAt: new Date().toISOString(), state: S };
+    var rec = Secure.vault.exportRecord(); if (rec) obj.secure = rec; // the API-key vault stays encrypted with its own passphrase
+    return (ACC.withDocs && window.Vault ? Vault.exportDocs().then(function (d) { obj.docs = d; }) : Promise.resolve()).then(function () { return obj; });
+  }
+  function profileJson() { return JSON.stringify({ app: 'DugarPortfolio', userId: ACC.userId, email: ACC.email, created: ACC.created, appVersion: APP_VERSION, updated: new Date().toISOString() }); }
+  function uploadNow(stamp) {
+    stamp = stamp || ACC.localStamp || Date.now();
+    return syncPayload().then(function (obj) { return Account.sealState(DEK, ACC.keyring, obj, { stamp: stamp, userId: ACC.userId, appVersion: APP_VERSION, savedAt: obj.savedAt }); })
+      .then(function (env) { return GDrive.upload(GCFG.DRIVE_FILE, JSON.stringify(env), { stamp: String(stamp), userId: ACC.userId, v: '1' }, ACC.fileId); })
+      .catch(function (e) { if (ACC.fileId && e.status === 404) { ACC.fileId = ''; return uploadNow(stamp); } throw e; })
+      .then(function (f) {
+        ACC.fileId = f.id || ACC.fileId; ACC.syncedStamp = stamp; ACC.lastSync = Date.now(); acctSave();
+        if (ACC.profileId) return;
+        return GDrive.findFile(GCFG.PROFILE_FILE).then(function (p) { return GDrive.upload(GCFG.PROFILE_FILE, profileJson(), null, p && p.id); }).then(function (p) { ACC.profileId = p.id; acctSave(); });
+      });
+  }
+  // replace this device's data with a decrypted Drive copy (safety copy kept in fp_state_v1_pre_sync)
+  function applyRemote(obj, env) {
+    try { localStorage.setItem(STATE_KEY + '_pre_sync', JSON.stringify(S)); } catch (e) { }
+    var st = obj && obj.state; if (!st || !st.members) throw new Error('The Drive copy has no portfolio data');
+    S = C.migrate(JSON.parse(JSON.stringify(st))); if (window.FdGroup) FdGroup.migrateFds(S); C.setCustomBrokers(S.customBrokers || []); S.names = S.names || {}; C.setNameMap(S.names);
+    memberFilter = ''; personFilter = ''; clsFilter = '';
+    try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (e) { toast('Could not save: device storage is full'); }
+    if (obj.secure && !Secure.vault.exists()) try { Secure.vault.importRecord(obj.secure); } catch (e) { }
+    ACC.keyring = env.keyring; ACC.localStamp = ACC.syncedStamp = +env.stamp || Date.now(); ACC.lastSync = Date.now(); acctSave();
+    applyTheme(); applyLayout(); render(); renderDrawerScope();
+    return (Array.isArray(obj.docs) && window.Vault ? Vault.importDocs(obj.docs, true).catch(function () { }) : Promise.resolve());
+  }
+  function downloadRemote(file) {
+    return GDrive.download(file.id).then(function (t) { var env = JSON.parse(t); return Account.openState(env, DEK).then(function (obj) { return { obj: obj, env: env }; }); });
+  }
+  // o: { auto, open, restore } — manual calls come from a tap, so Google's window may open
+  function syncNow(o) {
+    o = o || {};
+    if (!ACC || !DEK) return Promise.resolve();
+    if (!googleReady()) { setSyncMsg('Google sign-in not set up'); return Promise.resolve(); }
+    if (syncBusy) return Promise.resolve();
+    var getTok = GDrive.hasToken() ? Promise.resolve() : (o.auto ? Promise.reject(Object.assign(new Error('wait'), { code: 'auth' })) : GDrive.signIn({ hint: ACC.email }));
+    syncBusy = true; setSyncMsg('syncing…');
+    return getTok.then(function () { var tk = GDrive.token(); return tk && tk.email ? tk : GDrive.userInfo(); }).then(function (u) {
+      if (!Account.sameGoogleEmail(u.email, ACC.email)) { GDrive.signOut(); throw new Error('Google account ' + u.email + ' is not ' + ACC.email + ' (this account’s Gmail)'); }
+      return GDrive.findFile(GCFG.DRIVE_FILE);
+    }).then(function (file) {
+      if (file) ACC.fileId = file.id;
+      var remote = file ? +((file.appProperties || {}).stamp || 0) || 1 : 0;
+      var act = o.restore ? 'download' : Account.decide(ACC.localStamp, ACC.syncedStamp, remote);
+      if (act === 'upload') return uploadNow().then(function () { return 'Saved to Drive'; });
+      if (act === 'download') {
+        if (!file) return 'No Drive copy yet';
+        return downloadRemote(file).then(function (r) { return applyRemote(r.obj, r.env); }).then(function () { return 'Updated from Drive (' + fmtLocal(new Date(file.modifiedTime)) + ')'; });
+      }
+      if (act === 'conflict') {
+        return new Promise(function (res) {
+          syncBusy = false;
+          picker('Changed on this device and on another one. Which copy to keep?', [
+            { label: '📱 Keep this device’s copy', sub: 'changed ' + fmtAgo(ACC.localStamp) + ' · replaces the Drive copy', value: 'device' },
+            { label: '☁ Use the Drive copy', sub: 'saved ' + fmtLocal(new Date(file.modifiedTime)) + ' · replaces this device’s data', value: 'drive' },
+            { label: 'Decide later', value: '' }
+          ], function (v) {
+            syncBusy = true;
+            var p = v === 'device' ? uploadNow(Math.max(Date.now(), remote + 1)).then(function () { return 'Saved to Drive'; }) : (v === 'drive' ? downloadRemote(file).then(function (r) { return applyRemote(r.obj, r.env); }).then(function () { return 'Updated from Drive'; }) : Promise.resolve('Sync waiting: both copies changed'));
+            res(p);
+          });
+        });
+      }
+      ACC.lastSync = Date.now(); acctSave(); return '';
+    }).then(function (msg) {
+      syncBusy = false; setSyncMsg(''); if (msg && !o.auto) toast(msg); else if (msg && /Updated/.test(msg)) toast(msg);
+    }, function (e) {
+      syncBusy = false;
+      if (e.code === 'auth') { setSyncMsg('waiting for Google sign-in · tap Sync now'); if (!o.auto) toast(e.message === 'wait' ? 'Sign in with Google to sync' : e.message); return; }
+      setSyncMsg('sync failed'); if (!o.auto || o.open) toast('Drive sync: ' + e.message);
+    });
+  }
+  // ---- sign-in screen (shown when the app opens and this device has an account) ----
+  function showLogin(msg) {
+    if (!ACC || $('#acctLogin')) return;
+    DEK = null; document.body.classList.add('app-locked');
+    var bg = document.createElement('div'); bg.className = 'modal-bg lock-screen'; bg.id = 'acctLogin';
+    var bio = !!(ACC.bio && Secure.bio.enrolled());
+    bg.innerHTML = '<div class="modal text-modal acct-login" role="dialog" aria-modal="true"><img src="icons/icon-192.png" alt="" width="64" height="64"><h3>Dugar Portfolio</h3><div class="hint">Sign in to open your portfolio</div>' +
+      '<form id="alForm" autocomplete="on"><input id="alUser" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="User ID" aria-label="User ID">' +
+      '<input id="alPass" name="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password">' +
+      '<div class="pin-err" id="alErr">' + esc(msg || '') + '</div><button class="btn block" id="alGo" type="submit">Sign in</button></form>' +
+      (bio ? '<button class="btn ghost block mt bio-btn" id="alBio" type="button">👆 Fingerprint / Face ID</button>' : '') +
+      '<div class="row wrap gap mt acct-links"><a href="#" id="alFid">Forgot User ID?</a><a href="#" id="alFpw">Forgot password?</a></div></div>';
+    document.body.appendChild(bg);
+    var err = $('#alErr', bg);
+    function done(dek) { DEK = dek; bg.remove(); document.body.classList.remove('app-locked'); toast('Signed in as ' + ACC.userId); afterLogin(); }
+    $('#alForm', bg).onsubmit = function (e) {
+      e.preventDefault();
+      var u = Account.normUserId($('#alUser', bg).value), p = $('#alPass', bg).value;
+      if (!u || !p) { err.textContent = 'Enter your User ID and password'; return; }
+      $('#alGo', bg).disabled = true; err.textContent = '…';
+      (u === ACC.userId ? Account.unwrapWithPassword(ACC.keyring, p) : Promise.reject(new Error('x'))).then(done, function () { $('#alGo', bg).disabled = false; err.textContent = 'Wrong User ID or password'; $('#alPass', bg).select(); });
+    };
+    if (bio) {
+      var runBio = function () { err.textContent = ''; Account.bioUnwrap(ACC.bio).then(done, function (e) { if ($('#acctLogin')) err.textContent = e.message; }); };
+      $('#alBio', bg).onclick = runBio; setTimeout(runBio, 300);
+    } else setTimeout(function () { $('#alUser', bg).focus(); }, 60);
+    $('#alFid', bg).onclick = function (e) { e.preventDefault(); forgotUserId(); };
+    $('#alFpw', bg).onclick = function (e) { e.preventDefault(); forgotPassword(); };
+  }
+  // right after sign-in (still inside the tap): get a Google token and check Drive for a newer copy
+  function afterLogin() {
+    setSyncMsg('');
+    if (!googleReady()) return;
+    if (GDrive.hasToken()) { syncNow({ open: true }); return; }
+    GDrive.signIn({ hint: ACC.email }).then(function () { syncNow({ open: true }); }, function (e) { setSyncMsg('not synced · tap Sync now'); toast('Drive sync paused: ' + e.message); });
+  }
+  function signOutAcct() {
+    clearTimeout(syncT);
+    var go = function () { DEK = null; if (window.GDrive) GDrive.signOut(); while (sheetStack.length) closeTop(); setSyncMsg(''); showLogin('Signed out'); };
+    if (ACC && DEK && ACC.localStamp > (ACC.syncedStamp || 0) && GDrive.hasToken()) syncNow({}).then(go); else go();
+  }
+  // ---- Google sign-in + email checks used by sign-up, new device, forgot ID / password ----
+  function googleIdentity(hint, prompt) {
+    return GDrive.signIn({ hint: hint, prompt: prompt === undefined ? 'select_account' : prompt }).then(function () { return GDrive.userInfo(); }).then(function (u) {
+      if (u.email_verified !== true && u.email_verified !== 'true') throw new Error('Google says ' + (u.email || 'this email') + ' is not verified. Verify it with Google first.');
+      return u;
+    });
+  }
+  function readProfile() { return GDrive.findFile(GCFG.PROFILE_FILE).then(function (f) { return f ? GDrive.download(f.id).then(function (t) { var p = JSON.parse(t); p._id = f.id; return p; }) : null; }); }
+  function pwMeterHtml() { return '<div class="pw-meter"><i id="pwBar"></i></div><div class="hint" id="pwTip"></div>'; }
+  function bindPwMeter(body, ctx) {
+    var a = $('#pw1', body), bar = $('#pwBar', body), tip = $('#pwTip', body);
+    a.addEventListener('input', function () { var r = Account.passwordCheck(a.value, ctx); bar.style.width = (a.value ? (r.score + 1) * 20 : 0) + '%'; bar.className = 'pw-s' + r.score; tip.textContent = a.value ? r.label + (r.tips.length ? ' · ' + r.tips.join(' · ') : '') : 'At least 10 characters; mix words, digits and symbols. This password unlocks your data on every device.'; });
+    a.dispatchEvent(new Event('input'));
+    return function () { var r = Account.passwordCheck(a.value, ctx); if (!r.ok) return 'Choose a stronger password (' + (r.tips.join(', ') || r.label) + ')'; if (a.value !== $('#pw2', body).value) return 'The two passwords do not match'; return ''; };
+  }
+  function pwFields(label) { return fld(label || 'Password', '<input id="pw1" type="password" autocomplete="new-password">') + pwMeterHtml() + fld('Same password again', '<input id="pw2" type="password" autocomplete="new-password">'); }
+  function busy(btn, on, txt) { if (!btn) return; btn.disabled = on; if (txt) btn.textContent = txt; }
+  // ---- sign-up ----
+  function openSignUp() {
+    if (!googleReady()) return openAccount();
+    var st = {};
+    openSheet('Create account', function (body) {
+      function step1(errMsg) {
+        body.innerHTML = '<p class="hint">Your portfolio is encrypted on this device and saved only in your own Google Drive (hidden app folder). No Dugar server.</p>' +
+          fld('Choose a User ID', inp('su_uid', st.userId || '', 'text', 'autocapitalize="off" autocomplete="username" spellcheck="false" maxlength="20" placeholder="4-20: a-z 0-9 . _"')) +
+          fld('Your Gmail', inp('su_mail', st.email || '', 'email', 'autocomplete="email" placeholder="name@gmail.com"')) +
+          '<div class="pin-err" id="su_err">' + esc(errMsg || '') + '</div><button class="btn block" id="su_g" type="button">Continue with Google</button><p class="hint">Google asks you to allow the app’s own Drive folder. Sign in with the same Gmail you typed.</p>';
+        $('#su_g', body).onclick = function () {
+          var uid = $('#su_uid', body).value, mail = $('#su_mail', body).value, e = Account.userIdError(uid) || Account.emailError(mail), b = this;
+          if (e) { $('#su_err', body).textContent = e; return; }
+          st.userId = Account.normUserId(uid); st.email = Account.normEmail(mail);
+          busy(b, true, 'Waiting for Google…');
+          googleIdentity(st.email).then(function (u) {
+            if (!Account.sameGoogleEmail(u.email, st.email)) { GDrive.signOut(); throw new Error('You signed in to Google as ' + u.email + ', not ' + st.email + '. Use the Gmail you typed.'); }
+            st.email = Account.normEmail(u.email);
+            return readProfile();
+          }).then(function (p) {
+            if (p) throw new Error('This Google account already has a Dugar Portfolio account (User ID “' + p.userId + '”). Use “I already have an account”.');
+            step2();
+          }).catch(function (er) { step1(er.message); });
+        };
+      }
+      function step2(errMsg) {
+        body.innerHTML = '<p class="hint">Signed in to Google as <b>' + esc(st.email) + '</b>. Now set your password: it encrypts your data and is never sent anywhere.</p>' + pwFields('Password') +
+          '<div class="pin-err" id="su_err">' + esc(errMsg || '') + '</div><button class="btn block" id="su_n" type="button">Continue</button>';
+        var chk = bindPwMeter(body, { userId: st.userId, email: st.email });
+        $('#su_n', body).onclick = function () {
+          var e = chk(); if (e) { $('#su_err', body).textContent = e; return; }
+          var pw = $('#pw1', body).value, b = this; busy(b, true, 'Encrypting…');
+          st.rk = Account.genRecoveryKey();
+          Account.createKeyring(pw, st.rk).then(function (r) { st.keyring = r.keyring; st.dek = r.dek; step3(); }, function (er) { busy(b, false, 'Continue'); $('#su_err', body).textContent = er.message; });
+        };
+      }
+      function step3(errMsg) {
+        body.innerHTML = '<div class="card soft rk-card"><b>🔑 Your Recovery Key</b><div class="rk-key" id="rkKey">' + esc(st.rk) + '</div><div class="hint">Shown only now. It is the only way back in if you forget your password. Keep it somewhere safe (not on this phone only).</div>' +
+          '<div class="row wrap gap mt"><button class="btn sm ghost grow" id="rkCopy" type="button">📋 Copy</button><button class="btn sm ghost grow" id="rkDl" type="button">⬇ Download</button><button class="btn sm ghost grow" id="rkMail" type="button">📧 Email to me</button></div><div class="hint" id="rkOut"></div></div>' +
+          '<label class="row gap mt"><input type="checkbox" id="rkOk"> I have saved my Recovery Key</label><div class="pin-err" id="su_err">' + esc(errMsg || '') + '</div><button class="btn block" id="su_c" type="button" disabled>Create account</button>';
+        $('#rkOk', body).onchange = function () { $('#su_c', body).disabled = !this.checked; };
+        $('#rkCopy', body).onclick = function () { copyText(st.rk, 'Recovery Key copied'); };
+        $('#rkDl', body).onclick = function () { downloadBlob(new Blob([recoveryText(st)], { type: 'text/plain' }), 'dugar-portfolio-recovery-key-' + st.userId + '.txt'); };
+        $('#rkMail', body).onclick = function () { var o = $('#rkOut', body); o.textContent = 'Waiting for Google…'; mailSelf(st.email, 'Your Dugar Portfolio Recovery Key', recoveryText(st)).then(function () { o.textContent = '✅ Sent to ' + st.email; }, function (e) { o.textContent = '⚠️ ' + e.message; }); };
+        $('#su_c', body).onclick = function () {
+          var b = this; busy(b, true, 'Saving to your Drive…');
+          ACC = { userId: st.userId, email: st.email, created: new Date().toISOString(), keyring: st.keyring, localStamp: Date.now(), syncedStamp: 0, withDocs: false };
+          DEK = st.dek;
+          (GDrive.hasToken() ? Promise.resolve() : GDrive.signIn({ hint: st.email })).then(function () { return uploadNow(); }).then(function () {
+            acctSave(); st.dek = null; step4();
+          }, function (e) { ACC = null; DEK = null; Account.clear(); busy(b, false, 'Create account'); $('#su_err', body).textContent = 'Could not save to Drive: ' + e.message; });
+        };
+      }
+      function step4() {
+        body.innerHTML = '<div class="card soft">✅ <b>Account created.</b> User ID <b>' + esc(ACC.userId) + '</b> · ' + esc(ACC.email) + '<div class="hint">Your encrypted portfolio is in your Google Drive. Changes are saved there by themselves while you are signed in. On another device: Account › I already have an account.</div></div>' +
+          '<div id="bioBox"></div><button class="btn block mt" id="su_done" type="button">Done</button>';
+        bioOffer($('#bioBox', body));
+        $('#su_done', body).onclick = function () { closeTop(); render(true); setSyncMsg(''); };
+      }
+      step1();
+    }, '', { size: 'form' });
+  }
+  function recoveryText(st) { return 'Dugar Portfolio Recovery Key\n\nUser ID: ' + st.userId + '\nGmail: ' + st.email + '\nRecovery Key: ' + st.rk + '\n\nUse it in the app: sign-in screen › Forgot password? It unlocks your encrypted data so you can set a new password.\nKeep it private. Anyone with this key and access to your Google account can open your portfolio.\n'; }
+  function copyText(t, ok) { (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast(ok || 'Copied'); }, function () { toast('Copy not allowed here: select and copy it by hand'); }); }
+  // gmail.send is asked for only here, on its own tap (incremental consent)
+  function mailSelf(to, subject, text) {
+    return (GDrive.hasToken(GDrive.GMAIL_SEND) ? Promise.resolve() : GDrive.signIn({ scope: GDrive.GMAIL_SEND, hint: to })).then(function () { return GDrive.sendMail(to, subject, text); });
+  }
+  function bioOffer(box) {
+    if (!box || !ACC || !DEK) return;
+    Secure.bio.supported().then(function (ok) {
+      if (!ok || !document.body.contains(box)) return;
+      box.innerHTML = ACC.bio ? '<div class="hint">👆 Fingerprint / Face ID sign-in is on for this device.</div>' : '<div class="card soft"><b>👆 Fingerprint / Face ID</b><div class="hint">Sign in on this device without typing the password.</div><button class="btn sm mt" type="button" id="bioOn">Turn on</button></div>';
+      var b = $('#bioOn', box); if (b) b.onclick = function () { Account.bioWrap(DEK).then(function (w) { ACC.bio = w; acctSave(); toast('Fingerprint / Face ID sign-in on' + (w.mode === 'prf' ? '' : ' (device key)')); bioOffer(box); }, function (e) { toast(e.message); }); };
+    });
+  }
+  // ---- new device: Google + password ----
+  function openRestoreAccount() {
+    if (!googleReady()) return openAccount();
+    openSheet('Sign in on this device', function (body) {
+      var st = {};
+      function step1(errMsg) {
+        body.innerHTML = '<p class="hint">Sign in with the Gmail of your Dugar Portfolio account, then enter your password. Your encrypted data comes from your Google Drive.</p><div class="pin-err" id="rs_err">' + esc(errMsg || '') + '</div><button class="btn block" id="rs_g" type="button">Sign in with Google</button>';
+        $('#rs_g', body).onclick = function () {
+          var b = this; busy(b, true, 'Waiting for Google…');
+          googleIdentity('').then(function (u) { st.email = Account.normEmail(u.email); return Promise.all([readProfile(), GDrive.findFile(GCFG.DRIVE_FILE)]); }).then(function (r) {
+            if (!r[1]) throw new Error('No Dugar Portfolio data in the Drive of ' + st.email + '. Create an account instead.');
+            st.profile = r[0] || {}; st.file = r[1];
+            return GDrive.download(r[1].id);
+          }).then(function (t) { st.env = JSON.parse(t); if (!Account.isSyncEnvelope(st.env)) throw new Error('The Drive file is not a Dugar Portfolio sync file'); step2(); }).catch(function (e) { step1(e.message); });
+        };
+      }
+      function step2(errMsg) {
+        body.innerHTML = '<p class="hint">Found the account <b>' + esc(st.profile.userId || st.env.userId || '') + '</b> (' + esc(st.email) + '), saved ' + esc(fmtLocal(new Date(st.file.modifiedTime))) + '.</p>' +
+          fld('Password', '<input id="rs_pw" type="password" autocomplete="current-password">') + '<div class="pin-err" id="rs_err">' + esc(errMsg || '') + '</div><button class="btn block" id="rs_go" type="button">Open my portfolio</button><p class="hint"><a href="#" id="rs_fp">Forgot password?</a></p>';
+        $('#rs_fp', body).onclick = function (e) { e.preventDefault(); closeTop(); forgotPassword(); };
+        $('#rs_go', body).onclick = function () {
+          var b = this; busy(b, true, 'Decrypting…');
+          Account.unwrapWithPassword(st.env.keyring, $('#rs_pw', body).value).then(function (dek) {
+            return Account.openState(st.env, dek).then(function (obj) {
+              var go = function () {
+                ACC = { userId: st.profile.userId || st.env.userId, email: st.email, created: st.profile.created || '', keyring: st.env.keyring, fileId: st.file.id, profileId: st.profile._id || '', withDocs: !!obj.docs };
+                DEK = dek;
+                return applyRemote(obj, st.env).then(function () { $('#acctLogin') && $('#acctLogin').remove(); document.body.classList.remove('app-locked'); body.innerHTML = '<div class="card soft">✅ Signed in as <b>' + esc(ACC.userId) + '</b>. This device now syncs with your Drive.</div><div id="bioBox"></div><button class="btn block mt" id="rs_done" type="button">Done</button>'; bioOffer($('#bioBox', body)); $('#rs_done', body).onclick = function () { closeTop(); }; setSyncMsg(''); });
+              };
+              var hasLocal = S.holdings.length > 0;
+              if (!hasLocal) return go();
+              busy(b, false, 'Open my portfolio');
+              confirmBox('Replace this device’s data (' + S.holdings.length + ' holdings) with the Drive copy (' + ((obj.state && obj.state.holdings) || []).length + ' holdings)? A safety copy of this device’s data is kept.', go);
+            });
+          }).catch(function (e) { busy(b, false, 'Open my portfolio'); $('#rs_err', body).textContent = e.message; });
+        };
+      }
+      step1();
+    }, '', { size: 'form' });
+  }
+  // ---- forgot User ID: Google -> profile file -> show it, email it on request ----
+  function forgotUserId() {
+    if (!googleReady()) { toast('Google sign-in not set up yet'); return; }
+    openSheet('Forgot User ID', function (body) {
+      function draw(errMsg) {
+        body.innerHTML = '<p class="hint">Sign in with the Gmail you used for Dugar Portfolio. Your User ID is read from your Drive and shown here.</p><div class="pin-err" id="fi_err">' + esc(errMsg || '') + '</div><button class="btn block" id="fi_g" type="button">Sign in with Google</button>';
+        $('#fi_g', body).onclick = function () {
+          var b = this; busy(b, true, 'Waiting for Google…');
+          googleIdentity(ACC ? ACC.email : '').then(function (u) { return readProfile().then(function (p) { return { u: u, p: p }; }); }).then(function (r) {
+            if (!r.p || !r.p.userId) return draw('No Dugar Portfolio account for ' + r.u.email + '.');
+            var to = Account.normEmail(r.u.email);
+            body.innerHTML = '<div class="card soft">Your User ID<div class="rk-key">' + esc(r.p.userId) + '</div><div class="hint">' + esc(to) + '</div></div><button class="btn block mt" id="fi_m" type="button">📧 Email it to ' + esc(to) + '</button><div class="hint" id="fi_o"></div>';
+            $('#fi_m', body).onclick = function () {
+              var o = $('#fi_o', body); o.textContent = 'Waiting for Google…';
+              mailSelf(to, 'Your Dugar Portfolio User ID', 'Your Dugar Portfolio User ID is: ' + r.p.userId + '\n\nGmail: ' + to + '\nSign in with this User ID and your password. Forgot the password? Use “Forgot password?” with your Recovery Key.\n').then(function () { o.textContent = '✅ Sent to ' + to; }, function (e) { o.textContent = '⚠️ ' + e.message; });
+            };
+          }).catch(function (e) { draw(e.message); });
+        };
+      }
+      draw();
+    }, '', { size: 'form' });
+  }
+  // ---- forgot password: Google -> Drive copy -> Recovery Key unwraps the data key -> new password ----
+  function forgotPassword() {
+    if (!googleReady()) { toast('Google sign-in not set up yet'); return; }
+    openSheet('Forgot password', function (body) {
+      var st = {};
+      function step1(errMsg) {
+        body.innerHTML = '<p class="hint">You need your Recovery Key (shown once when the account was made). Sign in with the account’s Gmail first.</p><div class="pin-err" id="fp_err">' + esc(errMsg || '') + '</div><button class="btn block" id="fp_g" type="button">Sign in with Google</button>';
+        $('#fp_g', body).onclick = function () {
+          var b = this; busy(b, true, 'Waiting for Google…');
+          googleIdentity(ACC ? ACC.email : '').then(function (u) {
+            st.email = Account.normEmail(u.email);
+            if (ACC && !Account.sameGoogleEmail(st.email, ACC.email)) throw new Error('This device’s account uses ' + ACC.email + '. Sign in with that Gmail.');
+            return Promise.all([readProfile(), GDrive.findFile(GCFG.DRIVE_FILE)]);
+          }).then(function (r) { if (!r[1]) throw new Error('No Dugar Portfolio data in this Google Drive'); st.profile = r[0] || {}; st.file = r[1]; return GDrive.download(r[1].id); })
+            .then(function (t) { st.env = JSON.parse(t); step2(); }).catch(function (e) { step1(e.message); });
+        };
+      }
+      function step2(errMsg) {
+        body.innerHTML = '<p class="hint">Account <b>' + esc(st.profile.userId || st.env.userId || '') + '</b> · ' + esc(st.email) + '</p>' + fld('Recovery Key', inp('fp_rk', '', 'text', 'autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"')) + pwFields('New password') +
+          '<div class="pin-err" id="fp_err">' + esc(errMsg || '') + '</div><button class="btn block" id="fp_go" type="button">Set new password</button>';
+        var chk = bindPwMeter(body, { userId: st.profile.userId, email: st.email });
+        $('#fp_go', body).onclick = function () {
+          var e = chk(); if (e) { $('#fp_err', body).textContent = e; return; }
+          var b = this, pw = $('#pw1', body).value; busy(b, true, 'Checking…');
+          Account.unwrapWithRecovery(st.env.keyring, $('#fp_rk', body).value).then(function (dek) {
+            return Account.rewrapPassword(st.env.keyring, dek, pw).then(function (kr) {
+              // re-seal the Drive copy as it is (same data, same stamp) with the new key ring
+              return Account.openState(st.env, dek).then(function (obj) { return Account.sealState(dek, kr, obj, { stamp: st.env.stamp, userId: st.env.userId, appVersion: APP_VERSION, savedAt: st.env.savedAt }); })
+                .then(function (env2) { return GDrive.upload(GCFG.DRIVE_FILE, JSON.stringify(env2), { stamp: String(st.env.stamp || Date.now()), userId: String(st.env.userId || ''), v: '1' }, st.file.id); })
+                .then(function () {
+                  if (ACC && Account.sameGoogleEmail(ACC.email, st.email)) { ACC.keyring = kr; delete ACC.bio; acctSave(); DEK = dek; var lg = $('#acctLogin'); if (lg) { lg.remove(); document.body.classList.remove('app-locked'); } setSyncMsg(''); syncNow({ open: true }); }
+                  body.innerHTML = '<div class="card soft">✅ <b>New password set.</b> Use it on every device' + (ACC ? '' : ' (Account › I already have an account)') + '. Your Recovery Key stays the same.</div><button class="btn block mt" id="fp_done" type="button">Done</button>';
+                  $('#fp_done', body).onclick = function () { closeTop(); };
+                });
+            });
+          }).catch(function (er) { busy(b, false, 'Set new password'); $('#fp_err', body).textContent = er.message; });
+        };
+      }
+      step1();
+    }, '', { size: 'form' });
+  }
+  // ---- Settings › Account & Google Drive sync ----
+  function openAccount() {
+    openSheet('Account & Google Drive sync', function (body, entry) {
+      function draw() {
+        var x = '';
+        if (!googleReady()) x += notSetUpHtml();
+        if (!ACC) {
+          x += '<p class="hint">Today your data is only on this device. With an account it is also kept, encrypted on this device, in your own Google Drive (a hidden app folder only this app can see), so you can sign in on another phone or computer.</p>';
+          if (googleReady()) x += '<button class="btn block" id="ac_new" type="button">Create account</button><button class="btn ghost block mt" id="ac_have" type="button">I already have an account (new device)</button><p class="hint mt"><a href="#" id="ac_fid">Forgot User ID?</a> · <a href="#" id="ac_fpw">Forgot password?</a></p>';
+        } else {
+          x += '<div class="card soft"><b>' + esc(ACC.userId) + '</b> · ' + esc(ACC.email) + '<div class="hint">' + (DEK ? '☁ ' + esc(syncMsg || ('Last synced ' + fmtAgo(ACC.lastSync))) + (ACC.localStamp > (ACC.syncedStamp || 0) ? ' · changes waiting' : '') : 'Signed out') + (GDrive.hasToken() ? ' · Google connected' : ' · Google not connected (tap Sync now)') + '</div></div>';
+          if (DEK) {
+            x += '<div class="row wrap gap mt"><button class="btn grow" id="ac_sync" type="button">🔄 Sync now</button><button class="btn ghost grow" id="ac_rest" type="button">☁ Restore from Drive</button></div>';
+            x += '<div class="row between toggle-row mt"><div><b>Include documents</b><div class="hint">FD receipts and ID proofs (bigger uploads)</div></div><label class="switch"><input type="checkbox" id="ac_docs"' + (ACC.withDocs ? ' checked' : '') + '><span></span></label></div>';
+            x += '<div id="bioBox"></div>';
+            if (ACC.bio) x += '<button class="btn ghost sm mt" id="ac_bioOff" type="button">Turn off fingerprint / Face ID sign-in</button>';
+            x += '<button class="btn ghost block mt" id="ac_out" type="button">🚪 Sign out</button>';
+          } else x += '<button class="btn block mt" id="ac_in" type="button">Sign in</button>';
+          x += '<p class="hint mt"><a href="#" id="ac_fpw">Forgot password? (Recovery Key)</a> · <a href="#" id="ac_rm">Remove account from this device</a></p>';
+        }
+        x += '<p class="hint">🔒 AES-256-GCM on this device with a random data key; the key is locked by your password and by your Recovery Key (PBKDF2-SHA256, ' + Secure.crypto.ITER.toLocaleString('en-IN') + ' rounds). Google stores only the encrypted file and a small profile (User ID, Gmail, dates). Neither Google nor the app maker can read your portfolio.</p>';
+        body.innerHTML = x;
+        var on = function (id, f) { var e = $('#' + id, body); if (e) e.onclick = function (ev) { ev.preventDefault(); f.call(this); }; };
+        on('ac_new', function () { closeTop(); openSignUp(); });
+        on('ac_have', function () { closeTop(); openRestoreAccount(); });
+        on('ac_fid', function () { forgotUserId(); });
+        on('ac_fpw', function () { forgotPassword(); });
+        on('ac_sync', function () { syncNow({}).then(draw); });
+        on('ac_rest', function () { confirmBox('Replace this device’s data with the copy in your Drive? (a safety copy of this device’s data is kept)', function () { syncNow({ restore: true }).then(draw); }); });
+        on('ac_out', signOutAcct);
+        on('ac_in', function () { closeTop(); showLogin(); });
+        on('ac_bioOff', function () { delete ACC.bio; acctSave(); Account.bioForget(); toast('Fingerprint / Face ID sign-in off'); draw(); });
+        on('ac_rm', function () { confirmBox('Remove the account from this device? Your data stays here and in your Drive; this device stops syncing until you sign in again.', function () { Account.clear(); Account.bioForget(); ACC = null; DEK = null; GDrive.signOut(); setSyncMsg(''); draw(); toast('Account removed from this device'); }); });
+        var dc = $('#ac_docs', body); if (dc) dc.onchange = function () { ACC.withDocs = this.checked; ACC.localStamp = Date.now(); acctSave(); toast(this.checked ? 'Documents will be included from the next sync' : 'Documents left out of sync'); };
+        bioOffer($('#bioBox', body));
+      }
+      acctRefresh = function () { if (!document.body.contains(body)) { acctRefresh = null; return; } if (!body.querySelector('input:focus')) draw(); };
+      draw();
+    }, '', { size: 'form' });
+  }
+  function acctBoot() {
+    if (!acctOn()) return;
+    ACC = Account.load();
+    if (ACC && googleReady()) { try { var l = document.createElement('link'); l.rel = 'preconnect'; l.href = 'https://accounts.google.com'; document.head.appendChild(l); } catch (e) { } }
+    if (ACC) showLogin();
+    document.addEventListener('visibilitychange', function () {
+      if (!ACC || !DEK) return;
+      if (document.hidden) { if (ACC.localStamp > (ACC.syncedStamp || 0) && GDrive.hasToken()) { clearTimeout(syncT); syncNow({ auto: true }); } acctHiddenAt = Date.now(); }
+      else if (acctHiddenAt && Date.now() - acctHiddenAt > 30 * 60000) showLogin('Signed out after 30 minutes away');
+    });
+  }
+  var acctHiddenAt = 0;
+
   function boot() {
-    load(); applyTheme(); applyLayout(); setTimeout(purgeTrash, 5000);
+    load(); applyTheme(); applyLayout(); bindFab(); setTimeout(purgeTrash, 5000);
     var sp = $('#splash'); if (sp) { sp.onclick = function () { hideSplash(true); }; }
     $$('#bottomNav [data-bn]').forEach(function (b) { b.onclick = function () { var t = b.getAttribute('data-bn'); while (sheetStack.length) closeTop(); if (t === 'menu') { if (document.body.classList.contains('drawer-open')) closeDrawer(); else openDrawer(); return; } closeDrawer(); setTab(t); }; });
     var dx = $('#drawerExit'); if (dx) dx.onclick = function () { closeDrawer(); askExit(); };
@@ -5175,6 +6211,7 @@
     if (S.settings.heatMode === 'pnl') heatMode = 'pnl';
     if (S.settings.heatScope === 'all') heatScope = 'all';
     $$('#tabbar button').forEach(function (b) { b.onclick = function () { while (sheetStack.length) closeTop(); if (drawerIsOverlay()) closeDrawer(); setTab(b.getAttribute('data-tab')); }; });
+    initSidePanel();
     $('#menuBtn').onclick = function () { if (document.body.classList.contains('drawer-open')) closeDrawer(); else openDrawer(); };
     $('#drawerClose').onclick = closeDrawer;
     $('#scrim').onclick = closeDrawer;
@@ -5193,6 +6230,7 @@
     var qt = (location.search.match(/[?&]tab=(\w+)/) || [])[1];
     if (qt && /^(dashboard|holdings|stocks|mfs|fds|reports|news|import|settings|family|analysis|profiles|docs|apikeys)$/.test(qt)) tab = qt;
     setTab(tab); renderDrawerScope(); renderInstallTop();
+    acctBoot(); // 2.9.0: account sign-in screen when this device has an account
     showAppLock(); // 2.6: optional lock when the app opens (PIN always works, fingerprint optional)
     hideSplash();
     document.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('[data-act="unlockkeys"]'); if (b) { e.preventDefault(); unlockKeys(function () { refreshAll({ force: true }); }); } });
@@ -5773,6 +6811,7 @@
 
   window.__app = { secure: function () { return window.Secure; }, live: function () { return LIVE; }, setCls: function (c) { setClsFilter(c); }, sectorOf: function (ys, sym) { return sectorOf(ys, sym); }, appLocked: function () { return appLocked; }, unlockKeys: function (cb) { unlockKeys(cb); }, state: function () { return S; }, openForm: function (t, h) { openForm(t, h); }, refreshAll: refreshAll, httpGet: httpGet, exchangeQuote: exchangeQuote, EX: EX, setScope: setScope, setTab: function (t) { setTab(t); }, openProfile: function (id) { openProfile(id); }, openSyncPreview: openSyncPreview, openPreview: function (r) { openPreview(r); }, openStockSheet: function (id, o) { openStockSheet(id, o); }, setHoldView: function (v) { S.settings.holdView = v; render(); }, cache: function () { return CACHE; } };
   Object.assign(window.__app, { openAccountsCheck: function (pid) { openAccountsCheck(pid); }, openManageProfiles: function () { openManageProfiles(); }, addProfile: function () { addProfileForm(); }, audit: function () { return accountsAudit(true); }, undoLast: function (q) { undoLast(q); }, snaps: function () { return snapList().map(function (r) { return r.label; }); }, editSubFolder: function (id) { editSubFolder(id); }, deleteProfile: function (id) { deleteProfileFlow(id); }, deleteFolder: function (id) { deleteFolderFlow(id); }, moveHoldings: function (id) { moveHoldingsFlow(id); }, folderLabel: function (id) { return folderLabel(member(id)); } });
+  Object.assign(window.__app, { openNotTrading: function () { openNotTrading(); }, openRenewedFd: function (id) { openRenewedFd(id); }, goDest: function (id) { goDest(id); }, pinToPanel: function (id) { pinToPanel(id); }, navDests: function () { return navDests(); } });
   Object.assign(window.__app, { openOrganise: function () { openOrganise(); }, scopeActions: function (v) { scopeActions(v); }, undoOrganise: function () { undoLast(); }, openAppearance: function () { openAppearance(); }, suggestions: function () { return organiseSuggestions(); }, drawerEdit: function (on) { drawerEdit = !!on; renderDrawerScope(); } });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
