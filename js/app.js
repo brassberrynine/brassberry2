@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.10.1';
+  var APP_VERSION = '2.11.0';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
   var WEB = !(Bridge && Bridge.httpGet) && !!window.WebNet;
@@ -614,6 +614,7 @@
     syncBottomNav();
     render();
     if (S.settings.sidePanel) renderSidePanel();
+    if ($('#drawerRp') && S.settings.drawerRpOpen) renderDrawerReports();
   }
 
   // ---------------- shared UI helpers (tables, bars, treemap, heat) ----------------
@@ -1244,7 +1245,37 @@
 
   // ---------------- reports tab ----------------
   var rpSec = 'summary';
-  var RP_SECTIONS = [['summary', 'Portfolios'], ['heatmaps', 'Heatmaps'], ['movers', 'Gainers / losers'], ['volume', 'Volume'], ['dayrange', 'Day high / low'], ['w52', '52-week'], ['ath', 'All-time high / low'], ['nonperf', 'Non-performers'], ['biggest', 'Biggest holdings'], ['events', 'Events & dividends'], ['share', 'Shareholding'], ['newlist', '🆕 New listings'], ['nottrading', '💤 Not trading'], ['insights', 'Insights']];
+  var RP_SECTIONS = [['summary', 'Portfolios'], ['heatmaps', 'Heatmaps'], ['movers', 'Gainers / losers'], ['volume', 'Volume'], ['dayrange', 'Day high / low'], ['w52', '52-week'], ['ath', 'All-time high / low'], ['nonperf', 'Non-performers'], ['biggest', 'Biggest holdings'], ['events', 'Events & dividends'], ['share', 'Shareholding'], ['mfbroker', '🧺 MF by broker'], ['newlist', '🆕 New listings'], ['nottrading', '💤 Not trading'], ['insights', 'Insights']];
+  // 2.11.0: every report (Reports + Analysis) as a destination for the side menu, the side panel and search
+  var RP_META = { summary: ['📋', 'Portfolio summary', 'Portfolios', 'portfolio summary folders'], heatmaps: ['🟩', 'Heatmaps', 'Heatmap', 'heatmap treemap indices'],
+    movers: ['🚀', 'Top movers · gainers / losers', 'Movers', 'moving shares gainers losers top movers today'], volume: ['📊', 'Volume · shockers, high, low', 'Volume', 'volume shockers high volume average turnover'],
+    dayrange: ['↕️', 'Day high / low', 'Day range', 'intraday range'], w52: ['📈', '52-week high / low', '52-week', '52 week high low 52w near'], ath: ['🏔️', 'All-time high / low', 'ATH / ATL', 'all time high low ath atl'],
+    nonperf: ['📉', 'Non-performers', 'Losers', 'non performing below cost loss'], biggest: ['🥇', 'Biggest holdings', 'Biggest', 'largest concentration weight'], events: ['📅', 'Events & dividends', 'Events', 'results board meeting dividend bonus split'],
+    share: ['🧾', 'Shareholding', 'Holding %', 'promoter fii dii shareholding pattern'], mfbroker: ['🧺', 'Mutual funds by broker', 'MF broker', 'mutual fund broker platform distributor angel zerodha coin ifa planet cams kfintech'],
+    newlist: ['🆕', 'New listings', 'New listings', 'ipo listing'], nottrading: ['💤', 'Not trading', 'Not trading', 'suspended delisted unlisted no price'], insights: ['💡', 'Insights', 'Insights', 'flags alerts'] };
+  var AN_META = { sector: ['🏭', 'Sector-wise', 'Sectors'], industry: ['🔧', 'Industry', 'Industry'], mcap: ['📏', 'Market cap split', 'Mkt cap'], conc: ['🎯', 'Concentration', 'Concentr.'], mix: ['🧩', 'Asset mix', 'Asset mix'], fd: ['🏦', 'FD ladder', 'FD ladder'], income: ['💰', 'Income', 'Income'], tax: ['🧾', 'Tax view', 'Tax view'] };
+  function reportDests() {
+    var out = RP_SECTIONS.map(function (sc) { var m = RP_META[sc[0]] || ['📊', sc[1], sc[1], '']; return { id: 'rp:' + sc[0], icon: m[0], label: m[1], short: m[2], kind: 'report', group: 'Reports', keys: 'report ' + (m[3] || '') }; });
+    return out.concat(AN_SECTIONS.map(function (sc) { var m = AN_META[sc[0]] || ['🧭', sc[1].replace(/^\S+\s/, ''), sc[1], '']; return { id: 'an:' + sc[0], icon: m[0], label: m[1], short: m[2], kind: 'report', group: 'Analysis', keys: 'analysis report' }; }));
+  }
+  // today's volume vs the average daily volume of the last ~3 months (Yahoo daily bars), cached per IST day
+  var avgVolJob = null;
+  function ensureAvgVol(force) {
+    if (avgVolJob) return avgVolJob;
+    CACHE.avgVol = CACHE.avgVol || {};
+    var today = istDayKey();
+    var syms = stockSymbols().filter(function (sy) { var v = CACHE.avgVol[sy]; return force || !v || istDayKey(v.ts) !== today; });
+    if (!syms.length) return Promise.resolve();
+    var batches = []; for (var i = 0; i < syms.length; i += 20) batches.push(syms.slice(i, i + 20));
+    function miss(b) { b.forEach(function (sy) { if (!CACHE.avgVol[sy]) CACHE.avgVol[sy] = { ts: Date.now(), avg: null, bars: 0 }; else CACHE.avgVol[sy].ts = Date.now(); }); }
+    avgVolJob = pool(batches, 2, function (b) {
+      return yahoo('/v7/finance/spark?symbols=' + b.map(encodeURIComponent).join(',') + '&range=3mo&interval=1d').then(function (t) {
+        var m = A.parseAvgVolume(t);
+        b.forEach(function (sy) { var v = m[sy]; CACHE.avgVol[sy] = v && v.avg > 0 ? { ts: Date.now(), avg: v.avg, bars: v.bars } : { ts: Date.now(), avg: null, bars: 0 }; });
+      }, function () { miss(b); });
+    }).then(function () { avgVolJob = null; saveCache(); if (tab === 'reports') render(true); }, function () { avgVolJob = null; });
+    return avgVolJob;
+  }
   function stockCols(extra, base) {
     var cols = [{ k: 'sym', label: 'Stock', v: function (a) { return a.label || a.symbol; }, td: stockNameTd },
       { k: 'ltp', label: 'Price', num: 1, v: function (a) { return a.price; }, td: function (a) { return '<td class="num">' + (a.hasPrice ? C.fmtINR(a.price) + '<small>' + srcTag(CACHE.quotes[a.ys]) + '</small>' : '—') + '</td>'; } },
@@ -1257,9 +1288,11 @@
   function symAttr(a) { return ' data-sym="' + esc(a.ys) + '"'; }
   function renderReports(el) {
     var t = C.summarize(S, ctx(), scopeOpts());
-    var R = A.buildReports(t.rows, CACHE.quotes, CACHE.stats || {}, 15);
+    var R = A.buildReports(t.rows, CACHE.quotes, CACHE.stats || {}, 15, CACHE.avgVol || {});
     var stocksN = R.stocks.length, statsN = R.stocks.filter(function (a) { return CACHE.stats && CACHE.stats[a.ys]; }).length;
     var x = '<div class="chips rp-chips">' + RP_SECTIONS.map(function (s) { return '<button class="chip' + (rpSec === s[0] ? ' on' : '') + '" data-rp="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>';
+    var pinned = spItems().indexOf('rp:' + rpSec) >= 0, rm = RP_META[rpSec] || ['📊', rpSec];
+    x += '<div class="rp-pinbar"><span class="muted small">' + rm[0] + ' ' + esc(rm[1]) + '</span><button type="button" class="btn sm ghost' + (pinned ? ' on' : '') + '" id="rpPin" data-pin="rp:' + esc(rpSec) + '">' + (pinned ? '📌 In side panel' : '📌 Add to side panel') + '</button></div>';
     x += '<div class="rp-status">' + priceStatusHtml(t, true);
     if (statsProgress) x += '<div class="pstat" id="statsProg">📈 Loading 52-week / all-time data <span>' + statsProgress.done + ' / ' + statsProgress.total + '</span><div class="prog"><i style="width:' + (statsProgress.done / statsProgress.total * 100).toFixed(0) + '%"></i></div></div>';
     x += '<div class="pstat muted">' + stocksN + ' stocks' + (isScoped() ? ' in ' + esc(scopeName()) : ' across ' + S.members.length + ' folders') + ' · ' + priceMixText() + ' · ATH/ATL: ' + statsN + '/' + stocksN + ' loaded</div></div>';
@@ -1291,8 +1324,14 @@
     } else if (sec === 'volume') {
       var vc = stockCols([{ k: 'vol', label: 'Volume', num: 1, v: function (a) { return a.volume; }, td: function (a) { return '<td class="num">' + C.fmtNum(a.volume, 0) + '</td>'; } },
         { k: 'to', label: 'Turnover', num: 1, hideSm: 1, v: function (a) { return a.turnover; }, td: function (a) { return '<td class="num">' + C.fmtShort(a.turnover) + '</td>'; } }], false);
-      body = '<div class="rp-2"><div class="card"><h3>📊 Highest volume today</h3>' + tableHtml('vh', vc, R.topVolume, { sort: 'vol', rowAttr: symAttr }) + '</div>';
+      var xc = stockCols([{ k: 'vol', label: 'Volume', num: 1, v: function (a) { return a.volume; }, td: function (a) { return '<td class="num">' + C.fmtNum(a.volume, 0) + '</td>'; } },
+        { k: 'avg', label: '3M avg', num: 1, hideSm: 1, v: function (a) { return a.avgVol; }, td: function (a) { return '<td class="num">' + (isFinite(a.avgVol) ? C.fmtNum(a.avgVol, 0) : '—') + '</td>'; } },
+        { k: 'vx', label: '× avg', num: 1, v: function (a) { return a.volX; }, td: function (a) { return '<td class="num" style="' + (isFinite(a.volX) ? heatBg(Math.min(a.volX - 1, 4), 4) : '') + '"><b>' + (isFinite(a.volX) ? a.volX.toFixed(1) + '×' : '—') + '</b></td>'; } }], false);
+      var avN = R.stocks.filter(function (a) { return isFinite(a.avgVol); }).length;
+      body = '<div class="card wide"><h3>⚡ Volume shockers <span class="muted small">today ≥ ' + (A.VOL_SHOCK || 2) + '× the 3-month average daily volume · averages ' + avN + ' / ' + R.stocks.length + '</span></h3>' + tableHtml('vs', xc, R.volShock, { sort: 'vx', rowAttr: symAttr, empty: avgVolJob ? 'Loading 3-month average volumes…' : 'No held stock is trading at ' + (A.VOL_SHOCK || 2) + '× its average volume today' }) + '</div>';
+      body += '<div class="rp-2"><div class="card"><h3>📊 Highest volume today</h3>' + tableHtml('vh', vc, R.topVolume, { sort: 'vol', rowAttr: symAttr }) + '</div>';
       body += '<div class="card"><h3>💤 Lowest volume today</h3>' + tableHtml('vl', vc, R.lowVolume, { sort: 'vol', dir: 'asc', rowAttr: symAttr }) + '</div></div>';
+      body += '<div class="card wide"><h3>Volume vs 3-month average · all stocks</h3>' + tableHtml('vva', xc, R.volVsAvg, { sort: 'vx', rowAttr: symAttr, empty: avgVolJob ? 'Loading 3-month average volumes…' : 'No averages yet (prices not loaded)' }) + '<p class="hint">Average = mean daily volume of the previous ~3 months (Yahoo Finance daily bars, today left out). Above 1× = busier than usual.</p></div>';
     } else if (sec === 'dayrange') {
       body = '<div class="card wide"><h3>Today\'s high / low <span class="muted small">position of price within the day\'s range</span></h3>' + tableHtml('dr', stockCols([
         { k: 'lo', label: 'Day low', num: 1, v: function (a) { return a.dayLow; }, td: function (a) { return '<td class="num">' + C.fmtNum(a.dayLow) + '</td>'; } },
@@ -1334,6 +1373,7 @@
     } else if (sec === 'events') body = eventsSection(t);
     else if (sec === 'share') body = shareSection(t, R);
     else if (sec === 'newlist') body = newListingsCard(R);
+    else if (sec === 'mfbroker') body = mfBrokerReport(t);
     else if (sec === 'nottrading') body = notTradingCard(t);
     else if (sec === 'insights') {
       var ins = A.insights(S, ctxFull(), Object.assign(scopeOpts(), { events: evList(), dividends: divIncome() }));
@@ -1344,7 +1384,10 @@
       });
     }
     el.innerHTML = x + '<div class="rp-body">' + body + '</div>';
-    $$('[data-rp]', el).forEach(function (b) { b.onclick = function () { rpSec = b.getAttribute('data-rp'); renderReports(el); }; });
+    $$('[data-rp]', el).forEach(function (b) { b.onclick = function () { rpSec = b.getAttribute('data-rp'); renderReports(el); renderDrawerReports(); }; });
+    var rpp = $('#rpPin', el); if (rpp) rpp.onclick = function () { var id = rpp.getAttribute('data-pin'); if (spItems().indexOf(id) >= 0) return toast('Already in the side panel · long-press its slot to remove'); pinToPanel(id); renderReports(el); renderDrawerReports(); };
+    $$('[data-mfplatgo]', el).forEach(function (n) { n.onclick = function () { mfFilter.plat = n.getAttribute('data-mfplatgo'); setTab('mfs'); }; });
+    if (sec === 'mfbroker') $$('.list-item[data-id]', el).forEach(function (n) { n.onclick = function () { openStockSheet(n.getAttribute('data-id')); }; });
     $$('[data-act="unpriced"]', el).forEach(function (n) { n.onclick = showUnpriced; });
     $$('.bar-row[data-pf]', el).forEach(function (n) { n.onclick = function () { openPortfolioReport(n.getAttribute('data-pf')); }; });
     if ($('#dStock', el)) Charts.donut($('#dStock', el), stockAlloc(R.stocks, 10), { size: 140 });
@@ -1355,6 +1398,27 @@
     if ($('#rpTmap', el)) drawTreemap($('#rpTmap', el), treemapItems(t.rows, 150));
     ensureStats(); ensureEvents(); if (sec === 'heatmaps') loadIndices();
     if (sec === 'nottrading') ensureVol();
+    if (sec === 'volume') ensureAvgVol();
+  }
+  // 2.11.0: Reports › Mutual funds by broker (broker / distributor / platform of each fund)
+  function mfBrokerReport(t) {
+    var rows = t.rows.filter(function (r) { return r.type === 'mf'; });
+    var g = platformGroups(rows), tot = rows.reduce(function (s, r) { return s + r.value; }, 0);
+    var cols = [{ k: 'p', label: 'Broker / platform', v: function (x) { return x.key; }, td: function (x) { return '<td class="nm"><b>' + esc(x.label) + '</b><small>' + esc(x.people.join(', ')) + '</small></td>'; } },
+      { k: 'n', label: 'Schemes', num: 1, v: function (x) { return x.n; }, td: function (x) { return '<td class="num">' + x.n + '</td>'; } },
+      { k: 'i', label: 'Invested', num: 1, hideSm: 1, v: function (x) { return x.inv; }, td: function (x) { return '<td class="num">' + money(x.inv) + '</td>'; } },
+      { k: 'v', label: 'Value', num: 1, v: function (x) { return x.val; }, td: function (x) { return '<td class="num"><b>' + money(x.val) + '</b></td>'; } },
+      { k: 'g', label: 'Gain %', num: 1, v: function (x) { return x.inv ? (x.val - x.inv) / x.inv * 100 : NaN; }, td: function (x) { return fmtPctCell(x.inv ? (x.val - x.inv) / x.inv * 100 : NaN, 60); } },
+      { k: 'w', label: 'Share', num: 1, hideSm: 1, v: function (x) { return x.val / (tot || 1); }, td: function (x) { return '<td class="num">' + (x.val / (tot || 1) * 100).toFixed(1) + '%</td>'; } }];
+    var x = '<div class="card wide"><h3>🧺 Mutual funds by broker / platform <span class="muted small">' + rows.length + ' schemes · ' + esc(scopeName()) + ' · tap a broker to see its funds</span></h3>' + tableHtml('mfb', cols, g, { sort: 'v', rowAttr: function (x) { return ' data-mfplatgo="' + esc(x.key) + '"'; }, empty: 'No mutual funds in this view' }) +
+      '<p class="hint">Broker = the platform / distributor the fund was bought through: set on the fund (Edit › Broker / platform), else the sub-folder\'s broker, else the statement it came from (CAMS / KFintech CAS = bought direct or via an RTA).</p></div>';
+    g.forEach(function (grp) {
+      x += '<div class="card"><h3>' + esc(grp.label) + ' <span class="muted small">' + grp.n + ' · ' + C.fmtShort(grp.val) + '</span></h3>' + grp.rows.sort(function (a, b) { return b.value - a.value; }).map(function (r) {
+        var m = member(r.memberId), p = m && person(m.personId);
+        return '<div class="list-item" data-id="' + esc(r.id) + '"><div class="grow"><div class="li-title">' + esc(r.name) + '</div><div class="li-sub">' + esc((p ? p.name : '') + (r.h.folio ? ' · Folio ' + r.h.folio : '')) + '</div></div><div class="li-right"><b>' + money(r.value) + '</b><span class="' + cls(r.pnl) + '">' + C.fmtPct(r.pnlPct) + '</span></div></div>';
+      }).join('') + '</div>';
+    });
+    return x;
   }
 
   // ================= 2.7.9: new listings report =================
@@ -1606,7 +1670,7 @@
     var day = (r.type === 'stock' || r.type === 'mf') && r.m.hasPrice && r.m.priceSource !== 'file' && r.m.priceSource !== 'manual' && mode !== 'day' ? ' · <span class="' + cls(r.dayChange) + '">' + C.fmtPct(r.dayChangePct) + ' today</span>' : '';
     var price = r.type === 'stock' && r.m.hasPrice ? ' · ' + C.fmtINR(r.m.price) + ' ' + srcTag(CACHE.quotes[C.yahooSymbol(r.h.symbol, r.h.exchange)]) : (r.type === 'mf' && r.m.hasPrice ? ' · NAV ' + C.fmtNum(r.m.price, 4) : '');
     return '<div class="list-item" data-id="' + esc(r.id) + '"><div class="avatar" style="background:' + (CLASS_COLOR[r.cls] || '#999') + '22;font-size:18px">' + icon + '</div>' +
-      '<div class="grow"><div class="li-title">' + esc(r.name) + badge + '</div><div class="li-sub">' + esc(memberFilter ? '' : r.member + ' · ') + esc(r.sub) + (r.h.source && r.h.source !== 'Manual' ? ' · ' + esc(r.h.source) : '') + '</div>' + (price || day ? '<div class="li-sub">' + price.replace(/^ · /, '') + day + '</div>' : '') + '</div>' +
+      '<div class="grow"><div class="li-title">' + esc(r.name) + badge + '</div><div class="li-sub">' + esc(memberFilter ? '' : r.member + ' · ') + esc(r.sub) + (r.type === 'mf' ? (mfPlatformOf(r.h) ? ' · <span class="mf-plat">via ' + esc(mfPlatformOf(r.h)) + '</span>' : '') : (r.h.source && r.h.source !== 'Manual' ? ' · ' + esc(r.h.source) : '')) + '</div>' + (price || day ? '<div class="li-sub">' + price.replace(/^ · /, '') + day + '</div>' : '') + '</div>' +
       '<div class="li-right">' + right + '</div></div>';
   }
 
@@ -1620,7 +1684,8 @@
   }
 
   // ---------------- holdings ----------------
-  var SORTS = [['value', 'Value'], ['name', 'Name'], ['pnl', 'P&L'], ['pnlPct', 'P&L %'], ['day', 'Day change'], ['dayPct', 'Day change %'], ['invested', 'Invested'], ['member', 'Member'], ['type', 'Asset type']];
+  var SORTS = [['value', 'Value'], ['name', 'Name'], ['pnl', 'P&L'], ['pnlPct', 'P&L %'], ['day', 'Day change'], ['dayPct', 'Day change %'], ['invested', 'Invested'], ['member', 'Member'], ['type', 'Asset type'], ['broker', 'Broker / platform']];
+  function brokerKeyOf(r) { return r.type === 'mf' ? (mfPlatformOf(r.h) || '~Broker not set') : (r.h.source && r.h.source !== 'Manual' ? brokerShort(r.h.source) : ((member(r.memberId) || {}).broker ? brokerShort(member(r.memberId).broker) : '~No broker')); }
   var holdLimit = 150;
   // Unlisted / delisted / suspended / zero-value holdings get their own section.
   var DEAD_LABEL = { unlisted: 'Unlisted', delisted: 'Delisted', suspended: 'Suspended', zero: 'Zero value', auto: 'No market price' };
@@ -1661,6 +1726,9 @@
     var rows = C.filterRows(t.rows, holdFilter.cls === 'dead' ? Object.assign({}, holdFilter, { cls: 'all' }) : holdFilter);
     if (lock === 'stock' && holdFilter.cap && holdFilter.cap !== 'all') rows = rows.filter(function (r) { return capOfH(r.h) === holdFilter.cap; });
     rows = C.sortRows(rows, S.settings.sort, S.settings.sortDir);
+    var mfAll = lock === 'mf' ? rows.slice() : null;
+    if (lock === 'mf' && holdFilter.plat) rows = rows.filter(function (r) { return (mfPlatformOf(r.h) || '__none') === holdFilter.plat; });
+    if (S.settings.sort === 'broker') { var bdir = S.settings.sortDir === 'desc' ? -1 : 1; rows = rows.slice().sort(function (a, b) { return bdir * brokerKeyOf(a).localeCompare(brokerKeyOf(b)) || b.value - a.value; }); }
     var deadRows = rows.filter(function (r) { return deadKind(r); });
     if (holdFilter.cls === 'dead') { rows = deadRows; }
     else rows = rows.filter(function (r) { return !deadKind(r); });
@@ -1675,6 +1743,11 @@
     if (comb && holdFilter.cls !== 'all' && holdFilter.cls !== 'stock' && holdFilter.cls !== 'mf') holdFilter.cls = 'all';
     if (lock === 'stock') chips = [['all', 'All caps']].concat(['large', 'mid', 'small', 'micro', 'etf', 'none'].map(function (k) { return [k, C.CAP_LABEL[k].replace(' / index fund', '')]; }));
     else if (lock) chips = [];
+    if (lock === 'mf' && mfAll) {
+      var pg = platformGroups(mfAll);
+      if (holdFilter.plat && !pg.some(function (g) { return g.key === holdFilter.plat; })) holdFilter.plat = '';
+      if (pg.length) h += '<div class="chips mf-plat-chips" aria-label="Broker / platform"><button class="chip' + (!holdFilter.plat ? ' on' : '') + '" data-mfplat="">All brokers</button>' + pg.map(function (g) { return '<button class="chip' + (holdFilter.plat === g.key ? ' on' : '') + '" data-mfplat="' + esc(g.key) + '">' + esc(g.label) + ' <small>' + g.n + '</small></button>'; }).join('') + '</div>';
+    }
     h += '<div class="chips">' + chips.map(function (c) { return lock === 'stock' ? '<button class="chip' + ((holdFilter.cap || 'all') === c[0] ? ' on' : '') + '" data-cap="' + c[0] + '">' + c[1] + '</button>' : '<button class="chip' + (holdFilter.cls === c[0] ? ' on' : '') + '" data-cls="' + c[0] + '">' + c[1] + '</button>'; }).join('');
     if (lock !== 'mf') h += '<button class="chip' + (holdFilter.position === 'short' ? ' on' : '') + '" data-pos="short">Short only</button>';
     h += '<button class="chip' + (holdFilter.pnl === 'gain' ? ' on' : '') + '" data-pnl="gain">Gainers</button>';
@@ -1688,7 +1761,7 @@
         h += '<div class="card wide">' + tableHtml('hold', [
           { k: 'name', label: 'Holding', v: function (r) { return r.name.toLowerCase(); }, td: function (r) { return '<td class="nm"><b>' + esc(r.type === 'stock' ? C.stockLabel(r.h) : r.name) + '</b>' + (r.type === 'stock' && r.h.position === 'short' ? ' <span class="badge short">SHORT</span>' : '') + (r.type === 'stock' ? priceTag(r.m.priceSource) : '') + '<small>' + esc(r.type === 'stock' ? r.name : (C.CLASS_LABEL[r.cls] || '')) + '</small></td>'; } },
           { k: 'cap', label: 'Cap', v: function (r) { return r.type === 'stock' ? C.CAP_ORDER.indexOf(capOfH(r.h)) : 99; }, td: function (r) { return '<td>' + (r.type === 'stock' ? capBadge(r.h) : '<span class="muted">—</span>') + '</td>'; } },
-          { k: 'member', label: 'Folder', v: function (r) { return r.member; }, td: function (r) { return '<td class="pf">' + memberDot(r.memberId) + esc(r.member) + (r.h.source && r.h.source !== 'Manual' ? '<small>' + esc(r.h.source) + '</small>' : '') + '</td>'; } },
+          { k: 'member', label: 'Folder', v: function (r) { return r.member; }, td: function (r) { var src = r.type === 'mf' ? (mfPlatformOf(r.h) ? 'via ' + mfPlatformOf(r.h) : '') : (r.h.source && r.h.source !== 'Manual' ? r.h.source : ''); return '<td class="pf">' + memberDot(r.memberId) + esc(r.member) + (src ? '<small>' + esc(src) + '</small>' : '') + '</td>'; } },
           { k: 'qty', label: 'Qty', num: 1, v: function (r) { return +(r.h.qty || r.h.units) || 0; }, td: function (r) { return '<td class="num">' + C.fmtNum(r.h.qty || r.h.units, 3) + '</td>'; } },
           { k: 'avg', label: 'Avg cost', num: 1, v: function (r) { return +r.h.avgPrice || NaN; }, td: function (r) { return '<td class="num">' + (r.h.avgPrice ? C.fmtNum(r.h.avgPrice) : '—') + '</td>'; } },
           { k: 'ltp', label: 'LTP', num: 1, v: function (r) { return r.m.price; }, td: function (r) { return '<td class="num">' + (r.m.hasPrice ? C.fmtNum(r.m.price) : '—') + (r.type === 'stock' ? '<small>' + srcTag(CACHE.quotes[C.yahooSymbol(r.h.symbol, r.h.exchange)]) + '</small>' : '') + '</td>'; } },
@@ -1706,6 +1779,7 @@
       var shownRows = rows.slice(0, holdLimit);
       shownRows.forEach(function (r) {
         if (S.settings.sort === 'member' && r.member !== lastGroup) { lastGroup = r.member; h += '<div class="section-title" style="margin:12px 0 0">' + esc(r.member) + '</div>'; }
+        if (S.settings.sort === 'broker' && brokerKeyOf(r) !== lastGroup) { lastGroup = brokerKeyOf(r); h += '<div class="section-title" style="margin:12px 0 0">' + esc(lastGroup.replace(/^~/, '')) + '</div>'; }
         if (S.settings.sort === 'type' && r.cls !== lastGroup) { lastGroup = r.cls; h += '<div class="section-title" style="margin:12px 0 0">' + esc(C.CLASS_LABEL[r.cls] || r.cls) + '</div>'; }
         h += rowHtml(r);
       });
@@ -1726,6 +1800,7 @@
     q.oninput = function () { holdFilter.q = q.value; var pos = q.selectionStart; again(); var nq = $('#hq', el); nq.focus(); try { nq.setSelectionRange(pos, pos); } catch (e) { } };
     $$('[data-cls]', el).forEach(function (b) { b.onclick = function () { holdFilter.cls = b.getAttribute('data-cls'); holdFilter.position = ''; again(); }; });
     $$('[data-cap]', el).forEach(function (b) { b.onclick = function () { holdFilter.cap = b.getAttribute('data-cap'); again(); }; });
+    $$('[data-mfplat]', el).forEach(function (b) { b.onclick = function () { holdFilter.plat = b.getAttribute('data-mfplat'); again(); }; });
     $$('[data-pnl]', el).forEach(function (b) { b.onclick = function () { var v = b.getAttribute('data-pnl'); holdFilter.pnl = holdFilter.pnl === v ? '' : v; again(); }; });
     $$('[data-pos]', el).forEach(function (b) { b.onclick = function () { holdFilter.position = holdFilter.position ? '' : 'short'; if (holdFilter.position && !lock) holdFilter.cls = 'all'; again(); }; });
     $('#sortBtn', el).onclick = function () {
@@ -2159,7 +2234,7 @@
         var avg = isMf ? (qy ? r.invested / qy : NaN) : (+r.h.avgPrice || NaN);
         var inv = isMf ? r.invested : r.m.exposure, val = isMf ? r.value : r.m.marketValue;
         var rp = short ? (g.shortQty ? qy / g.shortQty * 100 : NaN) : (g.longQty ? qy / g.longQty * 100 : NaN);
-        var srcBits = [m.broker || r.h.source || ''].filter(function (s) { return s && s !== 'Manual'; });
+        var srcBits = [isMf ? (mfPlatformOf(r.h) ? 'via ' + mfPlatformOf(r.h) : 'Broker not set') : (m.broker || r.h.source || '')].filter(function (s) { return s && s !== 'Manual'; });
         if (isMf) srcBits.unshift(r.h.folio ? 'Folio ' + r.h.folio : 'Folio not added');
         if (!isMf) srcBits.push((r.h.exchange || 'NSE') + (/^\d{6}$/.test(C.cleanSymbol(r.h.symbol)) ? ' ' + C.cleanSymbol(r.h.symbol) : ''));
         x += '<div class="bk-row' + (short ? ' short' : '') + '" data-hid="' + esc(r.id) + '"><div class="bk-f"><b>' + esc(m.name || 'Unassigned') + '</b>' + (short ? ' <span class="badge short">SHORT</span>' : '') + priceTag(r.type === 'stock' ? r.m.priceSource : '') + '<small>' + esc(srcBits.join(' · ')) + '</small></div>' +
@@ -2296,6 +2371,8 @@
         if (h.schemeCode && h.msId) x += '<div class="row" style="justify-content:flex-end;margin-bottom:6px"><button type="button" class="btn sm ghost" id="mspick">🔁 Change scheme</button></div>';
         x += '<div class="card"><div class="muted small">' + (h.schemeCode ? 'AMFI scheme ' + esc(h.schemeCode) : 'Scheme —') + (n.house ? ' · ' + esc(n.house) : '') + (h.msId ? ' · broker code ' + esc(h.msId) : '') + '</div>';
         x += '<div class="mf-folio"><small>Folio number</small><b>' + (h.folio ? esc(h.folio) : '<span class="muted">not added · Edit to add</span>') + '</b></div>';
+        var plat = mfPlatformOf(h);
+        x += '<div class="mf-folio"><small>Broker / platform</small><b>' + (plat ? esc(plat) + (h.mfBroker ? '' : ' <span class="muted small">(from ' + (member(h.memberId) && C.mfPlatform({}, member(h.memberId)) ? 'sub-folder' : 'statement') + ')</span>') : '<span class="muted">not set · Edit to add</span>') + '</b></div>';
         x += '<div style="font-size:26px;font-weight:800;margin:4px 0">NAV ' + (r.m.hasPrice ? C.fmtNum(r.m.price, 4) : '—') + '</div><div class="muted small">as of ' + esc(n.date || '—') + (n.category ? ' · ' + esc(n.category) : '') + '</div>';
         x += '<div class="chips" style="margin-top:12px">' + [[30, '1M'], [182, '6M'], [365, '1Y'], [1095, '3Y'], [1825, '5Y']].map(function (rg) { return '<button class="chip' + (range === rg[0] ? ' on' : '') + '" data-rg="' + rg[0] + '">' + rg[1] + '</button>'; }).join('') + '</div>';
         x += '<div class="chart-box"><div class="chart-tip" id="ctip"></div><canvas id="pchart"></canvas></div></div>';
@@ -2384,6 +2461,8 @@
         x += '<div class="grid2">' + fld('Scheme code', inp('f_code', h.schemeCode, 'text', 'inputmode="numeric"')) + fld('Units', inp('f_units', h.units, 'number', 'inputmode="decimal" step="any"')) + '</div>';
         x += fld('Scheme name', inp('f_name', h.name));
         x += '<div class="grid2">' + fld('Folio number', inp('f_folio', h.folio || '', 'text', 'autocapitalize="characters" autocomplete="off" placeholder="e.g. 12345678/90"')) + fld('Broker / fund code', inp('f_msid', h.msId || '', 'text', 'autocapitalize="characters" placeholder="optional, e.g. 0P0001RK6R"')) + '</div>';
+        var defPlat = C.mfPlatform({ source: h.source }, member(h.memberId));
+        x += fld('Broker / distributor / platform', inp('f_mfb', h.mfBroker || '', 'text', 'list="mfbList" autocomplete="off" placeholder="' + esc(defPlat ? 'Default: ' + defPlat + ' (from the folder)' : 'e.g. Angel One, Zerodha Coin, IFA Planet, Direct · CAMS') + '"') + '<datalist id="mfbList">' + C.MF_PLATFORMS.map(function (b) { return '<option value="' + esc(b) + '">'; }).join('') + '</datalist><div class="hint">Leave empty to use the sub-folder\'s broker.</div>');
         x += '<div class="grid2">' + fld('Amount invested (₹)', inp('f_inv', h.invested, 'number', 'inputmode="decimal" step="any"')) + fld('Start date', inp('f_date', h.buyDate, 'date')) + '</div>';
         x += '<div class="preview-box" id="f_prev"></div><br>';
       } else if (type === 'fd') {
@@ -2491,6 +2570,8 @@
         } else if (type === 'mf') {
           h.schemeCode = g('f_code'); h.name = g('f_name'); h.units = +g('f_units'); h.invested = +g('f_inv'); h.buyDate = g('f_date');
           h.folio = g('f_folio').replace(/\s+/g, ''); if (!h.folio) delete h.folio;
+          var mfb = (g('f_mfb') || '').trim(), mfbC = mfb ? (C.canonPlatform(mfb) || mfb) : '';
+          if (mfbC && mfbC !== C.mfPlatform({ source: h.source }, member(h.memberId))) h.mfBroker = mfbC; else delete h.mfBroker; // empty or same as the folder = follow the folder
           var msv = MFC ? MFC.normCode(g('f_msid')) : ''; if (msv && MFC.isMsCode(msv)) h.msId = msv; else if (!g('f_msid')) delete h.msId;
           if ((!h.schemeCode && !h.msId) || !(h.units > 0)) return toast('Scheme and units are required');
           if (h.msId && h.schemeCode) rememberMfCode(h.msId, h.schemeCode, h.name, 'user');
@@ -3435,6 +3516,7 @@
       x += '<datalist id="brokerList2">' + C.brokerLabels().map(function (b) { return '<option value="' + esc(b) + '">'; }).join('') + '</datalist>';
       x += fld('Sub-folder name', inp('m_name', m.name, 'text', 'placeholder="e.g. Indra Devi Dugar Kotak"'));
       x += fld('Colour', '<div class="swatches">' + Charts.PALETTE.map(function (c) { return '<button type="button" data-c="' + c + '" class="sw' + (m.color === c ? ' on' : '') + '" style="background:' + c + '"></button>'; }).join('') + '</div>');
+      x += '<div id="m_dm">' + (m.kind !== 'fd' && m.kind !== 'other' ? dematFieldsHtml(m) : '') + '</div>';
       x += '<button class="btn block" id="m_save">' + (isNew ? 'Add folder' : 'Save') + '</button>';
       if (!isNew && S.members.length > 1) x += '<button class="btn danger block mt" id="m_del">Remove folder</button>';
       body.innerHTML = x;
@@ -3445,7 +3527,8 @@
         $('#m_name', body).value = (p ? p.name : '') + (p ? ' · ' : '') + (b || kindLabel(k).replace(/ \/.*| \(.*/, ''));
       }
       $('#m_name', body).oninput = function () { autoName = false; };
-      $('#m_broker', body).oninput = suggest; $('#m_kind', body).onchange = suggest;
+      $('#m_broker', body).oninput = suggest; $('#m_kind', body).onchange = function () { suggest(); var k = this.value, box = $('#m_dm', body); if ((k === 'fd' || k === 'other') !== !box.innerHTML) { box.innerHTML = k === 'fd' || k === 'other' ? '' : dematFieldsHtml(m); bindDematFields(body); } };
+      bindDematFields(body);
       $('#m_person', body).onchange = function () {
         if (this.value === '__new') { var sel = this; sel.value = ''; personForm(null, function (np) { closeTop(); memberForm(Object.assign(m, { personId: np.id, name: $('#m_name', body) ? $('#m_name', body).value : '' }), onSaved); }); return; }
         suggest();
@@ -3454,6 +3537,7 @@
       if (isNew && m.personId) suggest();
       $('#m_save', body).onclick = function () {
         m.personId = $('#m_person', body).value; m.kind = $('#m_kind', body).value; m.broker = $('#m_broker', body).value.trim(); m.name = $('#m_name', body).value.trim();
+        applyDemat(m, readDematFields(body));
         if (!m.personId) return toast('Choose the person / entity this folder belongs to');
         if (!m.name) return toast('Enter a folder name');
         var pp = person(m.personId); if (pp) { delete pp.suggested; m.relation = pp.relation || ''; if (!m.fromName) m.fromName = pp.name; }
@@ -3918,6 +4002,10 @@
           x += '<div class="list-item" data-report="' + esc(o.m.id) + '"><div class="avatar" style="background:' + esc(o.m.color || '#999') + '">' + esc(initials(o.m.name)) + '</div><div class="grow"><div class="li-title">' + esc(o.m.name) + '</div><div class="li-sub">' + esc(o.m.broker || kindLabel(o.m.kind)) + ' · ' + o.t.rows.length + ' holdings' + (Object.keys(srcs).length > 1 || (Object.keys(srcs)[0] && Object.keys(srcs)[0] !== o.m.broker) ? ' · ' + Object.keys(srcs).map(function (k) { return esc(k) + ' ' + srcs[k]; }).join(', ') : '') + '</div><div class="mini-bar"><i style="width:' + (o.t.value / (pt.value || 1) * 100).toFixed(1) + '%;background:' + esc(o.m.color || '#999') + '"></i></div></div><div class="li-right"><b>' + C.fmtShort(o.t.value) + '</b><span class="' + cls(o.t.pnl) + '">' + sgn(o.t.pnl, C.fmtShort) + ' (' + C.fmtPct(o.t.pnlPct) + ')</span></div></div>';
         });
         x += '</div>';
+        var pdm = fs.filter(showDemat);
+        if (pdm.length) x += '<div class="card"><h3>Demat accounts <span class="muted small">DP ID · Client ID</span></h3>' + pdm.map(function (m) { return '<div class="dm-row"><b>' + esc(folderLabel(m, p)) + '</b>' + (m.broker && brokerShort(m.broker) !== folderLabel(m, p) ? ' <span class="ac-tag">' + esc(brokerShort(m.broker)) + '</span>' : '') + '<div>' + dematHtml(m) + '</div><button type="button" class="btn sm ghost" data-pdm="' + esc(m.id) + '">✎</button></div>'; }).join('') + '</div>';
+        var pmfRows = pt.rows.filter(function (r) { return r.type === 'mf'; });
+        if (pmfRows.length) x += '<div class="card"><h3>Mutual funds by broker / platform</h3>' + barsHtml(platformGroups(pmfRows).map(function (g, i) { return { label: g.label, value: g.val, color: Charts.PALETTE[(i + 3) % Charts.PALETTE.length], sub: g.n + (g.n === 1 ? ' scheme' : ' schemes') }; })) + '</div>';
         var clsItems = Object.keys(pt.byClass).map(function (k) { return { label: C.CLASS_LABEL[k] || k, value: pt.byClass[k], color: CLASS_COLOR[k] || '#999' }; }).sort(function (a, b) { return b.value - a.value; });
         if (clsItems.length) x += '<div class="card"><h3>Asset allocation</h3><div class="donut-wrap"><canvas id="ppDonut"></canvas>' + legend(clsItems) + '</div></div>';
         x += '<div class="btn-grid"><button class="btn" id="pp_view"' + (fs.length ? '' : ' disabled') + '>📊 Open combined dashboard</button><button class="btn ghost" id="pp_hold"' + (fs.length ? '' : ' disabled') + '>📋 All holdings</button><button class="btn ghost" id="pp_prof">🔒 Profile &amp; documents</button><button class="btn ghost" id="pp_add">+ Add folder</button><button class="btn ghost" id="pp_edit">✎ Edit person</button></div>';
@@ -3929,6 +4017,8 @@
         $('#pp_prof', body).onclick = function () { openProfile(pid); };
         $('#pp_add', body).onclick = function () { memberForm(null, null, pid); };
         $('#pp_edit', body).onclick = function () { personForm(p); };
+        bindMasks(body);
+        $$('[data-pdm]', body).forEach(function (b) { b.onclick = function () { editSubFolder(b.getAttribute('data-pdm')); }; });
       }
       entry.refresh = draw; draw();
     }, '', { size: 'wide' });
@@ -4105,6 +4195,10 @@
           x += '<div class="card"><h3>IDs <span class="muted small">tap to reveal</span></h3><div class="kvs">' + kv('PAN', maskedHtml(f.pan, 'pan')) + kv('Aadhaar', maskedHtml(f.aadhaar, 'aadhaar')) + (f.ckyc ? kv('CKYC', maskedHtml(f.ckyc)) : '') + '</div></div>';
           x += '<div class="card"><h3>Bank accounts</h3>' + ((f.banks || []).length ? f.banks.map(function (b) { return '<div class="sub-card"><b>' + esc(b.bank || 'Bank') + '</b>' + (b.type ? ' <span class="badge">' + esc(b.type) + '</span>' : '') + '<div class="kvs">' + kv('Account no.', maskedHtml(b.acct)) + kv('IFSC', txt(b.ifsc)) + kv('Branch', txt(b.branch)) + '</div></div>'; }).join('') : '<div class="muted small">None added.</div>') + '</div>';
           x += '<div class="card"><h3>Demat / broker accounts</h3>' + ((f.demats || []).length ? f.demats.map(function (d) { return '<div class="sub-card"><b>' + esc(d.broker || 'Broker') + '</b><div class="kvs">' + kv('Client ID', maskedHtml(d.clientId)) + kv('DP / BO ID', maskedHtml(d.boId)) + kv('Depository', txt(d.dp)) + '</div></div>'; }).join('') : '<div class="muted small">None added.</div>') + '</div>';
+          var pfs = personFolders(pid);
+          x += '<div class="card"><h3>Broker accounts · sub-folders <span class="muted small">DP ID, Client ID</span></h3>' + (pfs.length ? pfs.map(function (m) { return '<div class="sub-card"><b>' + esc(folderLabel(m, p)) + '</b>' + (m.broker && brokerShort(m.broker) !== folderLabel(m, p) ? ' <span class="badge">' + esc(brokerShort(m.broker)) + '</span>' : '') + '<div class="kvs">' + (showDemat(m) ? kv('Depository', txt(m.depository || (m.dpId ? (/^IN/i.test(m.dpId) ? 'NSDL' : 'CDSL') : ''))) + kv('DP ID', txt(m.dpId)) + kv('Client ID', maskedHtml(m.dpClientId)) : '') + (m.clientId ? kv('Trading / UCC code', maskedHtml(m.clientId)) : '') + '</div><button type="button" class="btn sm ghost" data-pfdm="' + esc(m.id) + '">✎ Edit DP ID / broker</button></div>'; }).join('') : '<div class="muted small">No sub-folders yet.</div>') + '</div>';
+          var pmf = C.summarize(S, ctx(), { memberIds: pfs.map(function (m) { return m.id; }) }).rows.filter(function (r) { return r.type === 'mf'; });
+          if (pmf.length) x += '<div class="card"><h3>Mutual funds by broker / platform</h3>' + platformGroups(pmf).map(function (g) { return '<div class="sub-card"><b>' + esc(g.label) + '</b> <span class="muted small">' + g.n + (g.n === 1 ? ' scheme' : ' schemes') + ' · ' + C.fmtShort(g.val) + '</span><div class="small">' + g.rows.map(function (r) { return esc(r.name) + (r.h.folio ? ' <span class="muted">· Folio ' + esc(r.h.folio) + '</span>' : ''); }).join('<br>') + '</div></div>'; }).join('') + '</div>';
           var n = f.nominee || {};
           x += '<div class="card"><h3>Nominee</h3><div class="kvs">' + kv('Name', txt(n.name)) + kv('Relation', txt(n.relation)) + kv('Phone', txt(n.phone)) + kv('Share', txt(n.share)) + '</div></div>';
           x += '<div class="card"><h3>Insurance &amp; notes</h3>' + kv('Insurance', '<div class="pre">' + txt(f.insurance) + '</div>') + kv('Other notes', '<div class="pre">' + txt(f.notes) + '</div>') + '</div>';
@@ -4113,6 +4207,7 @@
           body.innerHTML = x;
           bindMasks(body);
           $('#pr_edit', body).onclick = function () { profileForm(pid); };
+          $$('[data-pfdm]', body).forEach(function (b) { b.onclick = function () { editSubFolder(b.getAttribute('data-pfdm')); }; });
           $('#pr_scan', body).onclick = function () { $('#pr_scanIn', body).click(); };
           $('#pr_scanIn', body).onchange = function (e) { var fl = (e.target.files || [])[0]; e.target.value = ''; if (fl) scanIdCard(pid, fl); };
           $('#docAdd', body).onclick = function () { $('#docIn', body).click(); };
@@ -5000,8 +5095,8 @@
   function guessPerson(meta) {
     var ps = S.persons || [];
     if (meta.pan) { var a = ps.filter(function (p) { return p.profile && String(p.profile.pan || '').toUpperCase() === meta.pan; })[0]; if (a) return { p: a, why: 'PAN matches profile' }; }
-    var ids = [meta.clientId, meta.boid].filter(Boolean).map(String);
-    if (ids.length) { var m = S.members.filter(function (x) { return (x.clientId && ids.indexOf(String(x.clientId)) >= 0) || (x.boid && ids.indexOf(String(x.boid)) >= 0); })[0]; if (m && person(m.personId)) return { p: person(m.personId), m: m, why: 'client ID matches folder' }; }
+    var ids = [meta.clientId, meta.boid].filter(Boolean).map(idNorm);
+    if (ids.length) { var m = S.members.filter(function (x) { return (x.clientId && ids.indexOf(idNorm(x.clientId)) >= 0) || (x.boid && ids.indexOf(idNorm(x.boid)) >= 0); })[0]; if (m && person(m.personId)) return { p: person(m.personId), m: m, why: 'client ID matches folder' }; }
     if (meta.holder) {
       var ht = nameTokens(meta.holder), huf = /\bhuf\b/i.test(meta.holder), best = null, bs = 0;
       ps.forEach(function (p) {
@@ -5020,8 +5115,8 @@
     function pickFolder() {
       var fs = foldersOf(pid); if (!fs.length) return '__new';
       if (g && g.m && g.m.personId === pid) return g.m.id;
-      var ids = [meta.clientId, meta.boid].filter(Boolean).map(String);
-      var byId = fs.filter(function (m) { return ids.indexOf(String(m.clientId || '')) >= 0 || ids.indexOf(String(m.boid || '')) >= 0; })[0]; if (byId) return byId.id;
+      var ids = [meta.clientId, meta.boid].filter(Boolean).map(idNorm);
+      var byId = fs.filter(function (m) { return (m.clientId && ids.indexOf(idNorm(m.clientId)) >= 0) || (m.boid && ids.indexOf(idNorm(m.boid)) >= 0); })[0]; if (byId) return byId.id;
       var bySrc = src && fs.filter(function (m) { return (m.broker || '').toLowerCase() === src.toLowerCase() || (m.name || '').toLowerCase().indexOf(src.split(' ')[0].toLowerCase()) >= 0; })[0];
       return bySrc ? bySrc.id : '__new';
     }
@@ -5032,7 +5127,8 @@
           kv('Name on statement', meta.holder ? esc(meta.holder) : '<span class="muted">not found</span>') +
           kv('Broker / source', src ? esc(src) + ' <span class="badge pos">detected</span>' : '<span class="muted">not detected</span>') +
           (meta.pan ? kv('PAN', esc(meta.pan.slice(0, 2) + '••••' + meta.pan.slice(-1))) : '') +
-          (meta.clientId || meta.boid ? kv('Client / BO ID', esc([meta.clientId, meta.boid].filter(Boolean).join(' · '))) : '') +
+          (meta.clientId ? kv('Trading / client code', esc(meta.clientId)) : '') +
+          (meta.dpId ? kv('Demat (DP ID · Client ID)', esc((meta.depository || '') + ' ' + meta.dpId + ' · ' + maskVal(meta.dpClientId)) + (meta.demats && meta.demats.length > 1 ? ' <small class="muted">+' + (meta.demats.length - 1) + ' more in this CAS</small>' : '')) : (meta.boid ? kv('BO ID', esc(meta.boid)) : '')) +
           (meta.asOn ? kv('Holdings as on', esc(meta.asOn)) : '') + kv('Rows found', String(res.drafts.length)) + '</div>' +
           (g ? '<div class="hint mt">Suggested <b>' + esc(g.p.name) + '</b> (' + esc(g.why) + '). Change it if wrong.</div>' : '<div class="hint mt">Choose whose holdings these are.</div>') + '</div>';
         x += '<div class="section-title">1 · Whose holdings</div><div class="opts-list" id="ww_p">' + (S.persons || []).map(function (p) { return '<button type="button" class="opt-card' + (pid === p.id ? ' on' : '') + '" data-p="' + esc(p.id) + '"><b>' + esc(p.name) + (p.entity === 'HUF' ? ' <span class="badge">HUF</span>' : '') + '</b><small>' + foldersOf(p.id).map(function (m) { return esc(m.broker || m.name); }).join(' · ') + '</small></button>'; }).join('') +
@@ -5062,10 +5158,14 @@
             S.members.push(m);
           }
           if (!m.broker) m.broker = src;
+          var notes = [];
           if (meta.clientId && !m.clientId) m.clientId = meta.clientId;
           if (meta.boid && !m.boid) m.boid = meta.boid;
+          // 2.11.0: DP ID + Client ID from the statement (a CAS may list several demat accounts: the one whose DP name matches this broker)
+          var dmc = (meta.demats || []).filter(function (d) { return d.dpName && m.broker && C.sameSource(d.dpName, m.broker); })[0] || (meta.demats && meta.demats.length > 1 ? null : (meta.dpId ? { dpId: meta.dpId, clientId: meta.dpClientId, depository: meta.depository, boId: meta.boid } : null));
+          if (dmc && !m.dpId) { m.dpId = dmc.dpId; m.dpClientId = dmc.clientId; m.depository = dmc.depository; if (dmc.boId) m.boid = dmc.boId; notes.push('DP ID ' + dmc.dpId + ' saved to ' + (m.broker ? brokerShort(m.broker) : 'the sub-folder')); }
+          else if (dmc && m.dpId && idNorm(m.boid || (m.dpId + m.dpClientId)) !== idNorm(dmc.boId || '')) notes.push('⚠️ DP ID on statement differs from this sub-folder');
           delete p.suggested; p.profile = p.profile || {};
-          var notes = [];
           if (meta.pan && !p.profile.pan) { p.profile.pan = meta.pan; notes.push('PAN saved to profile'); }
           else if (meta.pan && p.profile.pan && p.profile.pan.toUpperCase() !== meta.pan) notes.push('⚠️ PAN on statement differs from ' + p.name + '’s profile');
           if (meta.holder && !p.profile.fullName) p.profile.fullName = titleCase(meta.holder);
@@ -5365,7 +5465,7 @@
 
   // ---------------- Stocks / Mutual funds menus (own list + totals + charts) ----------------
   var stockFilter = { cls: 'stock', q: '', pnl: '', position: '', cap: 'all' };
-  var mfFilter = { cls: 'mf', q: '', pnl: '', position: '' };
+  var mfFilter = { cls: 'mf', q: '', pnl: '', position: '', plat: '' };
   function assetSummaryHtml(rows, label) {
     var inv = 0, val = 0, pnl = 0, day = 0;
     rows.forEach(function (r) { inv += r.invested; val += r.value; pnl += r.pnl; day += r.dayChange; });
@@ -5400,6 +5500,8 @@
       var byP = {}; rows.forEach(function (r) { var m = member(r.memberId), p = m && person(m.personId); var k = p ? p.name : 'Unassigned'; byP[k] = (byP[k] || 0) + r.value; });
       var pi = Object.keys(byP).map(function (k, i) { return { label: k, value: byP[k], color: Charts.PALETTE[i % Charts.PALETTE.length] }; }).sort(function (a, b) { return b.value - a.value; });
       top += '<div class="card"><h3>By person</h3><div class="donut-wrap"><canvas id="mfP"></canvas>' + legend(pi) + '</div></div>';
+      var pgs = platformGroups(rows);
+      top += '<div class="card"><h3>By broker / platform <span class="muted small">tap to filter</span></h3>' + barsHtml(pgs.map(function (g, i) { return { label: g.label, value: g.val, color: Charts.PALETTE[(i + 3) % Charts.PALETTE.length], sub: g.n + ' · ' + C.fmtPct(g.inv ? (g.val - g.inv) / g.inv * 100 : 0), attr: ' data-mfplatbar="' + esc(g.key) + '"' }; })) + '</div>';
       top += heatCardHtml('mfTm', 'mf');
     }
     top += '</div>';
@@ -5407,6 +5509,7 @@
       var c = $('#mfP', el); if (c) Charts.donut(c, pi, { size: 120 });
       bindHeatCard(el, 'mfTm', rows, 'mf');
       bindMigNotice(el);
+      $$('[data-mfplatbar]', el).forEach(function (n) { n.onclick = function () { var k = n.getAttribute('data-mfplatbar'); mfFilter.plat = mfFilter.plat === k ? '' : k; render(true); }; });
     } });
     ensureMfRefs(); ensureMfCodes();
   }
@@ -5763,7 +5866,8 @@
       return { id: 'tab:' + t, icon: ic[0], label: lbl, short: ic[1] };
     });
     SP_ACTIONS.forEach(function (a) { out.push({ id: a[0], icon: a[1], label: a[2], short: a[3] }); });
-    return out;
+    out.push({ id: 'act:search', icon: '🔍', label: 'Search everything', short: 'Search' });
+    return out.concat(reportDests());
   }
   function destById(id) { return navDests().filter(function (d) { return d.id === id; })[0]; }
   function goDest(id) {
@@ -5776,13 +5880,87 @@
     if (id === 'act:manage') return openManageProfiles();
     if (id === 'act:nottrading') return openNotTrading();
     if (id === 'act:newlist') { rpSec = 'newlist'; return setTab('reports'); }
+    if (id === 'act:search') return openGlobalSearch();
+    if (/^rp:/.test(id)) { rpSec = id.slice(3); if (tab === 'reports') { render(); renderDrawerReports(); return; } return setTab('reports'); }
+    if (/^an:/.test(id)) { anSec = id.slice(3); if (tab === 'analysis') { render(); renderDrawerReports(); return; } return setTab('analysis'); }
+  }
+  // 2.11.0: side menu › "All reports": every report and analysis view, each with a pin for the side panel
+  function renderDrawerReports() {
+    var rb = $('#tabbar button[data-tab="reports"]'); if (!rb) return;
+    var box = $('#drawerRp');
+    if (!box) { box = document.createElement('div'); box.id = 'drawerRp'; box.className = 'drawer-rp'; rb.insertAdjacentElement('afterend', box); }
+    var open = !!S.settings.drawerRpOpen, ds = reportDests(), sp = spItems();
+    var x = '<button type="button" class="drawer-rp-h" id="drawerRpH" aria-expanded="' + open + '" aria-controls="drawerRpList"><span class="drp-ic">📑</span><span class="grow">All reports<small>52-week, movers, volume and ' + (ds.length - 3) + ' more · 📌 = side panel</small></span><span class="drp-car">' + (open ? '▴' : '▾') + '</span></button>';
+    if (open) {
+      var grp = '';
+      x += '<div class="drawer-rp-list" id="drawerRpList">' + ds.map(function (d) {
+        var head = d.group !== grp ? '<div class="drp-g">' + esc(d.group) + '</div>' : ''; grp = d.group;
+        var on = (tab === 'reports' && d.id === 'rp:' + rpSec) || (tab === 'analysis' && d.id === 'an:' + anSec), pin = sp.indexOf(d.id) >= 0;
+        return head + '<div class="drp-row' + (on ? ' on' : '') + '"><button type="button" class="drp-go" data-rpgo="' + esc(d.id) + '"><span class="drp-i">' + d.icon + '</span><span class="grow">' + esc(d.label) + '</span></button><button type="button" class="drp-pin' + (pin ? ' on' : '') + '" data-rppin="' + esc(d.id) + '" aria-pressed="' + pin + '" title="' + (pin ? 'In the side panel' : 'Add to side panel') + '" aria-label="' + (pin ? esc(d.label) + ' is in the side panel' : 'Add ' + esc(d.label) + ' to the side panel') + '">📌</button></div>';
+      }).join('') + '</div>';
+    }
+    box.innerHTML = x;
+    $('#drawerRpH', box).onclick = function () { S.settings.drawerRpOpen = !open; save(); renderDrawerReports(); };
+    $$('[data-rpgo]', box).forEach(function (b) { b.onclick = function () { goDest(b.getAttribute('data-rpgo')); renderDrawerReports(); }; });
+    $$('[data-rppin]', box).forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var id = b.getAttribute('data-rppin'); if (spItems().indexOf(id) >= 0) toast('Already in the side panel · long-press its slot to remove'); else pinToPanel(id); renderDrawerReports(); }; });
+  }
+
+  // 2.11.0: one search over stocks, funds, FDs, other assets, people, sub-folders, screens and reports
+  function searchDests() {
+    var out = navDests().filter(function (d) { return !/^(rp|an):/.test(d.id) && d.id !== 'act:search'; }).map(function (d) { return { id: d.id, icon: d.icon, label: d.label, kind: 'screen' }; });
+    return out.concat(reportDests());
+  }
+  var gsRecent = [];
+  function openGlobalSearch(q0) {
+    if (drawerIsOverlay()) closeDrawer();
+    document.body.classList.remove('sp-open'); if (S.settings.sidePanel) renderSidePanel();
+    var idx = GSearch.build(S, { dests: searchDests(), folderLabel: function (m) { return folderLabel(m); }, platform: function (h, m) { return C.mfPlatform(h, m); } });
+    openSheet('Search', function (body, entry) {
+      body.innerHTML = '<div class="gs-box"><span class="gs-mag" aria-hidden="true">🔍</span><input type="search" id="gsq" class="gs-q" placeholder="Stocks, funds, FDs, people, reports…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search everything" value="' + esc(q0 || '') + '"></div><div id="gsr" class="gs-res"></div>';
+      var q = $('#gsq', body), res = $('#gsr', body), cur = [];
+      function item(e, i) { return '<button type="button" class="gs-item" data-gi="' + i + '"><span class="gs-ic">' + e.icon + '</span><span class="grow"><b>' + esc(e.label) + '</b><small>' + esc(e.sub || '') + '</small></span><span class="gs-k">' + esc(GSearch.KIND_LABEL[e.kind].replace(/ &.*$/, '')) + '</span></button>'; }
+      function draw() {
+        var v = q.value.trim();
+        if (!v) {
+          var quick = ['rp:w52', 'rp:movers', 'rp:volume', 'rp:mfbroker', 'tab:mfs', 'tab:fds', 'act:check', 'tab:downloads'].map(function (id) { return idx.filter(function (e) { return e.id === id; })[0]; }).filter(Boolean);
+          cur = quick;
+          res.innerHTML = (gsRecent.length ? '<div class="gs-h">Recent</div><div class="chips">' + gsRecent.map(function (r) { return '<button type="button" class="chip" data-gsr="' + esc(r) + '">' + esc(r) + '</button>'; }).join('') + '</div>' : '') +
+            '<div class="gs-h">Quick open</div>' + quick.map(item).join('') + '<p class="hint">Type a stock (TCS, Reliance), a fund or folio, an FD bank or number, a person, a broker, a DP ID or a report (52-week, volume, movers).</p>';
+        } else {
+          cur = GSearch.query(idx, v, 80);
+          var i = 0;
+          res.innerHTML = cur.length ? GSearch.group(cur).map(function (g) { return '<div class="gs-h">' + esc(g.label) + ' <span class="muted">' + g.items.length + '</span></div>' + g.items.map(function (e) { return item(e, cur.indexOf(e)); }).join(''); }).join('') : '<div class="empty"><div class="em">🔎</div>Nothing found for “' + esc(v) + '”.</div>';
+          void i;
+        }
+        $$('[data-gi]', res).forEach(function (b) { b.onclick = function () { pick(cur[+b.getAttribute('data-gi')]); }; });
+        $$('[data-gsr]', res).forEach(function (b) { b.onclick = function () { q.value = b.getAttribute('data-gsr'); draw(); q.focus(); }; });
+      }
+      function pick(e) {
+        if (!e) return;
+        var v = q.value.trim(); if (v) { gsRecent = [v].concat(gsRecent.filter(function (r) { return r.toLowerCase() !== v.toLowerCase(); })).slice(0, 6); }
+        openSearchHit(e);
+      }
+      q.oninput = draw;
+      q.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); if (q.value.trim()) pick(GSearch.query(idx, q.value, 1)[0]); } };
+      draw();
+      setTimeout(function () { try { q.focus(); } catch (er) { } }, 80);
+    }, '', { size: 'wide' });
+  }
+  function openSearchHit(e) {
+    while (sheetStack.length) closeTop();
+    if (e.kind === 'screen' || e.kind === 'report') return goDest(e.id);
+    if (e.kind === 'person') return openPerson(e.id);
+    if (e.kind === 'folder') { setScope('folder', e.id); return setTab('holdings'); }
+    var h = S.holdings.filter(function (x) { return x.id === e.id; })[0]; if (!h) return;
+    if (h.type === 'fd') { setTab('fds'); return openForm('fd', h); }
+    openHolding(e.id);
   }
   function spItems() {
     var l = Array.isArray(S.settings.sidePanelItems) ? S.settings.sidePanelItems.slice(0, SP_SLOTS) : [];
     while (l.length < SP_SLOTS) l.push(null);
     return l.map(function (id) { if (id === 'act:themes') id = 'tab:themes'; return id && destById(id) ? id : null; });
   }
-  function spSet(i, id) { var l = spItems(); l[i] = id || null; S.settings.sidePanelItems = l; save(); renderSidePanel(); refreshSheets(); }
+  function spSet(i, id) { var l = spItems(); l[i] = id || null; S.settings.sidePanelItems = l; save(); renderSidePanel(); refreshSheets(); if ($('#drawerRp')) renderDrawerReports(); }
   function pinToPanel(id) {
     var l = spItems(), d = destById(id); if (!d) return;
     if (l.indexOf(id) >= 0) return toast(d.label + ' is already in the side panel');
@@ -5799,7 +5977,7 @@
     });
   }
   function spPick(i) {
-    var cur = spItems(), opts = navDests().filter(function (d) { return cur.indexOf(d.id) < 0 || cur[i] === d.id; }).map(function (d) { return { label: d.icon + '  ' + d.label, value: d.id, on: cur[i] === d.id }; });
+    var cur = spItems(), opts = navDests().filter(function (d) { return cur.indexOf(d.id) < 0 || cur[i] === d.id; }).map(function (d) { return { label: d.icon + '  ' + d.label, sub: /^rp:/.test(d.id) ? 'Report' : (/^an:/.test(d.id) ? 'Analysis' : ''), value: d.id, on: cur[i] === d.id }; });
     picker('Shortcut ' + (i + 1) + ' of ' + SP_SLOTS, opts, function (v) { spSet(i, v); });
   }
   function spEdit(i) {
@@ -5818,7 +5996,7 @@
       ($('#app') || document.body).appendChild(box);
     }
     var items = spItems();
-    var x = '<button type="button" class="sp-tab" id="spTab" aria-label="Shortcuts" aria-expanded="' + document.body.classList.contains('sp-open') + '"><span>⋮</span></button><div class="sp-rail">';
+    var x = '<button type="button" class="sp-tab" id="spTab" aria-label="Shortcuts" aria-expanded="' + document.body.classList.contains('sp-open') + '"><span>⋮</span></button><div class="sp-rail"><button type="button" class="sp-search" id="spSearch" aria-label="Search everything" title="Search"><span class="sp-ic">🔍</span><span class="sp-l">Search</span></button>';
     x += items.map(function (id, i) {
       var d = id && destById(id);
       return d ? '<button type="button" class="sp-slot' + (('tab:' + tab) === id ? ' on' : '') + (spEditMode ? ' editing' : '') + '" data-sp="' + i + '" title="' + esc(d.label) + '"><span class="sp-ic">' + d.icon + '</span><span class="sp-l">' + esc(d.short) + '</span>' + (spEditMode ? '<i class="sp-x">✕</i>' : '') + '</button>'
@@ -5828,6 +6006,7 @@
     box.innerHTML = x;
     $('#spTab', box).onclick = function () { document.body.classList.toggle('sp-open'); renderSidePanel(); };
     $('#spEdit', box).onclick = function () { spEditMode = !spEditMode; renderSidePanel(); };
+    $('#spSearch', box).onclick = function () { openGlobalSearch(); };
     $$('[data-sp]', box).forEach(function (b) {
       var i = +b.getAttribute('data-sp'), t = null, long = false;
       var start = function () { long = false; clearTimeout(t); t = setTimeout(function () { long = true; if (items[i]) spEdit(i); }, 550); };
@@ -5842,6 +6021,7 @@
     // a pin on every drawer menu item (shown only while the side panel is on)
     $$('#tabbar button[data-tab]').forEach(function (b) { if (!b.querySelector('.pin-btn')) b.insertAdjacentHTML('beforeend', pinHtml('tab:' + b.getAttribute('data-tab'))); });
     bindPins($('#tabbar'));
+    renderDrawerReports();
     document.addEventListener('click', function (e) { if (document.body.classList.contains('sp-open') && e.target.isConnected && !e.target.closest('#sidePanel') && !e.target.closest('.modal-bg')) { document.body.classList.remove('sp-open'); renderSidePanel(); } });
     renderSidePanel();
   }
@@ -5851,7 +6031,7 @@
         var items = spItems();
         var x = '<div class="row between toggle-row"><div><b>Show side panel</b><div class="hint">A slim rail with 5 shortcuts on the right edge: a small pull tab on phones, docked on wide screens.</div></div><label class="switch"><input type="checkbox" id="spOn"' + (S.settings.sidePanel ? ' checked' : '') + '><span></span></label></div>';
         x += '<div class="section-title">Slots</div><div class="mh-list">' + items.map(function (id, i) { var d = id && destById(id); return '<div class="mh-row"><span class="grow"><b>' + (i + 1) + '. ' + (d ? d.icon + ' ' + esc(d.label) : '<span class="muted">Empty</span>') + '</b></span><button type="button" class="btn sm ghost" data-sps="' + i + '">' + (d ? 'Change' : '+ Add') + '</button>' + (d ? '<button type="button" class="btn sm ghost" data-spd="' + i + '">Remove</button>' : '') + '</div>'; }).join('') + '</div>';
-        x += '<p class="hint">Also: tap 📌 next to a menu item to put it in the first empty slot; long-press a slot (or tap ✎ on the panel) to replace or remove it.</p>';
+        x += '<p class="hint">Also: tap 📌 next to a menu item or a report (side menu › All reports, or the 📌 button on each report) to put it in the first empty slot; long-press a slot (or tap ✎ on the panel) to replace or remove it. 🔍 at the top of the panel searches everything.</p>';
         body.innerHTML = x;
         $('#spOn', body).onchange = function () { S.settings.sidePanel = this.checked; save(); renderSidePanel(); render(true); };
         $$('[data-sps]', body).forEach(function (b) { b.onclick = function () { spPick(+b.getAttribute('data-sps')); }; });
@@ -6264,6 +6444,9 @@
     drw.addEventListener('touchend', function (e) { if (dx0 !== null && dx0 - ((e.changedTouches[0] || {}).clientX || dx0) > 60 && drawerIsOverlay()) closeDrawer(); dx0 = null; });
     $('#btnRefresh').onclick = function () { if (tab === 'news') { CACHE.news = {}; renderNews($('#main')); } refreshAll({ force: true }); };
     $('#memberChip').onclick = chooseMember;
+    var bs = $('#btnSearch'); if (bs) bs.onclick = function () { openGlobalSearch(); };
+    var dsr = $('#drawerSearch'); if (dsr) dsr.onclick = function () { openGlobalSearch(); };
+    document.addEventListener('keydown', function (e) { var t = e.target, typing = t && (/^(input|textarea|select)$/i.test(t.tagName) || t.isContentEditable); if (appLocked) return; if (((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) || (e.key === '/' && !typing && !sheetStack.length)) { e.preventDefault(); openGlobalSearch(); } });
     if (window.matchMedia) { var mq = window.matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', applyTheme); }
     setupPTR();
     var wasWide = isWide(), rzT;
@@ -6309,6 +6492,57 @@
     if (!s || (p && C.personKey(s) === C.personKey(p.name))) s = m.broker ? brokerShort(m.broker) : 'Main account';
     return s;
   }
+  // 2.11.0: broker / platform of a fund and demat ids of a sub-folder
+  function mfPlatformOf(h) { return C.mfPlatform(h, member(h.memberId)); }
+  function platformGroups(rows) {
+    var by = {}, out = [];
+    rows.forEach(function (r) {
+      var k = mfPlatformOf(r.h) || '__none', g = by[k];
+      if (!g) { g = by[k] = { key: k, label: k === '__none' ? 'Broker not set' : k, n: 0, inv: 0, val: 0, rows: [], people: [] }; out.push(g); }
+      g.n++; g.inv += r.invested; g.val += r.value; g.rows.push(r);
+      var m = member(r.memberId), p = m && person(m.personId); if (p && g.people.indexOf(p.name) < 0) g.people.push(p.name);
+    });
+    return out.sort(function (a, b) { return b.val - a.val; });
+  }
+  function dematOf(m) { return m && m.dpId ? { dpId: m.dpId, clientId: m.dpClientId || '', depository: m.depository || (/^IN/i.test(m.dpId) ? 'NSDL' : 'CDSL'), boId: m.boid || '' } : null; }
+  // in-app: DP ID shown in full (it names the depository participant), client ID masked to the last 4 with tap to reveal
+  function dematHtml(m, opts) {
+    opts = opts || {};
+    var d = dematOf(m);
+    if (!d) return opts.empty === false ? '' : '<span class="dm-line dm-none">🆔 DP ID / Client ID not added</span>';
+    return '<span class="dm-line">🆔 <b>' + esc(d.depository) + '</b> · DP ID ' + esc(d.dpId) + ' · Client ID ' + (d.clientId ? maskedHtml(d.clientId) : '<span class="muted">—</span>') + (m.clientId && opts.ucc !== false ? ' · Trading code ' + maskedHtml(m.clientId) : '') + '</span>';
+  }
+  function showDemat(m) { return !!m && (!!m.dpId || (needsDemat(m) && m.kind === 'demat')); }
+  function needsDemat(m) { return !!m && m.kind !== 'fd' && m.kind !== 'other' && C.brokerCanon(m.broker) !== 'Bank/FD'; }
+  function dematFieldsHtml(m) {
+    var d = dematOf(m) || { dpId: m.dpId || '', clientId: m.dpClientId || '' };
+    return '<div class="section-title">Demat account (DP ID &amp; Client ID)</div>' +
+      '<div class="grid2">' + fld('DP ID', inp('dm_dp', d.dpId, 'text', 'autocapitalize="characters" autocomplete="off" placeholder="IN300214 or 12081600"')) + fld('Client ID (demat)', inp('dm_cl', d.clientId, 'text', 'inputmode="numeric" autocomplete="off" placeholder="8 digits"')) + '</div>' +
+      fld('Trading / UCC code (broker login, optional)', inp('dm_ucc', m.clientId || '', 'text', 'autocapitalize="characters" autocomplete="off" placeholder="e.g. R123456"')) +
+      '<div class="hint dm-hint" id="dm_hint"></div>';
+  }
+  function bindDematFields(body) {
+    var hint = $('#dm_hint', body); if (!hint) return;
+    function upd() {
+      var dp = $('#dm_dp', body).value, cl = $('#dm_cl', body).value;
+      if (!dp.trim() && !cl.trim()) { hint.innerHTML = 'NSDL: DP ID “IN” + 6 digits and an 8-digit Client ID. CDSL: 16-digit BO ID (paste it in DP ID: it is split into DP ID + Client ID). Shown on the CDSL / NSDL statement, CAS or the broker\'s profile page.'; hint.className = 'hint dm-hint'; return; }
+      var r = C.dematFields(dp, cl);
+      hint.className = 'hint dm-hint' + (r.warn ? ' warn-t' : ' gain');
+      hint.innerHTML = (r.depository ? '<b>' + r.depository + '</b> detected' : 'Depository not recognised') + (r.valid ? ' · BO ID ' + esc(r.boId) : '') + (r.warn ? ' · ⚠ ' + esc(r.warn) + ' (saved anyway)' : '');
+    }
+    $('#dm_dp', body).oninput = upd; $('#dm_cl', body).oninput = upd;
+    $('#dm_dp', body).onblur = function () { var r = C.parseDemat(this.value); if (r && r.valid && !$('#dm_cl', body).value.trim()) { this.value = r.dpId; $('#dm_cl', body).value = r.clientId; upd(); } };
+    upd();
+  }
+  function readDematFields(body) { var g = function (id) { var e = $('#' + id, body); return e ? e.value.trim() : null; }; return g('dm_dp') === null ? null : { dp: g('dm_dp'), cl: g('dm_cl'), ucc: g('dm_ucc') }; }
+  function applyDemat(m, v) {
+    if (!v) return;
+    var r = C.dematFields(v.dp, v.cl);
+    if (!v.dp && !v.cl) { delete m.dpId; delete m.dpClientId; delete m.depository; delete m.boid; }
+    else { m.dpId = r.dpId; m.dpClientId = r.clientId; if (r.depository) m.depository = r.depository; else delete m.depository; if (r.valid) m.boid = r.boId; }
+    if (v.ucc !== null && v.ucc !== undefined) { if (v.ucc) m.clientId = v.ucc.toUpperCase(); else delete m.clientId; }
+  }
+  function idNorm(v) { var r = C.parseDemat(v); return r && r.valid ? r.boId : String(v || '').replace(/\s+/g, '').toUpperCase(); }
   function folderPath(m) { var p = person(m.personId); return (p ? p.name + ' › ' : '') + folderLabel(m, p); }
   function isTradable(h) { return h.type === 'stock' || h.type === 'mf'; }
   function srcKey(s) { return C.brokerCanon(s) || ''; }
@@ -6484,6 +6718,7 @@
         if (withValues) { f.value = C.summarize(S, ctx(), { memberId: m.id }).value; rec.value += f.value; }
         if (!hs.length) f.flags.push({ k: 'empty', t: 'Empty folder' });
         if (!m.broker && m.kind !== 'other') f.flags.push({ k: 'nobroker', t: 'No broker tag' });
+        if (needsDemat(m) && !m.dpId && (counts.stock || m.kind === 'demat')) f.flags.push({ k: 'nodp', t: 'DP ID / Client ID not added' });
         if (labels[C.personKey(f.label)] > 1) f.flags.push({ k: 'dup', t: 'Duplicate name' });
         var sk = Object.keys(f.sources).filter(function (k) { return k; });
         if (sk.length > 1) f.flags.push({ k: 'mixed', t: 'Holdings from ' + sk.length + ' brokers: ' + sk.map(function (k) { return brokerShort(k) + ' ' + f.sources[k]; }).join(', ') });
@@ -6494,7 +6729,7 @@
           if (q.id === p.id) return; var qk = keyOf(q);
           if (qk.length >= 5 && nk.indexOf(qk) >= 0 && (nk.indexOf(pk) < 0 || (qk.length > pk.length && qk.indexOf(pk) >= 0))) f.flags.push({ k: 'other', t: 'Name looks like ' + q.name, pid: q.id });
         });
-        out.issues += f.flags.filter(function (x) { return x.k !== 'settag'; }).length + (f.flags.some(function (x) { return x.k === 'settag'; }) && !f.flags.some(function (x) { return x.k === 'nobroker'; }) ? 1 : 0);
+        out.issues += f.flags.filter(function (x) { return x.k !== 'settag' && x.k !== 'nodp'; }).length + (f.flags.some(function (x) { return x.k === 'settag'; }) && !f.flags.some(function (x) { return x.k === 'nobroker'; }) ? 1 : 0);
         rec.folders.push(f);
       });
       if (!fs.length) { rec.flags.push({ k: 'nofolder', t: 'No sub-folders yet' }); out.issues++; }
@@ -6542,7 +6777,7 @@
   // ---- UI: sub-folder name + broker (rename "Bank" -> "ICICI" in one step) ----
   function editSubFolder(mid) {
     var m = member(mid); if (!m) return;
-    var p = person(m.personId), broker = C.brokerCanon(m.broker) || '', lbl0 = folderLabel(m, p), touched = false;
+    var p = person(m.personId), broker = C.brokerCanon(m.broker) || '', lbl0 = folderLabel(m, p), touched = false, dmv = null;
     openSheet('Sub-folder · ' + (p ? p.name : ''), function (body) {
       var tagged = function (b) { return S.holdings.filter(function (h) { return h.memberId === mid && isTradable(h) && (!h.source || h.source === 'Manual' || (m.broker && C.sameSource(h.source, m.broker))) && !(b && C.sameSource(h.source, b)); }).length; };
       function draw() {
@@ -6551,19 +6786,21 @@
         x += fld('Name shown under ' + esc(p ? p.name : 'the main name'), inp('sf_name', $('#sf_name', body) ? $('#sf_name', body).value : lbl0, 'text', 'autocomplete="off" placeholder="e.g. Kotak, ICICI, Mehta"'));
         x += '<p class="hint" style="margin-top:-6px">Statements from ' + esc(broker ? brokerShort(broker) : 'this broker') + ' for ' + esc(p ? p.name : 'this name') + ' will update this sub-folder.</p>';
         x += fld('Main name', personSelectHtml('sf_person', '', m.personId));
+        if (needsDemat(m) || m.dpId || (broker && brokerTag(broker) && brokerTag(broker)[2] !== 'fd')) x += dematFieldsHtml(dmv ? { dpId: dmv.dp, dpClientId: dmv.cl, clientId: dmv.ucc } : m);
         if (nRe) x += '<label class="row check-row"><input type="checkbox" id="sf_retag" checked> <span>Re-tag ' + nRe + ' holding' + (nRe > 1 ? 's' : '') + ' here as ' + esc(brokerShort(broker)) + ' <small class="muted">(so the next ' + esc(brokerShort(broker)) + ' statement updates them instead of adding copies)</small></span></label>';
         x += '<button class="btn block" id="sf_save" type="button">Save</button>';
         body.innerHTML = x;
+        bindDematFields(body);
         $('#sf_name', body).oninput = function () { touched = true; };
         $$('[data-bk]', body).forEach(function (b) {
           b.onclick = function () {
             var nb = b.getAttribute('data-bk'), cur = $('#sf_name', body).value.trim();
             if (!touched || !cur || cur === lbl0 || cur === 'Main account' || BROKER_TAGS.some(function (t) { return t[1] === cur; })) { $('#sf_name', body).value = brokerTag(nb) ? brokerTag(nb)[1] : nb; }
-            broker = nb; var keep = $('#sf_name', body).value; draw(); $('#sf_name', body).value = keep;
+            broker = nb; var keep = $('#sf_name', body).value; dmv = readDematFields(body); draw(); $('#sf_name', body).value = keep;
           };
         });
         $('#sf_save', body).onclick = function () {
-          var nm = $('#sf_name', body).value.trim().replace(/\s+/g, ' '), dst = $('#sf_person', body).value, retag = $('#sf_retag', body) && $('#sf_retag', body).checked;
+          var nm = $('#sf_name', body).value.trim().replace(/\s+/g, ' '), dst = $('#sf_person', body).value, retag = $('#sf_retag', body) && $('#sf_retag', body).checked, dmIn = readDematFields(body);
           if (!nm) return toast('Enter a name');
           closeTop();
           doChange('Edit sub-folder', function () {
@@ -6574,6 +6811,7 @@
               m.broker = C.brokerCanon(broker); var t = brokerTag(broker); if (t && (t[2] !== 'demat' || m.kind === 'fd' || m.kind === 'mf')) m.kind = t[2];
             }
             if (dp && dp.id !== m.personId) opMoveFolder(mid, dp.id);
+            applyDemat(m, dmIn);
             m.name = dp && C.personKey(nm).indexOf(C.personKey(dp.name)) < 0 ? dp.name + ' · ' + nm : nm;
           }, 'Saved ' + nm);
         };
@@ -6762,6 +7000,9 @@
           rec.folders.forEach(function (f) {
             var m = f.m, c = f.counts, parts = [['stock', 'Stocks'], ['mf', 'MF'], ['fd', 'FD'], ['other', 'Other']].filter(function (k) { return c[k[0]]; }).map(function (k) { return k[1] + ' ' + c[k[0]]; });
             x += '<div class="ac-f' + (f.flags.length ? ' has-flag' : '') + '"><div class="ac-fh"><span class="ds-tree">└</span><b class="grow">' + esc(f.label) + '</b>' + (m.broker ? '<span class="ac-tag">' + esc(brokerShort(m.broker)) + '</span>' : '<span class="ac-tag warn">no broker</span>') + '<span class="num">' + C.fmtShort(f.value) + '</span></div>';
+            if (showDemat(m)) x += '<div class="ac-dm">' + dematHtml(m) + '</div>';
+            var mfp = S.holdings.filter(function (h) { return h.memberId === m.id && h.type === 'mf'; }).map(mfPlatformOf).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+            if (mfp.length) x += '<div class="ac-dm">🧺 MF via ' + esc(mfp.join(', ')) + '</div>';
             x += '<div class="ac-fs">' + (parts.length ? parts.join(' · ') : '0 holdings') + ' · ' + (m.lastImport ? 'last import ' + fmtDay(m.lastImport) : 'no import yet') + (C.personKey(m.name) !== C.personKey(f.label) && C.personKey(shortFolderName(m, p)) !== C.personKey(f.label) ? ' · <span class="muted">' + esc(m.name) + '</span>' : '') + '</div>';
             if (f.flags.length) x += '<div class="ac-flags">' + f.flags.map(function (fl) {
               var act = '';
@@ -6770,14 +7011,17 @@
               else if (fl.k === 'other') act = '<button type="button" class="btn sm" data-acto="' + esc(m.id) + '|' + esc(fl.pid) + '">Move to ' + esc((person(fl.pid) || {}).name || '') + '</button>';
               else if (fl.k === 'empty') act = '<button type="button" class="btn sm ghost" data-acdel="' + esc(m.id) + '">Delete</button>';
               else if (fl.k === 'nobroker' || fl.k === 'dup') act = '<button type="button" class="btn sm ghost" data-acedit="' + esc(m.id) + '">Set broker / name</button>';
-              return '<div class="ac-flag ' + (fl.k === 'settag' ? 'info' : 'warn') + '"><span class="grow">' + (fl.k === 'settag' ? 'ℹ ' : '⚠ ') + esc(fl.t) + '</span>' + act + '</div>';
+              else if (fl.k === 'nodp') act = '<button type="button" class="btn sm ghost" data-acedit="' + esc(m.id) + '">Add DP ID</button>';
+              var info = fl.k === 'settag' || fl.k === 'nodp';
+              return '<div class="ac-flag ' + (info ? 'info' : 'warn') + '"><span class="grow">' + (info ? 'ℹ ' : '⚠ ') + esc(fl.t) + '</span>' + act + '</div>';
             }).join('') + '</div>';
-            x += '<div class="ac-act"><button type="button" class="btn sm ghost" data-acedit="' + esc(m.id) + '">✎ Name / broker</button><button type="button" class="btn sm ghost" data-acmove="' + esc(m.id) + '">⤴ Move</button><button type="button" class="btn sm ghost" data-fact="' + esc(m.id) + '" aria-label="More options for ' + esc(f.label) + '">⋯</button></div></div>';
+            x += '<div class="ac-act"><button type="button" class="btn sm ghost" data-acedit="' + esc(m.id) + '">✎ Name / broker / DP ID</button><button type="button" class="btn sm ghost" data-acmove="' + esc(m.id) + '">⤴ Move</button><button type="button" class="btn sm ghost" data-fact="' + esc(m.id) + '" aria-label="More options for ' + esc(f.label) + '">⋯</button></div></div>';
           });
           if (rec.candidates.length) x += '<div class="ac-cand"><div class="ac-cand-h">Not yet linked: entries that look like they belong to ' + esc(p.name) + '</div>' + rec.candidates.map(function (cd) { return '<div class="ac-h"><span class="grow"><b>' + esc(cd.name) + '</b><small>' + esc(cd.sub) + '</small></span><button type="button" class="btn sm" data-aclink="' + cd.kind + '|' + esc(cd.id) + '|' + esc(p.id) + '">Move here</button></div>'; }).join('') + '</div>';
           x += '<button type="button" class="ds-addsub" data-addsub2="' + esc(p.id) + '">+ Sub-folder for ' + esc(p.name) + '</button></div>';
         });
         body.innerHTML = x;
+        bindMasks(body);
         var on = function (sel, fn) { $$(sel, body).forEach(function (b) { b.onclick = function () { fn(b); }; }); };
         $('#ac_only', body).onclick = function () { onlyIssues = !onlyIssues; draw(); };
         $('#ac_manage', body).onclick = function () { openManageProfiles(); };
@@ -7015,7 +7259,7 @@
     var dp = withDocs && window.Vault ? Vault.listDocs().then(function (l) { return l.map(function (d) { return { id: d.id, name: d.name, type: d.type, size: d.size, personId: d.personId, holdingId: d.holdingId, folder: d.folder, added: d.added, trashAt: d.trashAt }; }); }).catch(function () { return []; }) : Promise.resolve([]);
     return dp.then(function (docs) {
       return {
-        S: S, quotes: CACHE.quotes, navs: CACHE.navs, stats: CACHE.stats || {}, vol3m: CACHE.vol3m || {}, refreshed: !!CACHE.lastRefresh,
+        S: S, quotes: CACHE.quotes, navs: CACHE.navs, stats: CACHE.stats || {}, vol3m: CACHE.vol3m || {}, avgVol: CACHE.avgVol || {}, refreshed: !!CACHE.lastRefresh,
         events: CACHE.events ? evList() : null, dividends: divIncome(), now: Date.now(), docs: docs,
         folderLabel: function (mid) { var m = member(mid); return m ? folderLabel(m) : 'No folder'; },
         sectorOf: function (ys, sym) { return sectorOf(ys, sym); },

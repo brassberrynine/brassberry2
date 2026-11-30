@@ -674,7 +674,8 @@
         else if (!m.asOn && /(report date|as on|statement date|holding date|date till)/.test(k)) m.asOn = v;
       }
     }
-    return m;
+    var flat = []; for (var fi = 0; fi < lim; fi++) flat.push((rows[fi] || []).join('  '));
+    return dematMeta(m, flat.join('\n'));
   }
   function textMeta(text) {
     var t = String(text || '').slice(0, 8000), m = {};
@@ -692,7 +693,7 @@
       }
       if (!m.clientId) { var cc = t.match(/^\s*([A-Z]{1,3}\d{4,8})\s+\S+@\S+/m); if (cc) m.clientId = cc[1]; }
     }
-    return m;
+    return dematMeta(m, text);
   }
 
   var ISIN_RE = /\b(IN[EF][A-Z0-9]{8}\d)\b/;
@@ -994,6 +995,90 @@
   }
   function sameSource(a, b) { a = brokerCanon(a); b = brokerCanon(b); return !!a && !!b && normKey(a) === normKey(b); }
 
+  // ---------- 2.11.0: demat account ids (DP ID + Client ID) and the MF broker / platform ----------
+  // NSDL: DP ID "IN" + 6 digits, Client ID 8 digits (BO = IN300214 10234567). CDSL: 16-digit BO ID = DP ID (8) + Client ID (8).
+  function digitsOnly(v) { return String(v || '').replace(/\D/g, ''); }
+  function parseDemat(v) {
+    var s = String(v || '').toUpperCase().replace(/\b(DP\s*ID|CLIENT\s*ID|BO\s*ID|BOID|DEMAT(\s*A\/?C)?)\b/g, ' ').replace(/[:]/g, ' ').trim();
+    if (!s) return null;
+    var n = s.match(/IN\s*[-\/]?\s*(\d{6})\s*[-\/,]?\s*(\d{8})(?!\d)/);
+    if (n) return { depository: 'NSDL', dpId: 'IN' + n[1], clientId: n[2], boId: 'IN' + n[1] + n[2], valid: true };
+    var nd = s.match(/^IN\s*(\d{6})$/); if (nd) return { depository: 'NSDL', dpId: 'IN' + nd[1], clientId: '', boId: '', valid: false };
+    var d = digitsOnly(s);
+    if (d.length === 16 && !/[A-Z]/.test(s)) return { depository: 'CDSL', dpId: d.slice(0, 8), clientId: d.slice(8), boId: d, valid: true };
+    var two = s.match(/^(\d{8})\s*[-\/,\s]\s*(\d{8})$/); if (two) return { depository: 'CDSL', dpId: two[1], clientId: two[2], boId: two[1] + two[2], valid: true };
+    return null;
+  }
+  // DP ID field + Client ID field as typed (either may hold the whole BO ID). Loose: returns a warning, never blocks.
+  function dematFields(dpIn, clIn) {
+    var dp = String(dpIn || '').toUpperCase().replace(/\s+/g, ''), cl = String(clIn || '').replace(/\s+/g, '');
+    var whole = parseDemat(dp) || (!dp ? parseDemat(cl) : null);
+    if (whole && whole.valid && (!cl || cl === whole.clientId || digitsOnly(cl) === whole.boId || cl.toUpperCase() === whole.boId)) return { depository: whole.depository, dpId: whole.dpId, clientId: whole.clientId, boId: whole.boId, valid: true, warn: '' };
+    var out = { depository: '', dpId: dp, clientId: cl, boId: '', valid: false, warn: '' };
+    if (/^IN\d{6}$/.test(dp)) out.depository = 'NSDL'; else if (/^\d{8}$/.test(dp)) out.depository = 'CDSL';
+    if (dp && !out.depository) out.warn = 'DP ID is usually IN + 6 digits (NSDL) or 8 digits (CDSL)';
+    else if (cl && !/^\d{8}$/.test(cl)) out.warn = 'Client ID is usually 8 digits';
+    else if (dp && !cl) out.warn = 'Client ID missing';
+    if (out.depository && /^\d{8}$/.test(cl)) { out.boId = dp + cl; out.valid = true; }
+    return out;
+  }
+  function fmtDemat(o) { if (!o || !o.dpId) return ''; return o.dpId + (o.clientId ? ' ' + o.clientId : ''); }
+  // All demat accounts printed in a statement / CAS text: [{ dpName, depository, dpId, clientId, boId }]
+  function dematFromText(text) {
+    var t = String(text || '').slice(0, 60000), out = [], seen = {}, m;
+    function add(o, at) {
+      if (!o || !o.valid || seen[o.boId]) return; seen[o.boId] = 1;
+      var before = t.slice(Math.max(0, at - 260), at), dn = before.match(/DP\s*Name\s*[:\-]?\s*[A-Za-z][A-Za-z0-9&.,()' \-]{2,70}?(?=\s{2,}|\n|DP\s*ID|$)/gi);
+      if (dn) o.dpName = dn[dn.length - 1].replace(/^DP\s*Name\s*[:\-]?\s*/i, '').trim();
+      out.push(o);
+    }
+    var pair = /DP\s*[-.]?\s*ID\s*[:\-]?\s*(IN\s?\d{6}|\d{8})(?!\d)[\s,;|]*(?:and\s*)?(?:Client\s*[-.]?\s*ID|Cl\.?\s*ID)\s*[:\-]?\s*(\d{8})(?!\d)/gi;
+    while ((m = pair.exec(t))) add(parseDemat(m[1].replace(/\s/g, '') + ' ' + m[2]), m.index);
+    var one = /(?:BO\s*ID|BOID|Beneficiary\s*(?:ID|A\/?c(?:count)?)|Demat\s*(?:A\/?c|Account)(?:\s*No\.?)?|DP\s*ID\s*(?:&|and|\/|-)\s*Client\s*ID)\s*[:\-]?\s*(IN\s?\d{6}\s?[-\/]?\s?\d{8}|\d{16})(?!\d)/gi;
+    while ((m = one.exec(t))) add(parseDemat(m[1]), m.index);
+    var bare = /\b(IN\d{6})\s?(\d{8})\b/g;
+    while ((m = bare.exec(t))) add(parseDemat(m[1] + m[2]), m.index);
+    return out;
+  }
+  // meta from sheetMeta / textMeta: split the BO / DP ids into dpId, dpClientId, depository (boid kept, for matching folders)
+  function dematMeta(m, text) {
+    var list = text ? dematFromText(text) : [];
+    var o = list[0] || null;
+    if (!o && m.boid) {
+      o = parseDemat(m.boid);
+      if (o && !o.valid && o.dpId && /^\d{8}$/.test(String(m.clientId || ''))) o = parseDemat(o.dpId + ' ' + m.clientId);
+      if (!o && /^\d{8}$/.test(digitsOnly(m.boid)) && /^\d{8}$/.test(String(m.clientId || ''))) o = parseDemat(digitsOnly(m.boid) + ' ' + m.clientId);
+    }
+    if (o && o.valid) { m.dpId = o.dpId; m.dpClientId = o.clientId; m.depository = o.depository; m.boid = o.boId; if (o.dpName) m.dpName = o.dpName; if (m.clientId === o.clientId) delete m.clientId; }
+    if (list.length > 1) m.demats = list;
+    return m;
+  }
+  // folders saved before 2.11.0 may only have m.boid (read from a statement): fill the split fields (idempotent)
+  function migrateDemat(st) {
+    var n = 0;
+    (st.members || []).forEach(function (m) {
+      if (m.dpId || !m.boid) return;
+      var o = parseDemat(m.boid); if (o && o.valid) { m.dpId = o.dpId; m.dpClientId = o.clientId; m.depository = o.depository; n++; }
+    });
+    return n;
+  }
+  var MF_PLATFORMS = ['Angel One', 'Zerodha Coin', 'IFA Planet', 'Kotak Securities', 'ICICI Direct', 'Mehta Equities', 'Groww', 'Upstox', 'Kuvera', 'Paytm Money', 'HDFC Securities', 'MF Central', 'Direct · CAMS', 'Direct · KFintech', 'Direct (AMC)'];
+  var PLATFORM_RULES = [[/zerodha|\bcoin\b|\bkite\b/i, 'Zerodha Coin'], [/angel/i, 'Angel One'], [/ifa\s*planet|ifaplanet/i, 'IFA Planet'], [/kotak/i, 'Kotak Securities'], [/icici/i, 'ICICI Direct'], [/mehta/i, 'Mehta Equities'],
+    [/groww/i, 'Groww'], [/upstox/i, 'Upstox'], [/kuvera/i, 'Kuvera'], [/paytm/i, 'Paytm Money'], [/hdfc\s*sec/i, 'HDFC Securities'], [/mf\s*central|mfcentral/i, 'MF Central'], [/\bcams\b/i, 'Direct · CAMS'], [/kfin|karvy/i, 'Direct · KFintech'],
+    [/^\s*(direct|amc)\b/i, 'Direct (AMC)'], [/cdsl/i, 'Demat · CDSL'], [/nsdl/i, 'Demat · NSDL']];
+  function canonPlatform(s) {
+    s = String(s || '').trim(); if (!s || /^(manual|other|bank\s*\/?\s*fd)$/i.test(s)) return '';
+    for (var i = 0; i < PLATFORM_RULES.length; i++) if (PLATFORM_RULES[i][0].test(s)) return PLATFORM_RULES[i][1];
+    return brokerCanon(s);
+  }
+  // Broker / distributor / platform of a fund holding: the user's choice (h.mfBroker), else the folder's broker, else the statement source
+  function mfPlatform(h, m) {
+    if (!h) return '';
+    if (h.mfBroker) return canonPlatform(h.mfBroker) || String(h.mfBroker);
+    var f = m && canonPlatform(m.broker); if (f) return f;
+    return canonPlatform(h.source);
+  }
+
   // ---------- state migration (v1 -> v2: persons, folder kind, holding source) ----------
   // Old backups / old localStorage have only {members, holdings, settings}. Each member becomes a
   // "folder" that belongs to a person; folders whose names differ only by broker words share a person.
@@ -1033,6 +1118,7 @@
     if (s.settings.dataStyle !== 'heat' && s.settings.dataStyle !== 'column') s.settings.dataStyle = 'heat';
     s.members.forEach(function (m) { if (m.fromName === undefined) { var p = byId[m.personId]; m.fromName = p ? p.name : ''; } });
     s.persons.forEach(function (p) { if (!Array.isArray(p.aliases)) p.aliases = []; });
+    migrateDemat(s); // 2.11.0
     s.version = STATE_VERSION;
     return s;
   }
@@ -1311,7 +1397,9 @@
     ENTITIES: ENTITIES, entityGuess: entityGuess, personKey: personKey, holdingKey: holdingKey, mergeDrafts: mergeDrafts, snapshotDiff: snapshotDiff,
     parseNseQuote: parseNseQuote, parseBseHeader: parseBseHeader, parseBseSearch: parseBseSearch, parseIstStamp: parseIstStamp,
     isIsin: isIsin, isCodeLike: isCodeLike, knownName: knownName, stockName: stockName, stockLabel: stockLabel, needsName: needsName, setNameMap: setNameMap, KNOWN_NAMES: KNOWN_NAMES,
-    capOf: capOf, CAP_LABEL: CAP_LABEL, CAP_ORDER: CAP_ORDER, CAP_COLOR: CAP_COLOR, setMfMap: setMfMap, normFolio: normFolio
+    capOf: capOf, CAP_LABEL: CAP_LABEL, CAP_ORDER: CAP_ORDER, CAP_COLOR: CAP_COLOR, setMfMap: setMfMap, normFolio: normFolio,
+    parseDemat: parseDemat, dematFields: dematFields, fmtDemat: fmtDemat, dematFromText: dematFromText, dematMeta: dematMeta, migrateDemat: migrateDemat,
+    MF_PLATFORMS: MF_PLATFORMS, canonPlatform: canonPlatform, mfPlatform: mfPlatform
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Core;

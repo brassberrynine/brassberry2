@@ -1,4 +1,4 @@
-/* Dugar Portfolio 2.10.0 - Downloads: every statement and report as a designed PDF, made offline in the browser.
+/* Dugar Portfolio 2.10.0 (2.11.0: DP ID / client ID, MF broker, volume vs average) - Downloads: every statement and report as a designed PDF, made offline in the browser.
  * Part 1 (pure, node-testable): build "doc specs" from the app state:
  *   { file, title, who, sub, blocks: [ {type:'kpis'|'h'|'kv'|'table'|'note'|'break', ...} ] }
  * Part 2 (browser only): render specs with jsPDF + AutoTable (lib/, loaded on demand) and the embedded Poppins
@@ -111,6 +111,18 @@
     var foot = ['Total · ' + rows.length, '', '', '', '', inr(t.inv), inr(t.val), gl(t.pnl), pct(t.inv ? t.pnl / t.inv * 100 : NaN)];
     return table(head, body, { foot: rows.length ? foot : null, num: [2, 3, 4, 5, 6, 7, 8], empty: 'No stocks' });
   }
+  // 2.11.0: broker / distributor / platform of a fund (user's choice, else the sub-folder's broker, else the statement source)
+  function platformOf(env, r) { return C.mfPlatform ? C.mfPlatform(r.h, memberById(env, r.memberId)) : ''; }
+  function platformTable(env, rows) {
+    var by = {}, order = [];
+    rows.forEach(function (r) { var k = platformOf(env, r) || 'Not set'; if (!by[k]) { by[k] = { n: 0, inv: 0, val: 0, ppl: {} }; order.push(k); } var b = by[k]; b.n++; b.inv += r.invested; b.val += r.value; b.ppl[personNameOf(env, r.memberId)] = 1; });
+    order.sort(function (a, b) { return by[b].val - by[a].val; });
+    var T = rows.reduce(function (s, r) { return s + r.value; }, 0);
+    return table(['Broker / platform', 'People', 'Schemes', 'Invested', 'Value', 'Gain / loss', 'Gain %', 'Share'], order.map(function (k) { var b = by[k]; return [k, Object.keys(b.ppl).join(', '), String(b.n), money(b.inv), money(b.val), gl(b.val - b.inv), pct(b.inv ? (b.val - b.inv) / b.inv * 100 : NaN), (b.val / (T || 1) * 100).toFixed(1) + '%']; }), { num: [2, 3, 4, 5, 6, 7], empty: 'No mutual funds' });
+  }
+  // 2.11.0: demat ids of a sub-folder: DP ID in full (it identifies the depository participant), client ID masked (last 4)
+  function dpCell(m) { return m && m.dpId ? (m.depository ? m.depository + ' ' : '') + m.dpId : '—'; }
+  function clientCell(m) { return m && m.dpClientId ? mask(m.dpClientId) : '—'; }
   function mfRows(env, rows) {
     // group: person > folio > scheme
     return rows.slice().sort(function (a, b) {
@@ -127,11 +139,12 @@
       if (sub) { sub.inv += r.invested; sub.val += r.value; sub.n++; }
       t.inv += r.invested; t.val += r.value; t.pnl += r.pnl;
       var nm = r.name + (r.h.schemeCode ? '\nAMFI ' + r.h.schemeCode : (r.h.msId ? '\nCode ' + r.h.msId + ' (scheme to be confirmed)' : ''));
-      body.push([nm, txt(r.h.folio), num(r.h.units, 3), r.m.hasPrice ? num(r.m.price, 4) : (r.m.price > 0 ? num(r.m.price, 4) + '*' : '—'), num(r.h.units && r.invested ? r.invested / r.h.units : NaN, 4), money(r.invested), money(r.value), gl(r.pnl), pct(r.pnlPct), pct(holdingXirr(r, env.now))]);
+      var plat = platformOf(env, r);
+      body.push([nm, txt(r.h.folio) + (plat ? '\n' + plat : ''), num(r.h.units, 3), r.m.hasPrice ? num(r.m.price, 4) : (r.m.price > 0 ? num(r.m.price, 4) + '*' : '—'), num(r.h.units && r.invested ? r.invested / r.h.units : NaN, 4), money(r.invested), money(r.value), gl(r.pnl), pct(r.pnlPct), pct(holdingXirr(r, env.now))]);
     });
     flushSub();
     var foot = ['Total · ' + rows.length + ' scheme' + (rows.length === 1 ? '' : 's'), '', '', '', '', inr(t.inv), inr(t.val), gl(t.pnl), pct(t.inv ? t.pnl / t.inv * 100 : NaN), ''];
-    return table(['Scheme', 'Folio no.', 'Units', 'NAV', 'Avg NAV', 'Invested', 'Value', 'Gain / loss', 'Gain %', 'XIRR'], body, { foot: rows.length ? foot : null, num: [2, 3, 4, 5, 6, 7, 8, 9], empty: 'No mutual funds' });
+    return table(['Scheme', 'Folio no. / broker', 'Units', 'NAV', 'Avg NAV', 'Invested', 'Value', 'Gain / loss', 'Gain %', 'XIRR'], body, { foot: rows.length ? foot : null, num: [2, 3, 4, 5, 6, 7, 8, 9], empty: 'No mutual funds' });
   }
   var INSTR = { renew: 'Auto renewal', withdraw: 'Withdraw on maturity', unsure: 'Not sure' };
   function fdStatus(r) {
@@ -188,10 +201,10 @@
     d.blocks.push(h('Sub-folders & brokers'));
     var ids = scopeIds(env, scope);
     var folders = (env.S.members || []).filter(function (m) { return !ids || ids.indexOf(m.id) >= 0; });
-    d.blocks.push(table(['Person', 'Sub-folder', 'Kind', 'Broker / bank', 'Holdings', 'Value'], folders.map(function (m) {
+    d.blocks.push(table(['Person', 'Sub-folder', 'Kind', 'Broker / bank', 'DP ID', 'Client ID', 'Holdings', 'Value'], folders.map(function (m) {
       var ft = C.summarize(env.S, ctxOf(env), { memberId: m.id });
-      return [personNameOf(env, m.id), folderName(env, m.id), ({ demat: 'Demat', mf: 'Mutual funds', fd: 'Fixed deposits', other: 'Other' })[m.kind] || txt(m.kind), txt(m.broker), String(ft.rows.length), money(ft.value)];
-    }).sort(function (a, b) { return a[0].localeCompare(b[0]); }), { num: [4, 5] }));
+      return [personNameOf(env, m.id), folderName(env, m.id), ({ demat: 'Demat', mf: 'Mutual funds', fd: 'Fixed deposits', other: 'Other' })[m.kind] || txt(m.kind), txt(m.broker), dpCell(m), clientCell(m), String(ft.rows.length), money(ft.value)];
+    }).sort(function (a, b) { return a[0].localeCompare(b[0]); }), { num: [6, 7] }));
     rows.forEach(function (x) {
       d.blocks.push({ type: 'break' });
       d.blocks.push(h(x.p.name + (x.p.entity && x.p.entity !== 'Individual' ? ' (' + x.p.entity + ')' : ''), x.p.color));
@@ -214,7 +227,8 @@
     d.blocks.push(h('Personal details'));
     profileBlocks(env, p, true).forEach(function (b) { d.blocks.push(b); });
     d.blocks.push(h('Sub-folders'));
-    d.blocks.push(table(['Sub-folder', 'Kind', 'Broker / bank', 'Holdings', 'Value'], foldersOf(env, pid).map(function (m) { var ft = C.summarize(env.S, ctxOf(env), { memberId: m.id }); return [folderName(env, m.id), txt(m.kind), txt(m.broker), String(ft.rows.length), money(ft.value)]; }), { num: [3, 4] }));
+    d.blocks.push(table(['Sub-folder', 'Kind', 'Broker / bank', 'DP ID', 'Client ID', 'Trading code', 'Holdings', 'Value'], foldersOf(env, pid).map(function (m) { var ft = C.summarize(env.S, ctxOf(env), { memberId: m.id }); return [folderName(env, m.id), txt(m.kind), txt(m.broker), dpCell(m), clientCell(m), m.clientId ? mask(m.clientId) : '—', String(ft.rows.length), money(ft.value)]; }), { num: [6, 7] }));
+    if (byType(t, 'mf').length) { d.blocks.push(h('Mutual funds by broker / platform')); d.blocks.push(platformTable(env, byType(t, 'mf'))); }
     d.blocks.push(h('Net worth by asset class')); d.blocks.push(classSummary(t));
     d.blocks.push({ type: 'break' });
     d.blocks.push(h('Stocks')); d.blocks.push(stockTable(env, byType(t, 'stock'), false));
@@ -241,6 +255,8 @@
     t.rows.forEach(function (r) { var k = personNameOf(env, r.memberId) + '|' + (r.h.folio || ''); if (!fol[k]) { fol[k] = { p: personNameOf(env, r.memberId), f: r.h.folio || '', house: '', n: 0, inv: 0, val: 0 }; order.push(k); } var nv = (env.navs || {})[r.h.schemeCode]; if (nv && nv.house && !fol[k].house) fol[k].house = nv.house; fol[k].n++; fol[k].inv += r.invested; fol[k].val += r.value; });
     d.blocks.push(h('Folio summary'));
     d.blocks.push(table(['Person', 'Folio no.', 'Fund house', 'Schemes', 'Invested', 'Value', 'Gain / loss'], order.map(function (k) { var x = fol[k]; return [x.p, x.f || 'Not recorded', txt(x.house), String(x.n), money(x.inv), money(x.val), gl(x.val - x.inv)]; }), { num: [3, 4, 5, 6] }));
+    d.blocks.push(h('By broker / platform'));
+    d.blocks.push(platformTable(env, t.rows));
     var noFolio = t.rows.filter(function (r) { return !r.h.folio; }).length;
     d.blocks.push(note((noFolio ? noFolio + ' scheme(s) have no folio number yet: add it in the fund\'s Edit form or import a CAS / RTA statement. ' : '') + 'NAV from AMFI / mfapi.in. XIRR uses the start date and amount invested of each holding. * = statement price, live NAV not loaded yet.'));
     return d;
@@ -294,7 +310,7 @@
 
   // ---------------- reports ----------------
   function stockRow(a, extra) { return [a.label || a.symbol, a.hasPrice ? inr(a.price, 2) : '—', pct(a.dayPct)].concat(extra || []); }
-  function R_(env, scope) { var t = summ(env, scope); return { t: t, R: A.buildReports(t.rows, env.quotes || {}, env.stats || {}, 15) }; }
+  function R_(env, scope) { var t = summ(env, scope); return { t: t, R: A.buildReports(t.rows, env.quotes || {}, env.stats || {}, 15, env.avgVol || {}) }; }
   var REPORTS = [
     ['networth', 'Net worth & returns', 'By person, sub-folder and asset class', function (env, scope, d) {
       var t = summ(env, scope), xr = A.portfolioXirr(t.rows, env.now);
@@ -315,12 +331,20 @@
     ['volume', 'Volume', 'Highest and lowest traded volume today', function (env, scope, d) {
       var x = R_(env, scope), hd = ['Stock', 'Price', 'Today', 'Volume', 'Turnover'];
       var f = function (a) { return stockRow(a, [num(a.volume, 0), lakh(a.turnover)]); };
+      var vx = function (a) { return stockRow(a, [num(a.volume, 0), num(a.avgVol, 0), fin(a.volX) ? a.volX.toFixed(1) + 'x' : '—']); };
+      d.blocks.push(h('Volume shockers (today at least ' + (A.VOL_SHOCK || 2) + 'x the 3-month average)')); d.blocks.push(table(['Stock', 'Price', 'Today', 'Volume', '3M avg volume', 'x avg'], x.R.volShock.map(vx), { num: [1, 2, 3, 4, 5], empty: 'None (or 3-month averages not loaded yet: open Reports › Volume in the app)' }));
       d.blocks.push(h('Highest volume')); d.blocks.push(table(hd, x.R.topVolume.map(f), { num: [1, 2, 3, 4] }));
       d.blocks.push(h('Lowest volume')); d.blocks.push(table(hd, x.R.lowVolume.map(f), { num: [1, 2, 3, 4] }));
     }],
     ['dayrange', 'Day high / low', 'Where each price sits in today\'s range', function (env, scope, d) {
       var x = R_(env, scope);
       d.blocks.push(table(['Stock', 'Price', 'Today', 'Day low', 'Day high', 'In range'], x.R.dayRange.map(function (a) { return stockRow(a, [num(a.dayLow), num(a.dayHigh), fin(a.dayRangePos) ? a.dayRangePos.toFixed(0) + '%' : '—']); }), { num: [1, 2, 3, 4, 5] }));
+    }],
+    ['mfbroker', 'Mutual funds by broker', 'Each fund\'s broker / distributor / platform, with value and gain', function (env, scope, d) {
+      var t = summ(env, scope, { cls: 'mf' });
+      d.blocks.push(h('By broker / platform')); d.blocks.push(platformTable(env, t.rows));
+      var by = {}, order = []; t.rows.forEach(function (r) { var k = platformOf(env, r) || 'Not set'; if (!by[k]) { by[k] = []; order.push(k); } by[k].push(r); });
+      order.sort().forEach(function (k) { d.blocks.push(h(k)); d.blocks.push(mfTable(env, by[k], true)); });
     }],
     ['w52', '52-week high / low', 'Near the 52-week high or low', function (env, scope, d) {
       var x = R_(env, scope), hd = ['Stock', 'Price', 'Today', '52W low', '52W high', 'From high', 'From low'];
