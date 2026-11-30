@@ -1,12 +1,15 @@
 /* Dugar Portfolio service worker.
  * App shell + libraries: cache-first (precached on install, versioned).
- * Everything cross-origin (prices, NAVs, news, relays): not intercepted -> network only.
+ * Everything cross-origin (prices, NAVs, news, relays, and since 2.9.0 accounts.google.com, *.googleapis.com):
+ * not intercepted -> network only, never cached.
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'fp-web-v2.7.1';
+var VERSION = 'fp-web-v2.9.0';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css',
-  'js/core.js', 'js/vault.js', 'js/secure.js', 'js/sectors.js', 'js/analytics.js', 'js/net.js', 'js/livedata.js', 'js/charts.js', 'js/app.js',
+  'js/config.js', 'js/core.js', 'js/vault.js', 'js/secure.js', 'js/account.js', 'js/gdrive.js', 'js/sectors.js', 'js/analytics.js', 'js/net.js', 'js/livedata.js', 'js/charts.js', 'js/fdparse.js', 'js/fdocr.js', 'js/fdgroup.js', 'js/app.js',
+  'css/fonts/poppins-latin-400.woff2', 'css/fonts/poppins-latin-600.woff2', 'css/fonts/poppins-latin-700.woff2',
+  'css/fonts/montserrat-latin-500.woff2', 'css/fonts/montserrat-latin-700.woff2', 'css/fonts/montserrat-latin-800.woff2',
   'lib/xlsx.full.min.js', 'lib/pdf.min.js', 'lib/pdf.worker.min.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png',
   'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'img/market-hero.svg'
@@ -29,6 +32,7 @@ self.addEventListener('fetch', function (e) {
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // APIs and relays: network only
+  // (2.9.0: Google sign-in / Drive / Gmail hosts are cross-origin too, so they are never cached or intercepted)
   if (/version\.json$/.test(url.pathname)) return;   // update check: always network
   if (req.mode === 'navigate') {
     // app shell for navigations (works offline); falls back to network for unknown pages
