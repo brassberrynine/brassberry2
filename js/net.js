@@ -5,6 +5,7 @@
  *   Google News RSS   -> rss2json (JSON), then relay
  *   AMFI NAVAll.txt   -> relay (portal.amfiindia.com)
  *   NSE corporate APIs, screener.in -> relay only
+ * Google hosts (accounts.google.com, *.googleapis.com: 2.9.0 account sync in js/gdrive.js) are never relayed.
  * A custom proxy prefix (e.g. the user's own Cloudflare Worker) is tried first when set.
  * All requests go through a small queue: max 2 in flight, spacing between starts,
  * per-relay requests-per-minute budget, 429 cooldown, in-memory cache + in-flight dedupe.
@@ -119,6 +120,8 @@
   function strategies(url) {
     var u; try { u = new URL(url); } catch (e) { return [{ lane: 'direct', url: url }]; }
     var host = u.hostname, out = [];
+    // 2.9.0: Google sign-in / Drive / Gmail requests carry an access token: direct only, never via a relay or custom proxy
+    if (/(^|\.)(accounts\.google\.com|googleapis\.com|googleusercontent\.com)$/i.test(host)) return [{ lane: 'direct', url: url, target: host }];
     var expect = /finance\.yahoo\.com$|mfapi\.in$|nseindia\.com$/.test(host) ? 'json' : 'text';
     var relayHdr = isJinaish() ? { 'X-Return-Format': 'text' } : {};
     function relay(target) { if (cfg.relay) out.push({ lane: 'relay', url: viaRelay(target), headers: relayHdr, unwrap: expect }); }
