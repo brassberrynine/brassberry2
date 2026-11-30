@@ -1,16 +1,15 @@
 {
-  "version": "2.11.0",
+  "version": "2.11.1",
   "notes": [
-    "DP ID and Client ID for every broker account (Kotak, ICICI Direct, Mehta Equities, Angel One, Zerodha, IFA Planet…): add them in a sub-folder's Name / broker / DP ID form. NSDL (IN + 6 digits + 8-digit client ID) or CDSL (16-digit BO ID, split by itself) is detected; a format that looks wrong only shows a warning. Imported statements and CAS fill them in, and IDs already saved from earlier imports are split automatically.",
-    "The DP ID and Client ID are shown on Check accounts (with an 'Add DP ID' reminder), on each person's screen and profile, and in the profile / family PDFs. The client ID is masked to the last 4 digits (tap to reveal in the app).",
-    "Mutual funds now show their broker / platform (Angel One, Zerodha Coin, IFA Planet, Direct · CAMS / KFintech…), taken from the sub-folder's broker and changeable in the fund's Edit form. You'll see it on the fund rows, as filter chips and a 'By broker / platform' card on the Mutual funds screen, in the new Reports › MF by broker, in each person's profile and in the MF statement PDF.",
-    "Reports in the side menu: a new 'All reports' group lists every report and analysis view (52-week high / low, top movers, volume, all-time high / low and the rest). Tap 📌 on any of them, or on a report's own page, to add it to the side panel.",
-    "Volume report: a new 'Volume shockers' list shows stocks trading at 2× or more of their 3-month average volume today, plus a 'Volume vs average' table for all your stocks.",
-    "Search: the 🔍 button in the top bar, at the top of the side menu and on the side panel searches stocks, mutual funds (also by folio or broker), FDs, people, sub-folders (also by DP ID), screens and reports. Tap a result to open it. On a computer, Ctrl+K or / opens it too.",
-    "The side panel is bigger, with larger tiles, icons and labels and an easier-to-tap edge handle. It has a frosted 'liquid glass' look in light and dark themes (plain solid colour where the browser can't blur, or when reduced transparency is on).",
-    "New app icon: a red charging bull, used on the home screen, splash, side menu and sign-in screens."
+    "HDFC Defence Fund (Angel One code 0P0001QYWR) is now recognised straight away as HDFC Defence Fund - Direct Plan - Growth (AMFI 151750) and priced by NAV, instead of waiting on a lookup."
   ],
   "history": [
+    {
+      "version": "2.11.1",
+      "notes": [
+        "HDFC Defence Fund (Angel One code 0P0001QYWR) is now recognised straight away as HDFC Defence Fund - Direct Plan - Growth (AMFI 151750) and priced by NAV, instead of waiting on a lookup."
+      ]
+    },
     {
       "version": "2.11.0",
       "notes": [

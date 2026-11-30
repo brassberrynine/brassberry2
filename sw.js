@@ -5,7 +5,7 @@
  * 2.10.0: jsPDF + AutoTable + the PDF font are precached so Downloads (PDF / ZIP) work offline.
  * 2.11.0: js/gsearch.js (global search) added; new bull app icons (same file names).
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'fp-web-v2.11.0';
+var VERSION = 'fp-web-v2.11.1';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css',
