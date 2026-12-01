@@ -1,4 +1,4 @@
-# Dugar MarketView (web app) v2.12.7
+# Dugar MarketView (web app) v2.13.0
 
 **Dugar MarketView** · Dugar Family
 
@@ -14,6 +14,12 @@ Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all dat
 - **New in 2.7.9:** Reports › *New listings* (stocks you hold that listed in the last 12 months: listing date, approx. listing price = first month close, 1-month return, return since listing, your return).
 - **New in 2.7.9:** *Not trading* virtual folder (Reports, Menu, side menu): stocks with no price found, no trade for 90 days or zero volume for 3 months, with the reason; optional move into a real "Not trading" sub-folder (Undo kept) and a manual value per share.
 - **New in 2.7.9:** *Themes* section and colour kits, managed from Settings › Appearance & behaviour; optional 5-slot *Side panel* of shortcuts (Menu › Side panel); folder and person rows on Home tinted green / red by overall return (Heat data style).
+
+## New in 2.13.0
+- **Settings › Theme is one page for the whole look** (`renderThemesTab`, tab `themes`, first row of Settings): colour theme kits and every colour theme (all earlier themes kept), grid / layout (`settings.layout`), navigation menu (`settings.menuLayout`), font (`settings.font`), background pattern (`settings.pattern`), card style (`settings.cardStyle`), corners (`settings.corners`), side-menu colour (`settings.sideTone`), laptop sidebar expanded / icon rail (`settings.sidebar`) and data style, each with a small preview. Option lists and validation live in `js/themeopts.js` (`ThemeOpts`, Node-testable, `tests/themeopts.test.js`); `''` always means "follow the colour theme". *Settings › Behaviour* keeps back button, side panel and auto-refresh.
+- **Fonts:** 13 choices. New bundled variable-weight woff2 (Fontsource, SIL OFL, precached in `sw.js`): Inter, Nunito, DM Sans, Outfit, Manrope, Lora, JetBrains Mono; plus Poppins, Montserrat, System, Classic serif and Rounded system. The font is set as the `--font` variable on `<html>` and applied before the app loads from `fp_ui_hint`.
+- **Harbor theme restored** (green and blue, rounded cards, bundled Poppins) from the unmerged 2.12.0 Harbor branch.
+- **Faster theme switching:** appearance taps update `<html>` attributes / classes and mark the choice in place (no full re-render) and are saved locally with one coalesced write (`saveUi`), without marking the portfolio changed, so no encrypted Drive upload runs per tap.
 
 ## New in 2.12.7
 - **Six selectable navigation layouts:** side drawer, icon grid, bottom tabs, floating navigation menu, bottom sheet, or three-dot overflow. These change how the primary menu opens, not just its colours; choose one under **Settings › Appearance & behaviour › Navigation layout**. Themes are kept in Settings.

@@ -1,10 +1,21 @@
 {
-  "version": "2.12.7",
+  "version": "2.13.0",
   "notes": [
-    "Choose from six genuinely different navigation layouts: side drawer, icon grid, bottom tabs, floating menu, bottom sheet or three-dot menu. Themes are managed from Settings.",
-    "The whole-family profile PDF now includes full masked personal and account details and every holding. Whole-family, all-holdings and net-worth PDFs can show charts or export as data-only; Downloads also creates a multi-sheet Excel workbook."
+    "Settings › Theme now holds every look option on one page: colour theme kits and all colour themes, grid / layout, navigation menu, font, background pattern, card style, corners and data style, each with a small preview. All existing themes are kept.",
+    "13 font choices, all working offline: theme default, System, Poppins, Montserrat and new Inter, Nunito, DM Sans, Outfit, Manrope, Lora, JetBrains Mono, Classic serif and Rounded system.",
+    "The Harbor theme (green and blue, rounded cards, Poppins text) is back.",
+    "Changing a theme, font or style no longer re-draws the whole screen or starts a Google Drive upload on every tap, so switching is instant."
   ],
   "history": [
+    {
+      "version": "2.13.0",
+      "notes": [
+        "Settings › Theme now holds every look option on one page: colour theme kits and all colour themes, grid / layout, navigation menu, font, background pattern, card style, corners and data style, each with a small preview. All existing themes are kept.",
+        "13 font choices, all working offline: theme default, System, Poppins, Montserrat and new Inter, Nunito, DM Sans, Outfit, Manrope, Lora, JetBrains Mono, Classic serif and Rounded system.",
+        "The Harbor theme (green and blue, rounded cards, Poppins text) is back.",
+        "Changing a theme, font or style no longer re-draws the whole screen or starts a Google Drive upload on every tap, so switching is instant."
+      ]
+    },
     {
       "version": "2.12.7",
       "notes": [

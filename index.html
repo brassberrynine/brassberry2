@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="css/app.css">
 <script>
 /* Apply the saved app theme before the app script loads. */
-(function () { window.__splashT0 = Date.now(); try { var h = JSON.parse(localStorage.getItem('fp_ui_hint') || 'null'); if (h) { var d = document.documentElement; if (h.dark) d.classList.add('dark'); if (h.theme) d.setAttribute('data-theme', h.theme); if (/^(neon3d|dialglow|lav3d)$/.test(h.theme)) d.classList.add('fx3d'); } } catch (e) { } })();
+(function () { window.__splashT0 = Date.now(); try { var h = JSON.parse(localStorage.getItem('fp_ui_hint') || 'null'); if (h) { var d = document.documentElement; if (h.dark) d.classList.add('dark'); if (h.theme) d.setAttribute('data-theme', h.theme); if (/^(neon3d|dialglow|lav3d)$/.test(h.theme)) d.classList.add('fx3d'); if (h.font) d.style.setProperty('--font', h.font); if (h.pattern) d.setAttribute('data-pattern', h.pattern); if (h.cstyle) d.setAttribute('data-cstyle', h.cstyle); if (h.corners) d.setAttribute('data-corners', h.corners); if (h.side) d.setAttribute('data-side', h.side); if (h.rail) d.classList.add('side-rail'); } } catch (e) { } })();
 </script>
 </head>
 <body>
@@ -139,6 +139,7 @@
 <script src="js/fdgroup.js"></script>
 <script src="js/gsearch.js"></script>
 <script src="js/stockanalysis.js"></script>
+<script src="js/themeopts.js"></script>
 <script src="js/app.js"></script>
 <script>
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
