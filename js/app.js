@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.11.2';
+  var APP_VERSION = '2.12.0';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
   var WEB = !(Bridge && Bridge.httpGet) && !!window.WebNet;
@@ -507,7 +507,12 @@
     // 2.8.0: Atom (fintech kit: charcoal header band, white rounded cards, mint-to-teal accents, Poppins) and
     // Gadget (shop kit: deep navy panels, white cards, green buttons, orange / purple icon chips, pill inputs, Montserrat)
     ['atom', 'Atom', false, '#1c1d21', ['#f2f4f5', '#2fd6a0', '#13b3a4']],
-    ['gadget', 'Gadget', false, '#ffffff', ['#f4f5f9', '#0f1f3d', '#1aa37a']]
+    ['gadget', 'Gadget', false, '#ffffff', ['#f4f5f9', '#0f1f3d', '#1aa37a']],
+    // 2.12.0: modern theme kits with distinct typography and navigation patterns
+    ['aurora', 'Aurora Glass', true, '#0b1021', ['#0b1021', '#38bdf8', '#a78bfa']],
+    ['carbon', 'Carbon Lime', true, '#10130f', ['#10130f', '#a3e635', '#22c55e']],
+    ['blossom', 'Blossom', false, '#fff7fa', ['#fff7fa', '#ec4899', '#fb7185']],
+    ['cobalt', 'Cobalt Paper', false, '#f5f7ff', ['#f5f7ff', '#2563eb', '#06b6d4']]
   ];
   var FX3D = ['neon3d', 'dialglow', 'lav3d'];
   function themeInfo(id) { return THEMES.filter(function (t) { return t[0] === id; })[0] || THEMES[0]; }
@@ -3055,7 +3060,7 @@
         x += '<div class="field"><label>Colour theme</label><div class="theme-grid" id="themeSeg">' + THEMES.map(function (t) {
           var sw = t[4];
           return '<button type="button" data-v="' + t[0] + '" class="theme-opt' + (cur === t[0] ? ' on' : '') + '"><span class="th-prev" style="background:' + sw[0] + '"><i style="background:linear-gradient(135deg,' + sw[1] + ',' + sw[2] + ')"></i></span><span>' + esc(t[1]) + '</span></button>';
-        }).join('') + '</div><div class="hint">New in 2.8.0: <b>Atom</b> (charcoal top, white rounded cards, mint-to-teal buttons) and <b>Gadget</b> (navy panels, green buttons, orange / purple icon chips); all theme kits are in Menu › Themes. 2.7.9: <b>Mint</b> (light, mint-to-teal cards, charcoal top bar) and <b>Midnight</b> (navy side menu and panels, green cards, orange chips); also in Menu › Themes. 2.7: <b>Neon 3D Dark</b>, <b>Dial Glow</b> and <b>Lavender 3D</b> — soft 3D cards with depth, glowing rings for allocation %, gradient charts, on every screen. 2.6: Neon pulse, Midnight dial, Violet night, Soft indigo. “Classic” keeps the original look (light or dark with your phone). Saved on this device.</div></div>';
+        }).join('') + '</div><div class="hint"><b>New in 2.12.0:</b> Aurora Glass (deep glass navy), Carbon Lime (dark geometric), Blossom (soft pink) and Cobalt Paper (clean blue). <b>2.8.0:</b> Atom and Gadget. 2.7.9: Mint and Midnight. 2.7: Neon 3D Dark, Dial Glow and Lavender 3D. “Classic” follows your phone’s light or dark appearance. Saved on this device.</div></div>';
         x += '<div class="field"><label>Back button</label><div class="card soft yn-note">🚪 Back closes popups and returns to the previous screen. On the Home dashboard it always asks <b>“Exit Dugar Portfolio?”</b> with <b>Yes</b> / <b>No</b> (also in the installed app). Menu › Exit app asks the same.</div></div>';
         var ds = S.settings.dataStyle === 'column' ? 'column' : 'heat';
         x += '<div class="field"><label>Data style (whole app)</label><div class="style-pick" id="dsSeg"><button type="button" data-v="heat" class="opt-card ds-opt' + (ds === 'heat' ? ' on' : '') + '"><span class="ds-prev ds-heat"><i></i><i></i><i></i><i></i><i></i></span><b>🔥 Heat</b><small>Heatmap tiles and cells coloured by % change</small></button><button type="button" data-v="column" class="opt-card ds-opt' + (ds === 'column' ? ' on' : '') + '"><span class="ds-prev ds-col"><i></i><i></i><i></i><i></i><i></i></span><b>📊 Column</b><small>Column / bar charts and plain columnar tables</small></button></div><div class="hint">Every screen follows this: dashboard, holdings, stocks, sectors, indices, advances / declines, family, and single person or folder views. A toggle on a screen changes only that screen until you reopen the app.</div></div>';
@@ -5790,7 +5795,7 @@
   }
 
   // ================= 2.7.9: Themes section (Menu › Themes and the top of Settings) =================
-  var THEME_KITS = [['auto', 'Default', 'Classic look, light or dark with your phone'], ['mint', 'Mint', 'Light fintech: mint-to-teal cards, charcoal top bar'], ['navy', 'Midnight', 'Navy side menu, green cards, orange chips'], ['atom', 'Atom', 'Charcoal top, white rounded cards, mint-to-teal buttons'], ['gadget', 'Gadget', 'Navy panels, green buttons, orange & purple icon chips']];
+  var THEME_KITS = [['auto', 'Default', 'Classic look, light or dark with your phone'], ['mint', 'Mint', 'Light fintech: mint-to-teal cards, charcoal top bar'], ['navy', 'Midnight', 'Navy side menu, green cards, orange chips'], ['atom', 'Atom', 'Charcoal top, white rounded cards, mint-to-teal buttons'], ['gadget', 'Gadget', 'Navy panels, green buttons, orange & purple icon chips'], ['aurora', 'Aurora Glass', 'Deep blue glass, cyan-violet accents and rounded controls'], ['carbon', 'Carbon Lime', 'Dark minimal shell with lime highlights and geometric type'], ['blossom', 'Blossom', 'Soft pink paper cards, coral actions and Poppins type'], ['cobalt', 'Cobalt Paper', 'Clean blue editorial cards, cyan accents and Montserrat type']];
   function themesPickerHtml() {
     var cur = S.settings.theme || 'auto';
     return '<div class="thp-grid">' + THEME_KITS.map(function (k) {
@@ -5806,7 +5811,7 @@
     var cur = S.settings.theme || 'auto', ti = themeInfo(cur), sw = ti[4];
     var x = '<div class="themes-page">';
     x += '<div class="card"><div class="th-now"><span class="th-sw" style="background:linear-gradient(135deg,' + sw[1] + ',' + sw[2] + ')"></span><div class="grow"><small class="muted">Theme now</small><div style="font-weight:800;font-size:17px">' + esc(cur === 'auto' ? 'Default' : ti[1]) + '</div></div><button type="button" class="btn sm ghost" id="thLayout">Layout…</button></div>' +
-      '<p class="hint" style="margin-bottom:0">Tap a theme: it changes the background, cards, fonts, buttons, icons, the top bar, the side menu and the bottom bar at once. Saved on this device. <b>New in 2.8.0:</b> Atom and Gadget.</p></div>';
+      '<p class="hint" style="margin-bottom:0">Tap a theme: it changes the background, cards, fonts, buttons, icons, the top bar, the side menu and the bottom bar at once. Saved on this device. <b>New in 2.12.0:</b> Aurora Glass, Carbon Lime, Blossom and Cobalt Paper.</p></div>';
     x += '<div class="card"><h3>Theme kits</h3>' + themesPickerHtml() + '</div>';
     x += '<div class="card"><h3>More colour themes</h3><div class="theme-grid" id="thAll">' + THEMES.filter(function (t) { return !THEME_KITS.some(function (k) { return k[0] === t[0]; }); }).map(function (t) {
       var w = t[4];

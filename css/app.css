@@ -1636,9 +1636,97 @@ html[data-theme="gadget"] .sp-slot { background: #172b52; color: #fff; }
 html[data-theme="gadget"] .sp-slot.empty { border-color: #3a5278; color: #a9b4cc; }
 html[data-theme="gadget"] .sp-slot.on { background: #1aa37a; border-color: #1aa37a; }
 
+/* ---- 2.12.0 modern theme kits ---- */
+html[data-theme="aurora"] {
+  --bg: #0b1021; --card: rgba(20, 28, 54, .92); --card2: #182342; --text: #eef4ff;
+  --muted: #98a7c7; --line: #26375f; --accent: #38bdf8; --accent2: #a78bfa;
+  --gain: #34d399; --loss: #fb7185; --warn: #fbbf24; --radius: 20px; --shadow: 0 18px 44px rgba(2, 8, 23, .38);
+  --font: "DP Poppins", "Poppins", "Segoe UI", system-ui, sans-serif;
+}
+html[data-theme="aurora"] body { background: radial-gradient(circle at 15% 0, rgba(56, 189, 248, .12), transparent 28%), radial-gradient(circle at 90% 8%, rgba(167, 139, 250, .14), transparent 24%), #0b1021; }
+html[data-theme="aurora"] .topbar { background: rgba(11, 16, 33, .82); border-bottom: 1px solid rgba(148, 163, 184, .12); backdrop-filter: blur(18px); }
+html[data-theme="aurora"] .card, html[data-theme="aurora"] .hero, html[data-theme="aurora"] .kpi, html[data-theme="aurora"] .fd-card { border: 1px solid rgba(148, 163, 184, .12); backdrop-filter: blur(16px); }
+html[data-theme="aurora"] .hero { background: linear-gradient(135deg, rgba(56, 189, 248, .28), rgba(167, 139, 250, .22)) !important; }
+html[data-theme="aurora"] .btn:not(.ghost):not(.danger) { background: linear-gradient(135deg, #38bdf8, #a78bfa); color: #08111f; border-radius: 999px; }
+html[data-theme="aurora"] .btn.ghost, html[data-theme="aurora"] .chip, html[data-theme="aurora"] .icon-btn { border-radius: 999px; }
+html[data-theme="aurora"] .drawer { background: rgba(11, 16, 33, .96); backdrop-filter: blur(22px); --text: #eef4ff; --muted: #98a7c7; --line: #26375f; --card: #141c36; }
+html[data-theme="aurora"] .drawer-nav button.active { background: linear-gradient(135deg, rgba(56, 189, 248, .18), rgba(167, 139, 250, .18)); color: #fff; }
+html[data-theme="aurora"] .drawer-nav button.active svg { color: #38bdf8; }
+html[data-theme="aurora"] .bottom-nav { background: rgba(11, 16, 33, .94); backdrop-filter: blur(18px); border-top: 1px solid rgba(148, 163, 184, .12); }
+html[data-theme="aurora"] .bottom-nav button.on { color: #38bdf8; }
+html[data-theme="aurora"] .fab { background: linear-gradient(135deg, #38bdf8, #a78bfa); color: #08111f; border-radius: 18px; }
+html[data-theme="aurora"] .sheet, html[data-theme="aurora"] .sheet-head { border-radius: 24px 24px 0 0; }
+
+html[data-theme="carbon"] {
+  --bg: #10130f; --card: #181c17; --card2: #22271f; --text: #f2f7ef;
+  --muted: #9da99a; --line: #30372d; --accent: #a3e635; --accent2: #22c55e;
+  --gain: #86efac; --loss: #fb7185; --warn: #facc15; --radius: 10px; --shadow: 0 12px 28px rgba(0, 0, 0, .28);
+  --font: "DP Montserrat", "Montserrat", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+}
+html[data-theme="carbon"] body { background: #10130f; }
+html[data-theme="carbon"] .topbar { background: #10130f; border-bottom: 1px solid #30372d; }
+html[data-theme="carbon"] .card { border: 1px solid #30372d; box-shadow: none; }
+html[data-theme="carbon"] .hero { background: #1b2118 !important; border: 1px solid #3f4a39; }
+html[data-theme="carbon"] .hero::after { content: ''; position: absolute; right: 18px; bottom: 18px; width: 42px; height: 42px; border: 7px solid #a3e635; border-radius: 50%; opacity: .16; }
+html[data-theme="carbon"] .btn:not(.ghost):not(.danger) { background: #a3e635; color: #17210f; border-radius: 8px; box-shadow: none; text-transform: none; }
+html[data-theme="carbon"] .chip, html[data-theme="carbon"] .icon-btn, html[data-theme="carbon"] .fd-card, html[data-theme="carbon"] .search, html[data-theme="carbon"] .field input, html[data-theme="carbon"] .field select { border-radius: 8px; }
+html[data-theme="carbon"] .drawer { background: #10130f; --text: #f2f7ef; --muted: #9da99a; --line: #30372d; --card: #181c17; }
+html[data-theme="carbon"] .drawer-nav button { border-radius: 8px; }
+html[data-theme="carbon"] .drawer-nav button.active { background: #a3e635; color: #17210f; }
+html[data-theme="carbon"] .drawer-nav button.active svg { fill: #17210f; }
+html[data-theme="carbon"] .bottom-nav { background: #10130f; border-top: 1px solid #30372d; }
+html[data-theme="carbon"] .bottom-nav button.on { color: #a3e635; background: #1b2118; }
+html[data-theme="carbon"] .fab { background: #a3e635; color: #17210f; border-radius: 10px; }
+html[data-theme="carbon"] .sheet-head { background: #181c17; border-bottom: 1px solid #30372d; }
+
+html[data-theme="blossom"] {
+  --bg: #fff7fa; --card: #ffffff; --card2: #fcecf2; --text: #3d1726;
+  --muted: #916777; --line: #f3d8e2; --accent: #ec4899; --accent2: #fb7185;
+  --gain: #15803d; --loss: #dc2626; --warn: #d97706; --radius: 24px; --shadow: 0 12px 32px rgba(157, 55, 92, .09);
+  --font: "DP Poppins", "Poppins", "Segoe UI", system-ui, sans-serif;
+}
+html[data-theme="blossom"] body { background: linear-gradient(145deg, #fff7fa 0%, #fffafd 68%, #fdecef 100%); }
+html[data-theme="blossom"] .topbar { background: rgba(255, 247, 250, .92); border-bottom: 1px solid #f3d8e2; backdrop-filter: blur(14px); }
+html[data-theme="blossom"] .card { border: 1px solid #f7e4ec; border-radius: 24px; }
+html[data-theme="blossom"] .hero { background: linear-gradient(135deg, #ec4899, #fb7185) !important; border-radius: 26px; }
+html[data-theme="blossom"] .btn:not(.ghost):not(.danger) { background: linear-gradient(135deg, #ec4899, #fb7185); color: #fff; border-radius: 999px; }
+html[data-theme="blossom"] .btn.ghost, html[data-theme="blossom"] .chip, html[data-theme="blossom"] .icon-btn, html[data-theme="blossom"] .search, html[data-theme="blossom"] .field input, html[data-theme="blossom"] .field select { border-radius: 999px; }
+html[data-theme="blossom"] .drawer { background: #fffafd; --text: #3d1726; --muted: #916777; --line: #f3d8e2; --card: #fff; }
+html[data-theme="blossom"] .drawer-nav button { border-radius: 16px; }
+html[data-theme="blossom"] .drawer-nav button.active { background: #fce4ed; color: #b42367; }
+html[data-theme="blossom"] .bottom-nav { background: rgba(255, 255, 255, .96); border-top: 1px solid #f3d8e2; }
+html[data-theme="blossom"] .bottom-nav button.on { color: #ec4899; }
+html[data-theme="blossom"] .fab { background: linear-gradient(135deg, #ec4899, #fb7185); color: #fff; border-radius: 18px; }
+
+html[data-theme="cobalt"] {
+  --bg: #f5f7ff; --card: #ffffff; --card2: #edf1fb; --text: #17233d;
+  --muted: #66758f; --line: #dde5f4; --accent: #2563eb; --accent2: #06b6d4;
+  --gain: #059669; --loss: #dc2626; --warn: #d97706; --radius: 16px; --shadow: 0 10px 28px rgba(37, 99, 235, .08);
+  --font: "DP Montserrat", "Montserrat", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+}
+html[data-theme="cobalt"] body { background: linear-gradient(180deg, #eef3ff 0, #f5f7ff 220px); }
+html[data-theme="cobalt"] .topbar { background: #ffffff; border-bottom: 1px solid #dde5f4; }
+html[data-theme="cobalt"] .card { border: 1px solid #e5eaf5; border-radius: 16px; }
+html[data-theme="cobalt"] .hero { background: linear-gradient(135deg, #1d4ed8, #2563eb 58%, #06b6d4) !important; border-radius: 18px; }
+html[data-theme="cobalt"] .btn:not(.ghost):not(.danger) { background: #2563eb; color: #fff; border-radius: 10px; box-shadow: 0 8px 18px rgba(37, 99, 235, .24); }
+html[data-theme="cobalt"] .chip, html[data-theme="cobalt"] .icon-btn, html[data-theme="cobalt"] .fd-card { border-radius: 10px; }
+html[data-theme="cobalt"] .search, html[data-theme="cobalt"] .field input, html[data-theme="cobalt"] .field select { border-radius: 10px; background: #fff; }
+html[data-theme="cobalt"] .drawer { background: #eef3ff; --text: #17233d; --muted: #66758f; --line: #dde5f4; --card: #fff; }
+html[data-theme="cobalt"] .drawer-nav button { border-radius: 12px; }
+html[data-theme="cobalt"] .drawer-nav button.active { background: #2563eb; color: #fff; }
+html[data-theme="cobalt"] .drawer-nav button.active svg { fill: #fff; }
+html[data-theme="cobalt"] .bottom-nav { background: #ffffff; border-top: 1px solid #dde5f4; }
+html[data-theme="cobalt"] .bottom-nav button.on { color: #2563eb; background: #edf3ff; }
+html[data-theme="cobalt"] .fab { background: #2563eb; color: #fff; border-radius: 14px; box-shadow: 0 10px 24px rgba(37, 99, 235, .35); }
+html[data-theme="cobalt"] .sheet-head { background: #1d4ed8; color: #fff; }
+
 /* ---- preview tiles for the new kits ---- */
 .thp-atom .thp-m { background: #f2f4f5; } .thp-atom .h { background: #1c1d21; height: 34px; } .thp-atom .c { background: #26282e; top: 20px; } .thp-atom .l1, .thp-atom .l2 { background: #e2e6e8; } .thp-atom .s { background: linear-gradient(120deg, #5ff0a8, #13b3a4); border-radius: 50%; }
 .thp-gadget .thp-m { background: #f4f5f9; } .thp-gadget .h { background: #ffffff; } .thp-gadget .c { background: #0f1f3d; } .thp-gadget .l1 { background: #1aa37a; border-radius: 99px; } .thp-gadget .l2 { background: #e2e6ef; border-radius: 99px; } .thp-gadget .s { background: #f7941d; box-shadow: -26px 0 0 #a43fd0; }
+.thp-aurora .thp-m { background: #0b1021; } .thp-aurora .h { background: rgba(56,189,248,.35); } .thp-aurora .c { background: linear-gradient(135deg,#38bdf8,#a78bfa); } .thp-aurora .l1,.thp-aurora .l2 { background: #26375f; } .thp-aurora .s { background: #38bdf8; border-radius: 50%; }
+.thp-carbon .thp-m { background: #10130f; } .thp-carbon .h { background: #181c17; } .thp-carbon .c { background: #1b2118; } .thp-carbon .l1,.thp-carbon .l2 { background: #30372d; } .thp-carbon .s { background: #a3e635; border-radius: 3px; }
+.thp-blossom .thp-m { background: #fff7fa; } .thp-blossom .h { background: #fff; } .thp-blossom .c { background: linear-gradient(135deg,#ec4899,#fb7185); } .thp-blossom .l1,.thp-blossom .l2 { background: #f3d8e2; border-radius:99px; } .thp-blossom .s { background:#ec4899; border-radius:50%; }
+.thp-cobalt .thp-m { background: #f5f7ff; } .thp-cobalt .h { background: #fff; } .thp-cobalt .c { background: linear-gradient(135deg,#1d4ed8,#06b6d4); } .thp-cobalt .l1,.thp-cobalt .l2 { background: #dde5f4; } .thp-cobalt .s { background:#2563eb; border-radius:6px; }
 
 /* ---- Themes screen (2.8.0: its own menu entry, bottom bar button and quick tile) ---- */
 .themes-page .thp-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }

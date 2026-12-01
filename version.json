@@ -1,9 +1,15 @@
 {
-  "version": "2.11.2",
+  "version": "2.12.0",
   "notes": [
-    "Fix: ICICI Prudential Large Cap Fund Direct Growth (Angel One code 0P0000XWAT) was shown as ICICI Prudential Large & Mid Cap. It is now the right scheme (AMFI 120586), and holdings already saved with the wrong scheme are corrected when the app opens."
+    "Four modern theme kits: Aurora Glass, Carbon Lime, Blossom and Cobalt Paper, with distinct colours, typography, cards, buttons and menu styles."
   ],
   "history": [
+    {
+      "version": "2.12.0",
+      "notes": [
+        "Four modern theme kits: Aurora Glass (deep navy glass with cyan-violet accents), Carbon Lime (dark geometric with lime highlights), Blossom (soft pink Poppins styling) and Cobalt Paper (clean blue Montserrat styling). Each kit restyles the app shell, cards, buttons, top bar, side menu, bottom bar, sheets and quick actions."
+      ]
+    },
     {
       "version": "2.11.2",
       "notes": [
