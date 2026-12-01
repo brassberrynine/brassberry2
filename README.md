@@ -1,8 +1,11 @@
-# Dugar MarketView (web app) v2.13.2
+# Dugar MarketView (web app) v2.13.3
 
 **Dugar MarketView** · Dugar Family
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
+
+## New in 2.13.3
+- **Animated startup screen:** the rose-gold opening splash now reveals the app icon with ripples and orbit accents, staggers the title and subtitle, and draws the market graph as the app finishes loading.
 
 ## Features
 - Family portfolio across persons and sub-folders: stocks (NSE / BSE, long and short), mutual funds, FDs, PPF, EPF, NPS, gold, bonds, property, crypto.

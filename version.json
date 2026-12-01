@@ -1,6 +1,7 @@
 {
-  "version": "2.13.2",
+  "version": "2.13.3",
   "notes": [
+    "The startup splash has a richer staged animation: icon reveal, ripples, orbit accents, and an animated market graph.",
     "Menu colour can follow the selected theme or be forced dark independently.",
     "The Reminders screen and dashboard card cover FD maturities and demat accounts missing DP IDs.",
     "Downloads keeps PDF charts enabled by default and supports data-only PDFs.",
@@ -8,6 +9,13 @@
     "Mutual fund statement PDF: the Folio summary now lists folios person by person in the same order as the scheme table, and schemes without a folio number from different fund houses are no longer merged into one row."
   ],
   "history": [
+    {
+      "version": "2.13.3",
+      "notes": [
+        "Adds a richer animated startup splash with a staged logo reveal, ripples, orbit accents and an animated market graph.",
+        "Preserves tap-to-skip and reduced-motion behavior."
+      ]
+    },
     {
       "version": "2.13.2",
       "notes": [

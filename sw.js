@@ -12,8 +12,9 @@
  * 2.13.0: Settings > Theme (fonts, patterns, card styles, Harbor), laptop sidebar, 8 navigation styles; js/themeopts.js + 7 fonts.
  * 2.13.1: six more fonts (Roboto, IBM Plex Sans, Plus Jakarta Sans, Source Sans 3, Hindi-capable Mukta and Noto Sans Devanagari); MF PDF folio summary order.
  * 2.13.2: independent dark menu colour, glass-style reminders and pending DP ID tracking.
+ * 2.13.3: animated startup splash with staged logo reveal, ripples, orbit and market-line entrance.
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'fp-web-v2.13.2';
+var VERSION = 'fp-web-v2.13.3';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css',

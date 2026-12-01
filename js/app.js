@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.13.2';
+  var APP_VERSION = '2.13.3';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -580,7 +580,7 @@
   // ---------------- rose-gold market start-up splash (markup in index.html so it paints before the app loads) ----------------
   function hideSplash(now) {
     var sp = $('#splash'); if (!sp || sp.classList.contains('out')) return;
-    var t0 = window.__splashT0 || Date.now(), wait = now ? 0 : Math.max(0, 1500 - (Date.now() - t0));
+    var t0 = window.__splashT0 || Date.now(), wait = now ? 0 : Math.max(0, 1800 - (Date.now() - t0));
     clearTimeout(hideSplash._t);
     hideSplash._t = setTimeout(function () { sp.classList.add('out'); updateThemeColor(); setTimeout(function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 450); }, wait);
   }
