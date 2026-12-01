@@ -1,9 +1,17 @@
 {
-  "version": "2.11.2",
+  "version": "2.12.0",
   "notes": [
-    "Fix: ICICI Prudential Large Cap Fund Direct Growth (Angel One code 0P0000XWAT) was shown as ICICI Prudential Large & Mid Cap. It is now the right scheme (AMFI 120586), and holdings already saved with the wrong scheme are corrected when the app opens."
+    "Harbor theme: a fresh green and blue appearance with rounded cards and Poppins text.",
+    "Search shares and mutual funds beyond your portfolio from the menu or Search. See the latest available Yahoo Finance price or mfapi.in NAV and add a holding."
   ],
   "history": [
+    {
+      "version": "2.12.0",
+      "notes": [
+        "Harbor theme: a fresh green and blue appearance with rounded cards and Poppins text.",
+        "Search shares and mutual funds beyond your portfolio from the menu or Search. See the latest available Yahoo Finance price or mfapi.in NAV and add a holding."
+      ]
+    },
     {
       "version": "2.11.2",
       "notes": [

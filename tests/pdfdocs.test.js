@@ -58,16 +58,18 @@ check('person doc: bank / demat numbers masked, all asset classes', function () 
 check('MF statement: folio column, grouped by person, folio summary, totals', function () {
   var d = P.mfDoc(env, { type: 'family' }), tb = d.blocks.filter(function (b) { return b.type === 'table'; });
   var main = tb[0];
-  assert.strictEqual(main.head[1], 'Folio no.');
+  assert.strictEqual(main.head[1], 'Folio no. / broker');
   var data = main.rows.filter(function (r) { return Array.isArray(r); });
   assert.strictEqual(data.length, 3);
-  assert.deepStrictEqual(data.map(function (r) { return r[1]; }).sort(), ['12345678/90', '91234567', '—']);
+  assert.deepStrictEqual(data.map(function (r) { return r[1]; }).sort(), ['12345678/90\nIFA Planet', '91234567\nIFA Planet', '—\nAngel One']);
   assert.ok(main.rows.some(function (r) { return r.group && r.c[0] === 'Indra Devi Dugar'; }));
   assert.ok(main.rows.some(function (r) { return r.sub; }), 'person subtotal for 2 schemes');
-  var pp = data.filter(function (r) { return r[1] === '12345678/90'; })[0];
+  var pp = data.filter(function (r) { return r[1] === '12345678/90\nIFA Planet'; })[0];
   assert.strictEqual(pp[6].t, '₹35,360'); assert.strictEqual(pp[7].tone, 'gain'); assert.ok(/%$/.test(pp[9].t), 'XIRR shown');
   assert.ok(/Total · 3 schemes/.test(main.foot[0]));
   var folio = tb[1]; assert.strictEqual(folio.head[1], 'Folio no.'); assert.ok(folio.rows.some(function (r) { return r[1] === 'Not recorded'; }));
+  var platforms = tb[2]; assert.strictEqual(platforms.head[0], 'Broker / platform');
+  assert.deepStrictEqual(platforms.rows.map(function (r) { return [r[0], r[2]]; }).sort(), [['Angel One', '1'], ['IFA Planet', '2']]);
   assert.ok(/1 scheme\(s\) have no folio/.test(flat(d)));
 });
 check('FD statement: bank, FD no, holder, nominee, maturity, status, renewal; redeemed listed apart', function () {

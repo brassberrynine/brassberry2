@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.11.2';
+  var APP_VERSION = '2.12.0';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
   var WEB = !(Bridge && Bridge.httpGet) && !!window.WebNet;
@@ -507,7 +507,8 @@
     // 2.8.0: Atom (fintech kit: charcoal header band, white rounded cards, mint-to-teal accents, Poppins) and
     // Gadget (shop kit: deep navy panels, white cards, green buttons, orange / purple icon chips, pill inputs, Montserrat)
     ['atom', 'Atom', false, '#1c1d21', ['#f2f4f5', '#2fd6a0', '#13b3a4']],
-    ['gadget', 'Gadget', false, '#ffffff', ['#f4f5f9', '#0f1f3d', '#1aa37a']]
+    ['gadget', 'Gadget', false, '#ffffff', ['#f4f5f9', '#0f1f3d', '#1aa37a']],
+    ['harbor', 'Harbor', false, '#f4f7f6', ['#f4f7f6', '#12665d', '#2856a3']]
   ];
   var FX3D = ['neon3d', 'dialglow', 'lav3d'];
   function themeInfo(id) { return THEMES.filter(function (t) { return t[0] === id; })[0] || THEMES[0]; }
@@ -5790,7 +5791,7 @@
   }
 
   // ================= 2.7.9: Themes section (Menu › Themes and the top of Settings) =================
-  var THEME_KITS = [['auto', 'Default', 'Classic look, light or dark with your phone'], ['mint', 'Mint', 'Light fintech: mint-to-teal cards, charcoal top bar'], ['navy', 'Midnight', 'Navy side menu, green cards, orange chips'], ['atom', 'Atom', 'Charcoal top, white rounded cards, mint-to-teal buttons'], ['gadget', 'Gadget', 'Navy panels, green buttons, orange & purple icon chips']];
+  var THEME_KITS = [['auto', 'Default', 'Classic look, light or dark with your phone'], ['harbor', 'Harbor', 'Fresh green and blue, soft cards and Poppins text'], ['mint', 'Mint', 'Light fintech: mint-to-teal cards, charcoal top bar'], ['navy', 'Midnight', 'Navy side menu, green cards, orange chips'], ['atom', 'Atom', 'Charcoal top, white rounded cards, mint-to-teal buttons'], ['gadget', 'Gadget', 'Navy panels, green buttons, orange & purple icon chips']];
   function themesPickerHtml() {
     var cur = S.settings.theme || 'auto';
     return '<div class="thp-grid">' + THEME_KITS.map(function (k) {
@@ -5806,7 +5807,7 @@
     var cur = S.settings.theme || 'auto', ti = themeInfo(cur), sw = ti[4];
     var x = '<div class="themes-page">';
     x += '<div class="card"><div class="th-now"><span class="th-sw" style="background:linear-gradient(135deg,' + sw[1] + ',' + sw[2] + ')"></span><div class="grow"><small class="muted">Theme now</small><div style="font-weight:800;font-size:17px">' + esc(cur === 'auto' ? 'Default' : ti[1]) + '</div></div><button type="button" class="btn sm ghost" id="thLayout">Layout…</button></div>' +
-      '<p class="hint" style="margin-bottom:0">Tap a theme: it changes the background, cards, fonts, buttons, icons, the top bar, the side menu and the bottom bar at once. Saved on this device. <b>New in 2.8.0:</b> Atom and Gadget.</p></div>';
+      '<p class="hint" style="margin-bottom:0">Tap a theme to change the app’s appearance. Your choice is saved on this device.</p></div>';
     x += '<div class="card"><h3>Theme kits</h3>' + themesPickerHtml() + '</div>';
     x += '<div class="card"><h3>More colour themes</h3><div class="theme-grid" id="thAll">' + THEMES.filter(function (t) { return !THEME_KITS.some(function (k) { return k[0] === t[0]; }); }).map(function (t) {
       var w = t[4];
@@ -5916,8 +5917,9 @@
     document.body.classList.remove('sp-open'); if (S.settings.sidePanel) renderSidePanel();
     var idx = GSearch.build(S, { dests: searchDests(), folderLabel: function (m) { return folderLabel(m); }, platform: function (h, m) { return C.mfPlatform(h, m); } });
     openSheet('Search', function (body, entry) {
-      body.innerHTML = '<div class="gs-box"><span class="gs-mag" aria-hidden="true">🔍</span><input type="search" id="gsq" class="gs-q" placeholder="Stocks, funds, FDs, people, reports…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search everything" value="' + esc(q0 || '') + '"></div><div id="gsr" class="gs-res"></div>';
+      body.innerHTML = '<div class="gs-box"><span class="gs-mag" aria-hidden="true">🔍</span><input type="search" id="gsq" class="gs-q" placeholder="Stocks, funds, FDs, people, reports…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search everything" value="' + esc(q0 || '') + '"></div><button type="button" class="market-link" id="gsMarket"><span>📈</span><span><b>Search the market</b><small>Find shares and mutual funds beyond your portfolio</small></span><span aria-hidden="true">→</span></button><div id="gsr" class="gs-res"></div>';
       var q = $('#gsq', body), res = $('#gsr', body), cur = [];
+      $('#gsMarket', body).onclick = function () { var v = q.value.trim(); closeEntry(entry); openMarketSearch(v); };
       function item(e, i) { return '<button type="button" class="gs-item" data-gi="' + i + '"><span class="gs-ic">' + e.icon + '</span><span class="grow"><b>' + esc(e.label) + '</b><small>' + esc(e.sub || '') + '</small></span><span class="gs-k">' + esc(GSearch.KIND_LABEL[e.kind].replace(/ &.*$/, '')) + '</span></button>'; }
       function draw() {
         var v = q.value.trim();
@@ -5954,6 +5956,76 @@
     var h = S.holdings.filter(function (x) { return x.id === e.id; })[0]; if (!h) return;
     if (h.type === 'fd') { setTab('fds'); return openForm('fd', h); }
     openHolding(e.id);
+  }
+  // Market discovery is separate from the local portfolio index. Each provider may fail independently.
+  function openMarketSearch(initial) {
+    if (drawerIsOverlay()) closeDrawer();
+    openSheet('Search the market', function (body, entry) {
+      body.innerHTML = '<p class="hint">Find NSE / BSE shares and Indian mutual fund schemes. Search uses Yahoo Finance and mfapi.in.</p><form id="marketForm" class="market-form"><input type="search" id="marketQuery" aria-label="Company, symbol or fund" placeholder="Company, symbol or fund name" autocomplete="off" value="' + esc(initial || '') + '"><button class="btn" type="submit">Search</button></form><div id="marketResults" aria-live="polite"><p class="hint">Enter at least two characters to search.</p></div>';
+      var input = $('#marketQuery', body), out = $('#marketResults', body), seq = 0;
+      entry.onClose = function () { seq++; };
+      function run() {
+        var q = input.value.trim(), my = ++seq;
+        if (q.length < 2) { out.innerHTML = '<p class="hint">Enter at least two characters to search.</p>'; return; }
+        out.innerHTML = '<p class="hint">Searching shares and funds…</p>';
+        var stocks = yahoo('/v1/finance/search?q=' + encodeURIComponent(q) + '&quotesCount=20&newsCount=0&lang=en-IN&region=IN').then(function (t) {
+          return C.parseYahooSearch(t).filter(function (x) { return /\.(NS|BO)$/.test(x.yahoo) && (x.type === 'EQUITY' || x.type === 'ETF'); });
+        });
+        var funds = httpGet('https://api.mfapi.in/mf/search?q=' + encodeURIComponent(q)).then(function (t) {
+          var v = JSON.parse(t); if (!Array.isArray(v)) throw new Error('Invalid fund search response');
+          return v.filter(function (x) { return x.schemeCode && x.schemeName; }).slice(0, 20);
+        });
+        var groups = [{ loading: true }, { loading: true }];
+        function drawResults() {
+          if (my !== seq) return;
+          function section(title, group, kind) {
+            if (group.loading) return '<div class="gs-h">' + title + '</div><p class="hint">Searching…</p>';
+            if (group.failed) return '<div class="gs-h">' + title + '</div><p class="hint loss">Search unavailable. Please try again or check your data connection.</p>';
+            if (!group.items.length) return '<div class="gs-h">' + title + '</div><p class="hint">No results.</p>';
+            return '<div class="gs-h">' + title + '</div>' + group.items.map(function (item, i) {
+              var name = kind === 'stock' ? item.name : item.schemeName, sub = kind === 'stock' ? item.yahoo + ' · ' + item.exchange : 'AMFI ' + item.schemeCode;
+              return '<button type="button" class="market-result" data-kind="' + kind + '" data-index="' + i + '"><span class="market-result-icon">' + (kind === 'stock' ? '↗' : '◈') + '</span><span><b>' + esc(name) + '</b><small>' + esc(sub) + '</small></span><span aria-hidden="true">›</span></button>';
+            }).join('');
+          }
+          out.innerHTML = section('Shares · Yahoo Finance', groups[0], 'stock') + section('Mutual funds · mfapi.in', groups[1], 'mf');
+          $$('[data-kind]', out).forEach(function (b) { b.onclick = function () { var kind = b.getAttribute('data-kind'), group = groups[kind === 'stock' ? 0 : 1]; openMarketDetail(kind, group.items[+b.getAttribute('data-index')]); }; });
+        }
+        drawResults();
+        [stocks, funds].forEach(function (request, i) { request.then(function (v) { groups[i] = { items: v }; drawResults(); }, function () { groups[i] = { failed: true }; drawResults(); }); });
+      }
+      input.oninput = function () { seq++; out.innerHTML = '<p class="hint">Press Search to find shares and funds.</p>'; };
+      $('#marketForm', body).onsubmit = function (e) { e.preventDefault(); run(); };
+      if (initial && initial.trim().length >= 2) run();
+      setTimeout(function () { try { input.focus(); } catch (e) { } }, 80);
+    }, '', { size: 'wide' });
+  }
+  function openMarketDetail(kind, item) {
+    openSheet(kind === 'stock' ? 'Share details' : 'Fund details', function (body, entry) {
+      var name = kind === 'stock' ? item.name : item.schemeName;
+      var code = kind === 'stock' ? item.yahoo : String(item.schemeCode), seq = 0;
+      body.innerHTML = '<div class="market-detail"><small>' + (kind === 'stock' ? 'SHARE · ' : 'MUTUAL FUND · AMFI ') + esc(code) + '</small><h2>' + esc(name) + '</h2><div id="marketPrice" aria-live="polite"></div><div class="market-actions"><button type="button" class="btn" id="marketAdd">Add to portfolio</button><button type="button" class="btn ghost" id="marketRefresh">Refresh price</button></div><p class="hint">' + (kind === 'stock' ? 'Yahoo Finance quotes may be delayed. Prices are not guaranteed to be real time.' : 'NAV is published periodically and is not a live market price.') + ' Adding opens a form so you can enter your own holding details.</p></div>';
+      entry.onClose = function () { seq++; };
+      function refresh() {
+        var my = ++seq, out = $('#marketPrice', body); out.innerHTML = '<p class="hint">Loading ' + (kind === 'stock' ? 'price' : 'NAV') + '…</p>';
+        (kind === 'stock' ? fetchQuote(code) : fetchNav(code)).then(function (v) {
+          if (my !== seq) return;
+          var price = kind === 'stock' ? v.price : v.nav;
+          if (!(typeof price === 'number' && isFinite(price) && price > 0)) throw new Error('Price unavailable');
+          saveCache();
+          var source = kind === 'stock' ? ((srcLabel(v) || 'Yahoo Finance') + ' IST') : ('mfapi.in · ' + (v.date || 'date unavailable'));
+          out.innerHTML = '<div class="market-price"><small>' + (kind === 'stock' ? 'LATEST AVAILABLE PRICE' : 'LATEST NAV') + '</small><strong>' + C.fmtINR(price, kind === 'stock' ? 2 : 4) + '</strong><span>' + esc(source) + '</span></div>';
+        }).catch(function () { if (my === seq) out.innerHTML = '<p class="hint loss">Price unavailable. Check your connection and try again.</p>'; });
+      }
+      $('#marketRefresh', body).onclick = refresh;
+      $('#marketAdd', body).onclick = function () {
+        var draft = { id: C.uid(), type: kind, memberId: defaultFolderId(), source: 'Manual', name: name };
+        if (kind === 'stock') { draft.symbol = item.symbol; draft.exchange = /\.BO$/.test(item.yahoo) ? 'BSE' : 'NSE'; }
+        else draft.schemeCode = code;
+        while (sheetStack.length) closeTop();
+        openForm(kind, draft, { isNew: true });
+      };
+      refresh();
+    }, '', { size: 'form' });
   }
   function spItems() {
     var l = Array.isArray(S.settings.sidePanelItems) ? S.settings.sidePanelItems.slice(0, SP_SLOTS) : [];
@@ -6446,6 +6518,7 @@
     $('#memberChip').onclick = chooseMember;
     var bs = $('#btnSearch'); if (bs) bs.onclick = function () { openGlobalSearch(); };
     var dsr = $('#drawerSearch'); if (dsr) dsr.onclick = function () { openGlobalSearch(); };
+    var dmk = $('#drawerMarket'); if (dmk) dmk.onclick = function () { openMarketSearch(); };
     document.addEventListener('keydown', function (e) { var t = e.target, typing = t && (/^(input|textarea|select)$/i.test(t.tagName) || t.isContentEditable); if (appLocked) return; if (((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) || (e.key === '/' && !typing && !sheetStack.length)) { e.preventDefault(); openGlobalSearch(); } });
     if (window.matchMedia) { var mq = window.matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', applyTheme); }
     setupPTR();
