@@ -1,9 +1,16 @@
 {
-  "version": "2.12.3",
+  "version": "2.12.4",
   "notes": [
-    "Dugar MarketView adds a full-screen rose-gold opening and a separate Stock Analysis menu with an educational guide and live technical indicators."
+    "Fixes clipped side-menu content: the drawer now scrolls fully, menu labels wrap instead of truncating, and the permanent desktop sidebar keeps its configured width."
   ],
   "history": [
+    {
+      "version": "2.12.4",
+      "notes": [
+        "Fixes side-menu clipping on mobile by allowing the full drawer contents to scroll and preventing navigation labels from being cut off.",
+        "Preserves the configured sidebar width on desktop."
+      ]
+    },
     {
       "version": "2.12.3",
       "notes": [

@@ -2018,9 +2018,14 @@ html body .side-panel .sp-edit { min-width: 48px; min-height: 44px; font-size: 1
 }
 
 /* Multi-pattern mobile navigation: grid/list drawer, quick overflow, floating tabs and softer sheets. */
-.drawer { width: min(88vw, 360px); border-right: 1px solid var(--line); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 5%, var(--card)), var(--card) 180px); }
+.drawer { width: min(88vw, 360px); min-height: 0; overflow-x: hidden; overflow-y: auto; border-right: 1px solid var(--line); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 5%, var(--card)), var(--card) 180px); }
+.drawer > .side-brand, .drawer > .drawer-search, .drawer > .drawer-scope, .drawer > .drawer-menu-head, .drawer > .drawer-foot { flex-shrink: 0; }
 .side-brand { padding: 8px 6px 16px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
 .drawer-nav button { border-radius: 14px; transition: background .16s, color .16s, transform .16s; }
+.drawer-nav { flex: 0 0 auto; min-width: 0; }
+.drawer-nav > button { flex-shrink: 0; }
+.drawer-nav:not(.grid-mode) > button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.drawer-nav > button .nav-new { flex-shrink: 0; }
 .drawer-nav button.active { background: color-mix(in srgb, var(--accent) 12%, var(--card)); color: var(--accent); }
 .drawer-nav button.active svg { fill: var(--accent); }
 .drawer-nav button:hover { background: var(--card2); }
@@ -2032,7 +2037,7 @@ html body .side-panel .sp-edit { min-width: 48px; min-height: 44px; font-size: 1
 .drawer-nav.grid-mode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .drawer-nav.grid-mode > button { position: relative; min-width: 0; min-height: 82px; flex-direction: column; justify-content: center; gap: 6px; padding: 10px 6px; border: 1px solid var(--line); border-radius: 16px; background: var(--card2); text-align: center; }
 .drawer-nav.grid-mode > button svg { width: 24px; height: 24px; }
-.drawer-nav.grid-mode > button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.drawer-nav.grid-mode > button span { max-width: 100%; white-space: normal; overflow-wrap: anywhere; font-size: 12px; line-height: 1.2; }
 .drawer-nav.grid-mode > button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--card)); color: var(--accent); }
 .drawer-nav.grid-mode > button .nav-new { position: absolute; top: 4px; right: 4px; margin: 0; font-size: 8px; }
 .drawer-nav.grid-mode > .drawer-rp { grid-column: 1 / -1; }
@@ -2059,6 +2064,9 @@ html body .side-panel .sp-edit { min-width: 48px; min-height: 44px; font-size: 1
   .sheet { border-radius: 24px; }
   .modal { border-bottom: 1px solid color-mix(in srgb, var(--accent) 14%, var(--line)); border-radius: 24px; }
   .bottom-nav { left: 50% !important; right: auto !important; width: min(660px, calc(100vw - 32px)); transform: translateX(-50%); }
+}
+@media (min-width: 1000px) {
+  body:not(.layout-grid) .drawer { width: var(--side-w); }
 }
 @media (prefers-reduced-transparency: reduce) {
   .bottom-nav, .overflow-menu, .sheet-wrap, .modal-bg { -webkit-backdrop-filter: none; backdrop-filter: none; }

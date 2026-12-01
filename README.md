@@ -1,4 +1,4 @@
-# Dugar MarketView (web app) v2.12.3
+# Dugar MarketView (web app) v2.12.4
 
 **Dugar MarketView** · Dugar Family
 
@@ -14,6 +14,9 @@ Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all dat
 - **New in 2.7.9:** Reports › *New listings* (stocks you hold that listed in the last 12 months: listing date, approx. listing price = first month close, 1-month return, return since listing, your return).
 - **New in 2.7.9:** *Not trading* virtual folder (Reports, Menu, side menu): stocks with no price found, no trade for 90 days or zero volume for 3 months, with the reason; optional move into a real "Not trading" sub-folder (Undo kept) and a manual value per share.
 - **New in 2.7.9:** *Themes* section (Menu › Themes, top of Settings) with *Mint* and *Midnight* theme kits; optional 5-slot *Side panel* of shortcuts (Menu › Side panel); folder and person rows on Home tinted green / red by overall return (Heat data style).
+
+## New in 2.12.4
+- **Side menu clipping fix:** the full menu can scroll on smaller screens, long labels wrap instead of being cut off, and the desktop sidebar keeps its configured width.
 
 ## New in 2.12.3
 - **Rose-gold market opening:** a full-screen rose-gold launch screen with a rising market chart, branded **Dugar MarketView** and **Dugar Family**. The app’s home banner, menus, install details and browser/PWA names use the refreshed brand.
