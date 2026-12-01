@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.12.7';
+  var APP_VERSION = '2.13.2';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -554,7 +554,7 @@
     var b = document.body, cur = layoutName();
     LAYOUTS.forEach(function (l) { b.classList.toggle('layout-' + l[0], l[0] === cur); });
     applyMenuLayout();
-    try { localStorage.setItem('fp_ui_hint', JSON.stringify({ dark: document.documentElement.classList.contains('dark'), theme: document.documentElement.getAttribute('data-theme') || '', layout: cur })); } catch (e) { }
+    try { localStorage.setItem('fp_ui_hint', JSON.stringify({ dark: document.documentElement.classList.contains('dark'), theme: document.documentElement.getAttribute('data-theme') || '', layout: cur, menuDark: S.settings.menuColor === 'dark' })); } catch (e) { }
     if (cur !== 'grid' && isWide()) closeDrawer();
     syncBottomNav();
     setTimeout(measureBottomNav, 60);
@@ -562,7 +562,7 @@
   function syncBottomNav() {
     $$('#bottomNav [data-bn]').forEach(function (b) { var on = b.getAttribute('data-bn') === tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   }
-  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['stockanalysis', '📊', 'Stock analysis'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['downloads', '⬇️', 'Downloads'], ['news', '📰', 'News'], ['import', '📥', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
+  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['stockanalysis', '📊', 'Stock analysis'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['downloads', '⬇️', 'Downloads'], ['reminders', '⏰', 'Reminders'], ['news', '📰', 'News'], ['import', '📥', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
   function quickTilesHtml() {
     return '<div class="qtiles span2">' + QUICK_TILES.map(function (q) { return '<button type="button" class="qtile" data-qt="' + q[0] + '"><span class="qi">' + q[1] + '</span><span>' + esc(q[2]) + '</span></button>'; }).join('') + '</div>';
   }
@@ -593,7 +593,8 @@
     if (Bridge && Bridge.setStatusBar) try { Bridge.setStatusBar(dark); } catch (e) { }
     var splash = $('#splash');
     if (!splash || splash.classList.contains('out')) updateThemeColor();
-    if (S) try { localStorage.setItem('fp_ui_hint', JSON.stringify({ dark: dark, theme: document.documentElement.getAttribute('data-theme') || '', layout: layoutName() })); } catch (e) { }
+    document.documentElement.classList.toggle('menu-dark', S.settings.menuColor === 'dark');
+    if (S) try { localStorage.setItem('fp_ui_hint', JSON.stringify({ dark: dark, theme: document.documentElement.getAttribute('data-theme') || '', layout: layoutName(), menuDark: S.settings.menuColor === 'dark' })); } catch (e) { }
     setTimeout(measureBottomNav, 60); // icon tiles make the bottom bar taller in some themes
   }
   function ctx() { return { quotes: CACHE.quotes, navs: CACHE.navs }; }
@@ -604,7 +605,7 @@
   var CLASS_ICON = { stock: '📈', mf: '🧺', fd: '🏦', ppf: '🛡️', epf: '🏢', nps: '👴', gold: '🪙', bond: '📜', realestate: '🏠', crypto: '₿', other: '💼' };
 
   function updateHeader() {
-    var titles = { dashboard: APP_NAME, stocks: 'Stocks', stockanalysis: 'Stock analysis', mfs: 'Mutual funds', fds: 'Fixed deposits', holdings: 'Holdings', reports: 'Reports', news: 'News', import: 'Import', settings: 'Settings', family: 'Family', analysis: 'Analysis', profiles: 'Profiles', docs: 'Documents', apikeys: 'API keys & live data', themes: 'Themes', downloads: 'Downloads' };
+    var titles = { dashboard: APP_NAME, stocks: 'Stocks', stockanalysis: 'Stock analysis', mfs: 'Mutual funds', fds: 'Fixed deposits', holdings: 'Holdings', reports: 'Reports', news: 'News', import: 'Import', settings: 'Settings', family: 'Family', analysis: 'Analysis', profiles: 'Profiles', docs: 'Documents', apikeys: 'API keys & live data', themes: 'Themes', downloads: 'Downloads', reminders: 'Reminders' };
     $('#tbTitle').textContent = titles[tab] || APP_NAME;
     var tbs = $('#tbSub'); if (tbs) tbs.hidden = tab !== 'dashboard';
     document.body.classList.toggle('on-home', tab === 'dashboard');
@@ -636,6 +637,7 @@
     else if (tab === 'apikeys') renderApiKeys(main);
     else if (tab === 'themes') renderThemesTab(main);
     else if (tab === 'downloads') renderDownloads(main);
+    else if (tab === 'reminders') renderReminders(main);
     else renderSettings(main);
     syncFab();
     if (keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
@@ -953,7 +955,6 @@
     $$('[data-topid]', el).forEach(function (n) { n.onclick = function () { openHolding(n.getAttribute('data-topid')); }; });
     $$('[data-act="unpriced"]', el).forEach(function (n) { n.onclick = showUnpriced; });
     $$('[data-act="reports"]', el).forEach(function (n) { n.onclick = function () { setTab('reports'); }; });
-    $$('[data-act="remset"]', el).forEach(function (n) { n.onclick = openReminderSettings; });
     $$('[data-qt]', el).forEach(function (n) { n.onclick = function () { setTab(n.getAttribute('data-qt')); }; });
     $$('[data-kpi]', el).forEach(function (n) {
       var go = function () {
@@ -1726,6 +1727,9 @@
     $$('[data-member]', el).forEach(function (n) { n.onclick = function () { setScope('folder', n.getAttribute('data-member')); }; });
     $$('[data-act="add"]', el).forEach(function (n) { n.onclick = chooseAddType; });
     bindFdActs(el);
+    $$('[data-act="remset"]', el).forEach(function (n) { n.onclick = openReminderSettings; });
+    $$('[data-act="openreminders"]', el).forEach(function (n) { n.onclick = function () { setTab('reminders'); }; });
+    bindDpReminderActions(el);
     $$('[data-act="goimport"]', el).forEach(function (n) { n.onclick = function () { setTab('import'); }; });
     $$('[data-empty-journey]', el).forEach(function (n) { n.onclick = function () { startEmptyJourney(n.getAttribute('data-empty-journey')); }; });
   }
@@ -3086,7 +3090,7 @@
       ['install', '⬇', 'Install app', isStandalone() ? 'Installed' : 'Phone home screen or PC app'],
       ['about', 'ℹ️', 'About', APP_NAME + ' ' + APP_VERSION]
     ];
-    var x = '<div class="card set-themes"><div class="row between"><h3 style="margin:0">🎨 Themes</h3><button type="button" class="btn sm ghost" id="setThMore">All themes ›</button></div><div class="mt">' + themesPickerHtml() + '</div></div>';
+    var x = '<div class="card set-themes"><div class="row between"><h3 style="margin:0">🎨 Themes</h3><button type="button" class="btn sm ghost" id="setThMore">All themes ›</button></div><div class="mt">' + themesPickerHtml() + '</div>' + menuColorPickerHtml() + '</div>';
     x += '<div class="card menu-list">' + rows.map(function (r) {
       var pd = SET_DEST[r[0]];
       return '<button type="button" class="menu-row" data-set="' + r[0] + '"><span class="mr-ic">' + r[1] + '</span><span class="grow"><b>' + esc(r[2]) + '</b><small>' + esc(r[3]) + '</small></span>' + (pd ? pinHtml(pd) : '') + '<span class="muted">›</span></button>';
@@ -3096,6 +3100,7 @@
     el.innerHTML = x;
     bindPins(el);
     bindThemesPicker(el, function () { render(true); });
+    bindMenuColorPicker(el, function () { render(true); });
     $('#setThMore', el).onclick = function () { setTab('themes'); };
     $$('[data-set]', el).forEach(function (b) {
       b.onclick = function () {
@@ -3145,6 +3150,7 @@
           var sw = t[4];
           return '<button type="button" data-v="' + t[0] + '" class="theme-opt' + (cur === t[0] ? ' on' : '') + '"><span class="th-prev" style="background:' + sw[0] + '"><i style="background:linear-gradient(135deg,' + sw[1] + ',' + sw[2] + ')"></i></span><span>' + esc(t[1]) + '</span></button>';
         }).join('') + '</div><div class="hint"><b>New in 2.12.0:</b> Aurora Glass (deep glass navy), Carbon Lime (dark geometric), Blossom (soft pink) and Cobalt Paper (clean blue). <b>2.8.0:</b> Atom and Gadget. 2.7.9: Mint and Midnight. 2.7: Neon 3D Dark, Dial Glow and Lavender 3D. “Classic” follows your phone’s light or dark appearance. Saved on this device.</div></div>';
+        x += menuColorPickerHtml();
         x += '<div class="field"><label>Back button</label><div class="card soft yn-note">🚪 Back closes popups and returns to the previous screen. On the Home dashboard it always asks <b>“Exit ' + APP_NAME + '?”</b> with <b>Yes</b> / <b>No</b> (also in the installed app). Menu › Exit app asks the same.</div></div>';
         var ds = S.settings.dataStyle === 'column' ? 'column' : 'heat';
         x += '<div class="field"><label>Data style (whole app)</label><div class="style-pick" id="dsSeg"><button type="button" data-v="heat" class="opt-card ds-opt' + (ds === 'heat' ? ' on' : '') + '"><span class="ds-prev ds-heat"><i></i><i></i><i></i><i></i><i></i></span><b>🔥 Heat</b><small>Heatmap tiles and cells coloured by % change</small></button><button type="button" data-v="column" class="opt-card ds-opt' + (ds === 'column' ? ' on' : '') + '"><span class="ds-prev ds-col"><i></i><i></i><i></i><i></i><i></i></span><b>📊 Column</b><small>Column / bar charts and plain columnar tables</small></button></div><div class="hint">Every screen follows this: dashboard, holdings, stocks, sectors, indices, advances / declines, family, and single person or folder views. A toggle on a screen changes only that screen until you reopen the app.</div></div>';
@@ -3153,6 +3159,7 @@
         body.innerHTML = x;
         $$('#navLayoutSeg button', body).forEach(function (b) { b.onclick = function () { S.settings.menuLayout = b.getAttribute('data-nav-layout'); save(); applyMenuLayout(); draw(); render(true); toast(menuLayoutInfo(S.settings.menuLayout)[1] + ' navigation'); }; });
         $$('#themeSeg button', body).forEach(function (b) { b.onclick = function () { S.settings.theme = b.getAttribute('data-v'); save(); applyTheme(); draw(); }; });
+        bindMenuColorPicker(body, draw);
         $$('#layoutSeg button', body).forEach(function (b) { b.onclick = function () { S.settings.layout = b.getAttribute('data-v'); save(); applyLayout(); draw(); render(true); toast(layoutInfo(S.settings.layout)[1] + ' layout'); }; });
         $$('#dsSeg button', body).forEach(function (b) { b.onclick = function () { S.settings.dataStyle = b.getAttribute('data-v'); styleOverride = {}; save(); applyDataStyle(); draw(); render(true); toast((S.settings.dataStyle === 'column' ? 'Column' : 'Heat') + ' style everywhere'); }; });
         $('#autoRf', body).onchange = function () { S.settings.autoRefresh = this.checked; save(); };
@@ -4894,12 +4901,51 @@
     return allFdRows().filter(function (r) { var f = r.m.fd; return (!f.matured && f.daysLeft <= maxD) || (f.matured && now - f.maturityDate < 10 * DAYMS); })
       .sort(function (a, b) { return a.m.fd.maturityDate - b.m.fd.maturityDate; });
   }
+  function dpPendingFolders() {
+    var hasStocks = {};
+    S.holdings.forEach(function (h) { if (h.type === 'stock') hasStocks[h.memberId] = true; });
+    return S.members.filter(function (m) { return needsDemat(m) && !m.dpId && (hasStocks[m.id] || m.kind === 'demat'); });
+  }
+  function dpReminderRowsHtml(folders) {
+    return folders.map(function (m) {
+      var p = person(m.personId);
+      return '<div class="list-item"><div class="avatar">🆔</div><div class="grow"><div class="li-title">' + esc(folderLabel(m, p)) + '</div><div class="li-sub">' + esc(p ? p.name : 'Unassigned') + (m.broker ? ' · ' + esc(brokerShort(m.broker)) : '') + ' · DP ID not added</div></div><button type="button" class="btn sm ghost" data-dpremind-edit="' + esc(m.id) + '">Add DP ID</button></div>';
+    }).join('');
+  }
+  function bindDpReminderActions(root) {
+    $$('[data-dpremind-edit]', root).forEach(function (b) { b.onclick = function () { editSubFolder(b.getAttribute('data-dpremind-edit')); }; });
+  }
   function reminderCardHtml() {
-    var due = dueFds(); if (!due.length) return '';
-    return '<div class="card span2 rem-card"><h3>⏰ FD maturity reminders <span class="muted small">next ' + Math.max.apply(null, remCfg().days) + ' days</span></h3>' + due.map(function (r) {
+    var due = dueFds(), pending = dpPendingFolders(); if (!due.length && !pending.length) return '';
+    var x = '<div class="card span2 rem-card reminder-glass"><h3>⏰ Reminders</h3>';
+    if (due.length) x += '<div class="section-title">FD maturity · next ' + Math.max.apply(null, remCfg().days.concat([0])) + ' days</div>' + due.map(function (r) {
       var f = r.m.fd, p = person((member(r.memberId) || {}).personId);
       return '<div class="list-item" data-id="' + esc(r.id) + '"><div class="rem-d ' + (f.matured ? 'past' : (f.daysLeft <= 7 ? 'soon' : '')) + '"><b>' + (f.matured ? '✓' : f.daysLeft) + '</b><span>' + (f.matured ? 'matured' : (f.daysLeft === 1 ? 'day' : 'days')) + '</span></div><div class="grow"><div class="li-title">' + esc(r.name) + (r.h.fdNo ? ' · ' + esc(r.h.fdNo) : '') + '</div><div class="li-sub">' + esc(p ? p.name : r.member) + ' · ' + C.fmtDate(f.maturityDate) + '</div></div><div class="li-right"><b>' + C.fmtINR(r.h.maturityAmount || f.maturity, 0) + '</b><span class="muted">' + (+r.h.rate || 0) + '%</span></div></div>';
-    }).join('') + '<button type="button" class="btn ghost sm" data-act="remset">Reminder settings ›</button></div>';
+    }).join('');
+    if (pending.length) x += '<div class="section-title">DP ID pending · ' + pending.length + '</div>' + dpReminderRowsHtml(pending);
+    x += '<div class="row gap wrap mt"><button type="button" class="btn ghost sm" data-act="openreminders">All reminders ›</button>' + (due.length ? '<button type="button" class="btn ghost sm" data-act="remset">FD reminder settings ›</button>' : '') + '</div></div>';
+    return x;
+  }
+  function renderReminders(el) {
+    var due = dueFds(), pending = dpPendingFolders();
+    var dueIds = {}; due.forEach(function (r) { dueIds[r.id] = true; });
+    var upcoming = allFdRows().filter(function (r) { return !r.m.fd.matured && !dueIds[r.id]; }).sort(function (a, b) { return a.m.fd.maturityDate - b.m.fd.maturityDate; }).slice(0, 20);
+    var x = '<div class="card reminder-glass"><div class="row between"><div><h2 style="margin:0">⏰ Reminders</h2><div class="hint">FD maturities and demat details that still need attention.</div></div><button type="button" class="btn sm ghost" data-rem-settings>FD settings</button></div></div>';
+    x += '<details class="card rem-group reminder-glass" open><summary><span>FD maturity</span><b>' + due.length + ' due</b></summary>';
+    if (due.length) x += due.map(function (r) {
+      var f = r.m.fd, p = person((member(r.memberId) || {}).personId);
+      return '<div class="list-item" data-id="' + esc(r.id) + '"><div class="rem-d ' + (f.matured ? 'past' : (f.daysLeft <= 7 ? 'soon' : '')) + '"><b>' + (f.matured ? '✓' : f.daysLeft) + '</b><span>' + (f.matured ? 'matured' : (f.daysLeft === 1 ? 'day' : 'days')) + '</span></div><div class="grow"><div class="li-title">' + esc(r.name) + (r.h.fdNo ? ' · ' + esc(r.h.fdNo) : '') + '</div><div class="li-sub">' + esc(p ? p.name : r.member) + ' · ' + C.fmtDate(f.maturityDate) + '</div></div><div class="li-right"><b>' + C.fmtINR(r.h.maturityAmount || f.maturity, 0) + '</b></div></div>';
+    }).join('');
+    else x += '<p class="muted small">No FD maturities currently due.</p>';
+    x += '<div class="section-title">Upcoming maturities</div>' + (upcoming.length ? upcoming.map(function (r) {
+      return '<div class="list-item" data-id="' + esc(r.id) + '"><div class="grow"><div class="li-title">' + esc(r.name) + '</div><div class="li-sub">' + esc(r.member) + ' · ' + C.fmtDate(r.m.fd.maturityDate) + '</div></div><div class="li-right"><b>' + r.m.fd.daysLeft + ' days</b></div></div>';
+    }).join('') : '<div class="muted small">No upcoming FD maturities with reminders enabled.</div>') + '</details>';
+    x += '<details class="card rem-group reminder-glass" open><summary><span>DP ID pending</span><b>' + pending.length + '</b></summary>' +
+      (pending.length ? dpReminderRowsHtml(pending) : '<p class="muted small">No demat accounts are missing a DP ID.</p>') + '</details>';
+    el.innerHTML = x;
+    $$('[data-rem-settings]', el).forEach(function (b) { b.onclick = openReminderSettings; });
+    $$('[data-id]', el).forEach(function (b) { b.onclick = function () { openHolding(b.getAttribute('data-id')); }; });
+    bindDpReminderActions(el);
   }
   function notifyDueFds() {
     var cfg = remCfg(); if (!cfg.on || !cfg.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
@@ -6069,18 +6115,33 @@
   function bindThemesPicker(root, after) {
     $$('[data-thk]', root).forEach(function (b) { b.onclick = function () { S.settings.theme = b.getAttribute('data-thk'); save(); applyTheme(); toast(themeInfo(S.settings.theme)[0] === 'auto' ? 'Default theme' : themeInfo(S.settings.theme)[1] + ' theme'); if (after) after(); }; });
   }
+  function menuColorPickerHtml() {
+    var cur = S.settings.menuColor === 'dark' ? 'dark' : 'default';
+    return '<div class="field menu-color-field"><label>Menu colour</label><div class="seg" role="group" aria-label="Menu colour">' +
+      '<button type="button" data-menu-color="default" class="' + (cur === 'default' ? 'on' : '') + '" aria-pressed="' + (cur === 'default') + '">Default</button>' +
+      '<button type="button" data-menu-color="dark" class="' + (cur === 'dark' ? 'on' : '') + '" aria-pressed="' + (cur === 'dark') + '">Dark</button></div>' +
+      '<div class="hint">Default follows the selected theme. Dark changes menus, the sidebar and tab bar only.</div></div>';
+  }
+  function bindMenuColorPicker(root, after) {
+    $$('[data-menu-color]', root).forEach(function (b) { b.onclick = function () {
+      S.settings.menuColor = b.getAttribute('data-menu-color');
+      save(); applyTheme();
+      if (after) after();
+    }; });
+  }
   function renderThemesTab(el) {
     var cur = S.settings.theme || 'auto', ti = themeInfo(cur), sw = ti[4];
     var x = '<div class="themes-page">';
     x += '<div class="card"><div class="th-now"><span class="th-sw" style="background:linear-gradient(135deg,' + sw[1] + ',' + sw[2] + ')"></span><div class="grow"><small class="muted">Theme now</small><div style="font-weight:800;font-size:17px">' + esc(cur === 'auto' ? 'Default' : ti[1]) + '</div></div><button type="button" class="btn sm ghost" id="thLayout">Layout…</button></div>' +
       '<p class="hint" style="margin-bottom:0">Tap a theme: it changes the background, cards, fonts, buttons, icons, the top bar, the side menu and the bottom bar at once. Saved on this device. <b>New in 2.12.0:</b> Aurora Glass, Carbon Lime, Blossom and Cobalt Paper.</p></div>';
-    x += '<div class="card"><h3>Theme kits</h3>' + themesPickerHtml() + '</div>';
+    x += '<div class="card"><h3>Theme kits</h3>' + themesPickerHtml() + menuColorPickerHtml() + '</div>';
     x += '<div class="card"><h3>More colour themes</h3><div class="theme-grid" id="thAll">' + THEMES.filter(function (t) { return !THEME_KITS.some(function (k) { return k[0] === t[0]; }); }).map(function (t) {
       var w = t[4];
       return '<button type="button" data-v="' + t[0] + '" class="theme-opt' + (cur === t[0] ? ' on' : '') + '"><span class="th-prev" style="background:' + w[0] + '"><i style="background:linear-gradient(135deg,' + w[1] + ',' + w[2] + ')"></i></span><span>' + esc(t[1]) + '</span></button>';
     }).join('') + '</div></div></div>';
     el.innerHTML = x;
     bindThemesPicker(el, function () { render(true); });
+    bindMenuColorPicker(el, function () { render(true); });
     $$('#thAll [data-v]', el).forEach(function (b) { b.onclick = function () { S.settings.theme = b.getAttribute('data-v'); save(); applyTheme(); toast(themeInfo(S.settings.theme)[1] + ' theme'); render(true); }; });
     $('#thLayout', el).onclick = function () { openAppearance(); };
   }

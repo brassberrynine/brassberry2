@@ -9,8 +9,9 @@
  * 2.12.5: Stock Analysis handles unavailable historical P/E without failing chart display.
  * 2.12.6: mutual fund names wrap up to three lines without overlapping row values.
  * 2.12.7: six selectable navigation presets, detailed family PDFs, optional charts and Excel exports.
+ * 2.13.2: independent dark menu colour, glass-style reminders and pending DP ID tracking.
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'fp-web-v2.12.7';
+var VERSION = 'fp-web-v2.13.2';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css',

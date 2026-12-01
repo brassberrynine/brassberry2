@@ -2151,3 +2151,73 @@ body.nav-style-side .drawer-nav > button.active { background: color-mix(in srgb,
   body.nav-style-overflow .more-btn { display: grid; }
   body.nav-style-overflow .hamburger { display: none !important; }
 }
+
+/* Menu colour override is independent of the app's selected colour theme. */
+html.menu-dark {
+  --menu-bg: #171d29;
+  --menu-card: #1d2533;
+  --menu-text: #eef2f8;
+  --menu-muted: #a4aec1;
+  --menu-line: rgba(255, 255, 255, .12);
+  --sp-glass: rgba(22, 28, 40, .52);
+  --sp-glass-solid: #1a2130;
+  --sp-tile: rgba(255, 255, 255, .08);
+  --sp-tile-on: color-mix(in srgb, var(--accent) 34%, rgba(255, 255, 255, .06));
+  --sp-edge: rgba(255, 255, 255, .16);
+  --sp-text: #eef2f8;
+  --sp-sheen: linear-gradient(160deg, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, .04) 40%, rgba(255, 255, 255, 0) 62%);
+}
+html.menu-dark .drawer,
+html.menu-dark .bottom-nav,
+html.menu-dark .fab-menu,
+html.menu-dark .overflow-menu,
+html.menu-dark .nav-fab,
+html.menu-dark .nav-fab-menu { background: var(--menu-bg); color: var(--menu-text); border-color: var(--menu-line); }
+html.menu-dark .drawer { --card: var(--menu-bg); --card2: var(--menu-card); --text: var(--menu-text); --muted: var(--menu-muted); --line: var(--menu-line); }
+html.menu-dark .drawer-search { background: var(--menu-card); color: var(--menu-muted); border-color: var(--menu-line); }
+html.menu-dark .drawer-nav button,
+html.menu-dark .drawer-rp-h,
+html.menu-dark .drawer-nav .drawer-rp .drp-go,
+html.menu-dark .bottom-nav button,
+html.menu-dark .fab-menu button,
+html.menu-dark .nav-fab-menu .nav-route { color: var(--menu-text); }
+html.menu-dark .drawer-nav button svg,
+html.menu-dark .bottom-nav svg,
+html.menu-dark .nav-fab svg { fill: currentColor; background: transparent !important; }
+html.menu-dark .drawer-nav button:hover,
+html.menu-dark .fab-menu button:hover,
+html.menu-dark .nav-fab-menu .nav-route:hover { background: var(--menu-card); }
+html.menu-dark .drawer-nav button.active,
+html.menu-dark .drawer-nav.grid-mode > button.active,
+html.menu-dark .bottom-nav button.on { color: #fff; background: color-mix(in srgb, var(--accent) 28%, var(--menu-bg)); }
+html.menu-dark .drawer-nav button.active svg,
+html.menu-dark .bottom-nav button.on svg { fill: currentColor; }
+html.menu-dark .drawer-rp { border-color: var(--menu-line); }
+html.menu-dark .drawer-rp-h small,
+html.menu-dark .drawer-rp .drp-g,
+html.menu-dark .drawer-rp-h .drp-car { color: var(--menu-muted); }
+html.menu-dark .drawer-menu-head,
+html.menu-dark .side-brand { color: var(--menu-text); }
+html.menu-dark .drawer-menu-head button { color: var(--menu-text); }
+html.menu-dark .topbar .hamburger,
+html.menu-dark .topbar .more-btn { background: var(--menu-bg); color: var(--menu-text); box-shadow: none; }
+html.menu-dark .topbar .hamburger span { background: var(--menu-text); }
+html.menu-dark .overflow-menu button:hover,
+html.menu-dark .overflow-menu button:focus-visible { background: var(--menu-card); }
+html.menu-dark .overflow-menu button span { background: var(--menu-card); }
+
+.reminder-glass { background: color-mix(in srgb, var(--card) 78%, transparent); border: 1px solid color-mix(in srgb, var(--line) 75%, transparent); }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .reminder-glass { -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%); }
+}
+.rem-group { padding: 14px 16px; }
+.rem-group summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; font-weight: 750; list-style: none; }
+.rem-group summary::-webkit-details-marker { display: none; }
+.rem-group summary::after { content: "⌄"; color: var(--muted); }
+.rem-group[open] summary { margin-bottom: 12px; }
+.rem-group[open] summary::after { content: "⌃"; }
+.rem-group summary b { color: var(--muted); font-size: 12px; }
+.rem-group .list-item:last-child { border-bottom: 0; }
+@media (prefers-reduced-transparency: reduce) {
+  .reminder-glass { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}

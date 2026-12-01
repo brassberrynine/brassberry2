@@ -1,10 +1,19 @@
 {
-  "version": "2.12.7",
+  "version": "2.13.2",
   "notes": [
-    "Choose from six genuinely different navigation layouts: side drawer, icon grid, bottom tabs, floating menu, bottom sheet or three-dot menu. Themes are managed from Settings.",
-    "The whole-family profile PDF now includes full masked personal and account details and every holding. Whole-family, all-holdings and net-worth PDFs can show charts or export as data-only; Downloads also creates a multi-sheet Excel workbook."
+    "Menu colour can follow the selected theme or be forced dark independently, without changing the app's light theme.",
+    "Reminders now have a menu screen and dashboard card for FD maturities and demat accounts missing DP IDs, with a frosted-glass style.",
+    "Downloads keeps charts enabled by default; uncheck the option to make PDFs without charts. Excel export and the existing PDF options remain available."
   ],
   "history": [
+    {
+      "version": "2.13.2",
+      "notes": [
+        "Adds Settings > Theme > Menu colour: Default follows the app theme; Dark makes navigation menus, sidebar and tab bar dark independently.",
+        "Adds a Reminders destination and dashboard card, including a list of demat folders missing DP IDs and a direct edit action.",
+        "Uses a responsive frosted-glass surface for reminder cards and keeps the optional PDF chart control checked by default."
+      ]
+    },
     {
       "version": "2.12.7",
       "notes": [

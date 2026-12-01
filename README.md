@@ -1,4 +1,4 @@
-# Dugar MarketView (web app) v2.12.7
+# Dugar MarketView (web app) v2.13.2
 
 **Dugar MarketView** · Dugar Family
 
@@ -15,12 +15,20 @@ Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all dat
 - **New in 2.7.9:** *Not trading* virtual folder (Reports, Menu, side menu): stocks with no price found, no trade for 90 days or zero volume for 3 months, with the reason; optional move into a real "Not trading" sub-folder (Undo kept) and a manual value per share.
 - **New in 2.7.9:** *Themes* section and colour kits, managed from Settings › Appearance & behaviour; optional 5-slot *Side panel* of shortcuts (Menu › Side panel); folder and person rows on Home tinted green / red by overall return (Heat data style).
 
+## New in 2.13.2
+- **Independent menu colour:** Settings › Themes now offers Default (follows the selected app theme) or Dark (darkens navigation menus, the sidebar and tab bar without changing the rest of the app).
+- **Reminders:** a Reminders screen in the main menu groups FD maturity reminders and demat accounts missing DP IDs. A dashboard card surfaces due items and links directly to the account editor. Reminder surfaces use a responsive frosted-glass style.
+- **PDF chart choice:** the existing Downloads checkbox remains checked by default; uncheck it to omit charts from supported PDFs.
+
 ## New in 2.12.7
 - **Six selectable navigation layouts:** side drawer, icon grid, bottom tabs, floating navigation menu, bottom sheet, or three-dot overflow. These change how the primary menu opens, not just its colours; choose one under **Settings › Appearance & behaviour › Navigation layout**. Themes are kept in Settings.
 - **Detailed whole-family PDF:** includes every person's full profile, masked account identifiers, and all holdings instead of only the top 12 per person.
 - **Charts or data-only PDFs:** choose whether to include portfolio charts in the whole-family, all-holdings and net-worth reports.
 - **Excel workbook:** export the selected scope's profiles, statements and reports as a workbook with a separate sheet for each document/report.
 
+## New in 2.13.2
+- **Independent menu colour:** Settings › Themes now offers Default (follows the selected app theme) or Dark (darkens navigation menus, the sidebar and tab bar without changing the rest of the app).
+- **Reminders:** a Reminders screen in the main menu groups FD maturity reminders and demat accounts missing DP IDs. A dashboard card surfaces due items and links directly to the account editor. Reminder surfaces use a responsive frosted-glass style.
 ## New in 2.12.6
 - **Mutual fund names:** holding-row names wrap up to three lines, keeping the value and P&L column clear.
 
