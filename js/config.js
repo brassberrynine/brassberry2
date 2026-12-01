@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   var DUGAR_CONFIG = {
-    GOOGLE_CLIENT_ID: '631068302873-mvl8tegla62h9os07121v569ug39nt4u.apps.googleusercontent.com',
+    GOOGLE_CLIENT_ID: '251686329970-ike0ldsa01ad29cnau1lpo8knkd4usab.apps.googleusercontent.com',
     DRIVE_FILE: 'dugar-portfolio.enc',
     PROFILE_FILE: 'dugar-portfolio-profile.json'
   };
