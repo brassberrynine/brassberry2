@@ -13,8 +13,10 @@
  * 2.13.1: six more fonts (Roboto, IBM Plex Sans, Plus Jakarta Sans, Source Sans 3, Hindi-capable Mukta and Noto Sans Devanagari); MF PDF folio summary order.
  * 2.13.2: independent dark menu colour, glass-style reminders and pending DP ID tracking.
  * 2.13.3: animated startup splash with staged logo reveal, ripples, orbit and market-line entrance.
+ * 2.13.4: family candlestick pattern menu scans latest daily candles and explains bullish, bearish and neutral matches.
+ * 2.13.5: separate fundamental analysis menu for company, valuation, performance, metrics, historical P/E and shareholding fields.
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'fp-web-v2.13.3';
+var VERSION = 'fp-web-v2.13.5';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css',

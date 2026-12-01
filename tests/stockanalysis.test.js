@@ -88,6 +88,29 @@ check('missing historical P/E average is handled as unavailable', function () {
   assert.strictEqual(SA.hasHistoricalPeAverage({ pe: 24.5, peHistory: null }), false);
   assert.strictEqual(SA.hasHistoricalPeAverage({ pe: 24.5, peHistory: { average: 20 } }), true);
 });
+check('fundamental field labels are parsed without inventing values', function () {
+  var text = [
+    'Market Cap ₹ 12,345 Cr.',
+    'Stock P/E 24.5',
+    'Book Value 410',
+    'High / Low ₹ 2,100 / ₹ 1,420',
+    'Dividend Yield 1.2%',
+    'Face Value 10',
+    'ROCE 18%',
+    'ROE 16%',
+    'Graham Number 850',
+    'Debt to equity 0.25',
+    'Industry PE 22',
+    'Promoter holding 55%',
+    'FII holding 18%',
+    'DII holding 12%'
+  ].join('\n');
+  var f = SA.parseFundamentals(text);
+  assert.strictEqual(f.fields.marketCap, '₹ 12,345 Cr');
+  assert.strictEqual(f.fields.roce, '18%');
+  assert.strictEqual(f.fields.promoterHolding, '55%');
+  assert.strictEqual(f.fields.industryPe, '22');
+});
 check('Piotroski score bands are bounded', function () {
   assert.strictEqual(SA.scoreLabel(9), 'Strong fundamentals');
   assert.strictEqual(SA.scoreLabel(4), 'Average / stable');

@@ -2381,6 +2381,32 @@ body.nav-style-rudder .toast { bottom: calc(92px + env(safe-area-inset-bottom, 0
 }
 @media (prefers-reduced-motion: reduce) { .drawer, .topbar, .main { transition: none !important; } }
 
+/* 2.13.4: family candlestick pattern menu */
+.candle-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px; }
+.candle-types button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; min-height: 74px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); text-align: left; cursor: pointer; }
+.candle-types button b { font-size: 13px; }
+.candle-types button small { color: var(--muted); line-height: 1.35; }
+.candle-types button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--card)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent); }
+.candle-types button.on b { color: var(--accent); }
+.candle-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 10px; margin-top: 12px; }
+.candle-result { min-width: 0; padding: 13px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.candle-result .li-right small { display: block; margin-top: 2px; }
+.candle-match { margin-top: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.candle-match p { margin: 7px 0 5px; line-height: 1.45; }
+.candle-open { margin-top: 10px; }
+
+/* 2.13.5: secondary fundamental analysis menu */
+.fund-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px; }
+.fund-sections button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; min-height: 74px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); text-align: left; cursor: pointer; }
+.fund-sections button b { font-size: 13px; }
+.fund-sections button small { color: var(--muted); line-height: 1.35; }
+.fund-sections button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--card)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent); }
+.fund-sections button.on b { color: var(--accent); }
+.fund-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.fund-metrics div { min-width: 0; display: flex; flex-direction: column; gap: 5px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.fund-metrics small { color: var(--muted); line-height: 1.25; }
+.fund-metrics b { font-size: 14px; overflow-wrap: anywhere; }
+
 /* 2.13.2: independent menu colour and reminder surfaces */
 html.menu-dark {
   --menu-bg: #171d29; --menu-card: #1d2533; --menu-text: #eef2f8; --menu-muted: #a4aec1; --menu-line: rgba(255,255,255,.12);

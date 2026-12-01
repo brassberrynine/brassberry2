@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.13.3';
+  var APP_VERSION = '2.13.5';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -447,6 +447,8 @@
   // ---------------- UI shell ----------------
   var tab = 'dashboard';
   var stockAnalysisTicker = '', stockAnalysisData = null, stockAnalysisFund = null, stockAnalysisLoading = false, stockAnalysisError = '', stockAnalysisRequest = 0, stockAnalysisScores = {};
+  var candleFilter = 'all', candleScanLoading = false, candleScanError = '', candleScanResults = [], candleScanRequest = 0, candleScanDone = false;
+  var fundamentalSection = 'company';
   var memberFilter = '';   // one folder (account) id, or ''
   var personFilter = '';   // one person id (all of that person's folders), or ''
   function person(id) { return (S.persons || []).filter(function (p) { return p.id === id; })[0]; }
@@ -571,9 +573,9 @@
   function syncBottomNav() {
     $$('#bottomNav [data-bn], #navRudder [data-rd], #navRail [data-navroute]').forEach(function (b) { var on = (b.getAttribute('data-bn') || b.getAttribute('data-rd') || b.getAttribute('data-navroute')) === tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   }
-  var RAIL_SHORT = { dashboard: 'Home', stockanalysis: 'Analysis', mfs: 'Funds', fds: 'FDs', holdings: 'Holdings', analysis: 'Sectors', family: 'Family', docs: 'Docs', downloads: 'Export', import: 'Import', apikeys: 'API keys' };
+  var RAIL_SHORT = { dashboard: 'Home', stockanalysis: 'Analysis', fundamentals: 'Fundamentals', candles: 'Candles', mfs: 'Funds', fds: 'FDs', holdings: 'Holdings', analysis: 'Sectors', family: 'Family', docs: 'Docs', downloads: 'Export', import: 'Import', apikeys: 'API keys' };
   function railLabel(r) { return RAIL_SHORT[r.tab] || r.label; }
-  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['stockanalysis', '📊', 'Stock analysis'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['downloads', '⬇️', 'Downloads'], ['reminders', '⏰', 'Reminders'], ['news', '📰', 'News'], ['import', '📥', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
+  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['stockanalysis', '📊', 'Stock analysis'], ['fundamentals', '🏛️', 'Fundamentals'], ['candles', '🕯️', 'Candles'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['downloads', '⬇️', 'Downloads'], ['reminders', '⏰', 'Reminders'], ['news', '📰', 'News'], ['import', '📥', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
   function quickTilesHtml() {
     return '<div class="qtiles span2">' + QUICK_TILES.map(function (q) { return '<button type="button" class="qtile" data-qt="' + q[0] + '"><span class="qi">' + q[1] + '</span><span>' + esc(q[2]) + '</span></button>'; }).join('') + '</div>';
   }
@@ -647,7 +649,7 @@
   var CLASS_ICON = { stock: '📈', mf: '🧺', fd: '🏦', ppf: '🛡️', epf: '🏢', nps: '👴', gold: '🪙', bond: '📜', realestate: '🏠', crypto: '₿', other: '💼' };
 
   function updateHeader() {
-    var titles = { dashboard: APP_NAME, stocks: 'Stocks', stockanalysis: 'Stock analysis', mfs: 'Mutual funds', fds: 'Fixed deposits', holdings: 'Holdings', reports: 'Reports', news: 'News', import: 'Import', settings: 'Settings', family: 'Family', analysis: 'Analysis', profiles: 'Profiles', docs: 'Documents', apikeys: 'API keys & live data', themes: 'Theme', downloads: 'Downloads', reminders: 'Reminders' };
+    var titles = { dashboard: APP_NAME, stocks: 'Stocks', stockanalysis: 'Stock analysis', fundamentals: 'Fundamental analysis', candles: 'Candlestick patterns', mfs: 'Mutual funds', fds: 'Fixed deposits', holdings: 'Holdings', reports: 'Reports', news: 'News', import: 'Import', settings: 'Settings', family: 'Family', analysis: 'Analysis', profiles: 'Profiles', docs: 'Documents', apikeys: 'API keys & live data', themes: 'Theme', downloads: 'Downloads', reminders: 'Reminders' };
     $('#tbTitle').textContent = titles[tab] || APP_NAME;
     var tbs = $('#tbSub'); if (tbs) tbs.hidden = tab !== 'dashboard';
     document.body.classList.toggle('on-home', tab === 'dashboard');
@@ -667,6 +669,8 @@
     else if (tab === 'holdings') renderHoldings(main);
     else if (tab === 'stocks') renderStocks(main);
     else if (tab === 'stockanalysis') renderStockAnalysis(main);
+    else if (tab === 'fundamentals') renderFundamentalAnalysis(main);
+    else if (tab === 'candles') renderCandlestickPatterns(main);
     else if (tab === 'mfs') renderMfs(main);
     else if (tab === 'fds') renderFds(main);
     else if (tab === 'reports') renderReports(main);
@@ -5817,6 +5821,196 @@
       runStockAnalysis($('#saTicker', el).value);
     };
     if (stockAnalysisData) bindStockAnalysisScore();
+  }
+
+  var FUNDAMENTAL_SECTIONS = [
+    { id: 'company', label: 'Company & stock', short: 'Company, price, codes' },
+    { id: 'valuation', label: 'Valuation & size', short: 'Market cap, P/E, book value' },
+    { id: 'returns', label: 'Returns & performance', short: 'ROCE, ROE, EPS growth' },
+    { id: 'metrics', label: 'Financial metrics', short: 'Piotroski, Graham, debt' },
+    { id: 'history', label: 'Historical P/E', short: '3-year / 7-year average' },
+    { id: 'holding', label: 'Shareholding', short: 'Promoter, FII, DII' }
+  ];
+  function fundamentalMetricRows(d, f, score) {
+    var fields = f && f.fields ? f.fields : {};
+    var eps = f && f.eps && f.eps.length ? f.eps[f.eps.length - 1].value : NaN;
+    var epsLast = fields.epsLastYear;
+    var peRows = f && f.peHistory && f.peHistory.years ? f.peHistory.years : [];
+    var peAvg = function (n) {
+      var rows = peRows.slice(-n);
+      if (rows.length < n) return '';
+      return C.fmtNum(rows.reduce(function (sum, r) { return sum + r.pe; }, 0) / rows.length, 1);
+    };
+    var val = function (v) { return v === undefined || v === null || v === '' || (typeof v === 'number' && !isFinite(v)) ? 'Not available' : String(v); };
+    var groups = {
+      company: [
+        ['Company name', d ? d.name : 'Not available'],
+        ['Current price', d ? C.fmtNum(d.price, 2) : 'Not available'],
+        ['BSE code', 'Open Screener to verify'],
+        ['NSE symbol', d ? d.symbol.replace(/\.(NS|BO)$/, '') : 'Not available'],
+        ['F&O', 'Open Screener to verify']
+      ],
+      valuation: [
+        ['Market cap', val(fields.marketCap)],
+        ['Stock P/E', isFinite(f && f.pe) ? C.fmtNum(f.pe, 1) : 'Not available'],
+        ['Book value', val(fields.bookValue)],
+        ['High / Low', val(fields.highLow)],
+        ['Dividend yield', val(fields.dividendYield)],
+        ['Face value', val(fields.faceValue)]
+      ],
+      returns: [
+        ['ROCE', val(fields.roce)], ['ROE', val(fields.roe)],
+        ['EPS', isFinite(eps) ? C.fmtNum(eps, 2) : 'Not available'],
+        ['EPS last year', val(epsLast)],
+        ['EPS growth 5 years', val(fields.epsGrowth5y)]
+      ],
+      metrics: [
+        ['Piotroski score', score === '' ? 'Enter / verify manually' : score + '/9'],
+        ['Graham number', val(fields.grahamNumber)],
+        ['Debt to equity', val(fields.debtEquity)],
+        ['Industry P/E', val(fields.industryPe)]
+      ],
+      history: [
+        ['3-year P/E average', peAvg(3) || 'Not enough verified history'],
+        ['7-year P/E average', peAvg(7) || 'Not enough verified history'],
+        ['Calculated 5-year P/E average', f && f.peHistory ? C.fmtNum(f.peHistory.average, 1) : 'Not enough verified history']
+      ],
+      holding: [
+        ['Promoter holding', val(fields.promoterHolding)],
+        ['FII holding', val(fields.fiiHolding)],
+        ['DII holding', val(fields.diiHolding)]
+      ]
+    };
+    return groups;
+  }
+  function renderFundamentalAnalysis(el) {
+    var holdings = stockAnalysisHoldings();
+    var options = holdings.map(function (h) { return '<option value="' + esc(h.symbol) + '">' + esc(h.name) + ' · ' + esc(h.symbol) + '</option>'; }).join('');
+    var picker = holdings.length ?
+      '<form class="card span2 sa-form" id="fundForm"><label for="fundTicker">Choose a saved share</label><div class="sa-form-row"><select id="fundTicker" required><option value="" disabled' + (stockAnalysisTicker ? '' : ' selected') + '>Select a saved share</option>' + options + '</select><button class="btn" type="submit">Open fundamentals</button></div></form>' :
+      '<section class="card span2 sa-form"><h3>No saved shares yet</h3><p class="muted">Add a stock from the Stocks menu first.</p></section>';
+    var result = '';
+    if (stockAnalysisLoading) result = '<section class="card span2 sa-status" role="status">Loading fundamentals for <b>' + esc(stockAnalysisTicker) + '</b>…</section>';
+    else if (stockAnalysisError) result = '<section class="card span2 sa-status warn-t" role="alert">' + esc(stockAnalysisError) + '</section>';
+    else if (!stockAnalysisData) result = '<section class="card span2 sa-status muted">Select a saved share to open its fundamental fields.</section>';
+    else {
+      var d = stockAnalysisData, f = stockAnalysisFund, score = stockAnalysisScores[d.symbol] === undefined ? '' : stockAnalysisScores[d.symbol];
+      var sourceSymbol = d.symbol.replace(/\.(NS|BO)$/, '');
+      var screenerUrl = 'https://www.screener.in/company/' + encodeURIComponent(sourceSymbol) + '/';
+      var groups = fundamentalMetricRows(d, f, score);
+      var active = FUNDAMENTAL_SECTIONS.filter(function (s) { return s.id === fundamentalSection; })[0] || FUNDAMENTAL_SECTIONS[0];
+      result = '<section class="card span2"><h3>' + esc(active.label) + '</h3><div class="fund-metrics">' + groups[active.id].map(function (m) {
+        return '<div><small>' + esc(m[0]) + '</small><b>' + esc(m[1]) + '</b></div>';
+      }).join('') + '</div>' +
+        '<div class="sa-actions mt"><a class="btn sm ghost" href="' + esc(screenerUrl) + '" target="_blank" rel="noopener noreferrer">Verify on Screener.in ↗</a></div>' +
+        '<p class="hint">Values marked unavailable could not be verified from the public source. No field is estimated or invented.</p></section>';
+    }
+    var menu = '<section class="card span2 fund-menu"><h3>Fundamental fields</h3><div class="fund-sections">' + FUNDAMENTAL_SECTIONS.map(function (s) {
+      return '<button type="button" data-fund-section="' + esc(s.id) + '" class="' + (fundamentalSection === s.id ? 'on' : '') + '" aria-pressed="' + (fundamentalSection === s.id) + '"><b>' + esc(s.label) + '</b><small>' + esc(s.short) + '</small></button>';
+    }).join('') + '</div></section>';
+    el.innerHTML = '<div class="dgrid"><section class="card span2 sa-intro"><p class="eyebrow">SCREENER-LINKED FUNDAMENTALS</p><h2>Fundamental analysis</h2><p class="muted">Open Company, Valuation, Returns, Financial Metrics, Historical P/E or Shareholding fields for a saved family stock.</p></section>' + picker + menu + result +
+      '<p class="hint span2">For investment decisions, verify every number on the source pages and company filings. This is financial information, not investment advice.</p></div>';
+    var form = $('#fundForm', el);
+    if (form) form.onsubmit = function (e) { e.preventDefault(); runStockAnalysis($('#fundTicker', el).value); };
+    $$('[data-fund-section]', el).forEach(function (b) {
+      b.onclick = function () { fundamentalSection = b.getAttribute('data-fund-section'); render(true); };
+    });
+  }
+
+  var CANDLE_TYPES = [
+    { id: 'all', label: 'All patterns', desc: 'Latest detected patterns' },
+    { id: 'hammer', label: 'Hammer', desc: 'Bullish rejection near support' },
+    { id: 'shooting', label: 'Shooting star', desc: 'Bearish rejection near resistance' },
+    { id: 'doji', label: 'Doji', desc: 'Market indecision' },
+    { id: 'bull-engulf', label: 'Bullish engulfing', desc: 'Two-candle bullish reversal' },
+    { id: 'bear-engulf', label: 'Bearish engulfing', desc: 'Two-candle bearish reversal' },
+    { id: 'morning', label: 'Morning star', desc: 'Three-candle bullish reversal' },
+    { id: 'evening', label: 'Evening star', desc: 'Three-candle bearish reversal' }
+  ];
+  function candlePatternMatches(type, patternName) {
+    var n = String(patternName || '').toLowerCase();
+    if (type === 'hammer') return /hammer/.test(n);
+    if (type === 'shooting') return /shooting/.test(n);
+    if (type === 'doji') return /doji/.test(n);
+    if (type === 'bull-engulf') return /bullish engulfing/.test(n);
+    if (type === 'bear-engulf') return /bearish engulfing/.test(n);
+    if (type === 'morning') return /morning star/.test(n);
+    if (type === 'evening') return /evening star/.test(n);
+    return true;
+  }
+  function candlePatternInfo(patternName) {
+    var n = String(patternName || '').toLowerCase();
+    if (/hammer/.test(n)) return { signal: 'Bullish', text: 'A long lower wick shows sellers pushed price down, then buyers recovered it. Best read near support; wait for the next candle to confirm.' };
+    if (/shooting/.test(n)) return { signal: 'Bearish', text: 'A long upper wick shows buyers reached higher prices, then sellers rejected them. Best read near resistance; wait for confirmation.' };
+    if (/doji/.test(n)) return { signal: 'Neutral', text: 'Open and close are nearly equal, showing indecision. It matters most after an extended move or near support / resistance.' };
+    if (/bullish engulfing/.test(n)) return { signal: 'Bullish', text: 'The latest green candle fully covers the previous red candle, showing a possible shift from selling to buying.' };
+    if (/bearish engulfing/.test(n)) return { signal: 'Bearish', text: 'The latest red candle fully covers the previous green candle, showing a possible shift from buying to selling.' };
+    if (/morning star/.test(n)) return { signal: 'Bullish', text: 'Three candles show an extended sell-off, a small indecisive middle candle and renewed buying. Context and confirmation are important.' };
+    if (/evening star/.test(n)) return { signal: 'Bearish', text: 'Three candles show an extended rise, a small indecisive middle candle and renewed selling. Context and confirmation are important.' };
+    return { signal: 'Technical', text: 'Check the location, volume and next candle before drawing a conclusion.' };
+  }
+  function scanFamilyCandles(force) {
+    if (candleScanLoading && !force) return;
+    var holdings = stockAnalysisHoldings();
+    if (!holdings.length) { candleScanResults = []; candleScanError = 'Add a stock to the family portfolio first.'; render(true); return; }
+    candleScanLoading = true; candleScanError = ''; candleScanResults = [];
+    candleScanDone = false;
+    var request = ++candleScanRequest;
+    var jobs = holdings.map(function (h) {
+      return yahoo('/v8/finance/chart/' + encodeURIComponent(h.symbol) + '?range=1y&interval=1d')
+        .then(function (text) { return StockAnalysis.analyzeChart(text); })
+        .then(function (d) {
+          var matches = d.patterns.filter(function (p) { return candlePatternMatches(candleFilter, p.name); });
+          if (!matches.length) return null;
+          var hs = S.holdings.filter(function (x) { return x.type === 'stock' && C.yahooSymbol(x.symbol, x.exchange || 'NSE') === h.symbol; });
+          var owners = hs.map(function (x) { var m = member(x.memberId), p = m ? person(m.personId) : null; return p ? p.name : (m ? m.name : 'Family'); }).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+          var last = d.bars[d.bars.length - 1];
+          return { symbol: d.symbol, name: d.name || h.name, price: d.price, date: last ? last.time : d.time, patterns: matches, alignment: d.alignment, owners: owners };
+        })
+        .catch(function () { return null; });
+    });
+    Promise.all(jobs).then(function (rows) {
+      if (request !== candleScanRequest) return;
+      candleScanResults = rows.filter(Boolean).sort(function (a, b) { return a.name.localeCompare(b.name); });
+      candleScanLoading = false;
+      candleScanDone = true;
+      render(true);
+    });
+  }
+  function renderCandlestickPatterns(el) {
+    var type = CANDLE_TYPES.filter(function (t) { return t.id === candleFilter; })[0] || CANDLE_TYPES[0];
+    var intro = '<section class="card span2 sa-intro"><p class="eyebrow">LATEST AVAILABLE DAILY CANDLE</p><h2>Candlestick patterns</h2><p class="muted">Choose a pattern to check every saved family stock. Context at support / resistance and confirmation on the next candle matter more than a candle alone.</p></section>';
+    var picker = '<section class="card span2 candle-picker"><h3>Pattern menu</h3><div class="candle-types">' + CANDLE_TYPES.map(function (t) {
+      return '<button type="button" data-candle-type="' + esc(t.id) + '" class="' + (candleFilter === t.id ? 'on' : '') + '" aria-pressed="' + (candleFilter === t.id) + '"><b>' + esc(t.label) + '</b><small>' + esc(t.desc) + '</small></button>';
+    }).join('') + '</div></section>';
+    var status = '';
+    if (candleScanLoading) status = '<section class="card span2 sa-status" role="status">Scanning family stocks for <b>' + esc(type.label) + '</b>…</section>';
+    else if (candleScanError) status = '<section class="card span2 sa-status warn-t" role="alert">' + esc(candleScanError) + '</section>';
+    else {
+      status = '<section class="card span2"><div class="row between"><div><h3 style="margin:0">Latest family matches</h3><small class="muted">' + candleScanResults.length + ' of ' + stockAnalysisHoldings().length + ' held stocks</small></div><button type="button" class="btn sm ghost" id="candleRefresh">Refresh</button></div>';
+      if (candleScanResults.length) {
+        status += '<div class="candle-results">' + candleScanResults.map(function (r) {
+          var pats = r.patterns.map(function (p) {
+            var info = candlePatternInfo(p.name);
+            return '<div class="candle-match"><div class="row between"><b>' + esc(p.name) + '</b><span class="badge ' + (info.signal === 'Bullish' ? 'gain' : (info.signal === 'Bearish' ? 'loss' : '')) + '">' + esc(info.signal) + '</span></div><p>' + esc(info.text) + '</p>' + (p.level ? '<small class="muted">Context: near recent ' + esc(p.level) + '</small>' : '<small class="muted">Context: no recent support / resistance confirmation</small>');
+          }).join('</div>');
+          var date = r.date ? C.fmtDate(new Date(r.date)) : 'Latest available';
+          return '<div class="candle-result"><div class="row between"><div><b>' + esc(r.name) + '</b><div class="muted small">' + esc(r.symbol) + ' · ' + esc(r.owners.join(', ') || 'Family') + '</div></div><div class="li-right"><b>' + esc(C.fmtNum(r.price, 2)) + '</b><small class="muted">' + esc(date) + '</small></div></div>' + pats + '<button type="button" class="btn sm ghost candle-open" data-candle-symbol="' + esc(r.symbol) + '">Open full analysis ›</button></div>';
+        }).join('') + '</div>';
+      } else status += '<p class="muted">No ' + esc(type.label.toLowerCase()) + ' detected on the latest available daily candle.</p>';
+      status += '</section>';
+    }
+    var guide = '<section class="card"><h3>Golden rule</h3><p>Check support / resistance, trend, moving averages and volume, then wait for the next candle to confirm. A named pattern is not a buy or sell signal by itself.</p></section>';
+    el.innerHTML = '<div class="dgrid">' + intro + picker + status + guide +
+      '<p class="hint span2">Daily Yahoo Finance candles are used when available. Some exchanges have delayed or missing sessions. This information is for technical analysis only, not investment advice.</p></div>';
+    $$('[data-candle-type]', el).forEach(function (b) {
+      b.onclick = function () { candleFilter = b.getAttribute('data-candle-type'); candleScanDone = false; scanFamilyCandles(true); };
+    });
+    var refresh = $('#candleRefresh', el); if (refresh) refresh.onclick = function () { scanFamilyCandles(true); };
+    $$('[data-candle-symbol]', el).forEach(function (b) {
+      b.onclick = function () { var symbol = b.getAttribute('data-candle-symbol'); setTab('stockanalysis'); setTimeout(function () { runStockAnalysis(symbol); }, 0); };
+    });
+    if (!candleScanDone && !candleScanLoading) setTimeout(function () { scanFamilyCandles(); }, 0);
   }
 
   // ---------------- Stocks / Mutual funds menus (own list + totals + charts) ----------------

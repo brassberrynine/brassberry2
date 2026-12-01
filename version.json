@@ -1,6 +1,10 @@
 {
-  "version": "2.13.3",
+  "version": "2.13.5",
   "notes": [
+    "Adds a separate Fundamental analysis destination with secondary menus for company, valuation, returns, financial metrics, historical P/E and shareholding fields.",
+    "Shows source-read values clearly and never invents unavailable figures.",
+    "A Candlestick patterns menu scans every saved family stock for the latest Hammer, Shooting Star, Doji, Engulfing and Star patterns.",
+    "Each match includes the bullish, bearish or neutral meaning, recent support / resistance context and why confirmation is required.",
     "The startup splash has a richer staged animation: icon reveal, ripples, orbit accents, and an animated market graph.",
     "Menu colour can follow the selected theme or be forced dark independently.",
     "The Reminders screen and dashboard card cover FD maturities and demat accounts missing DP IDs.",
@@ -9,6 +13,20 @@
     "Mutual fund statement PDF: the Folio summary now lists folios person by person in the same order as the scheme table, and schemes without a folio number from different fund houses are no longer merged into one row."
   ],
   "history": [
+    {
+      "version": "2.13.5",
+      "notes": [
+        "Adds separate Fundamental analysis menu and secondary field sections for company, valuation, performance, metrics, historical P/E and shareholding.",
+        "Unavailable source fields remain explicitly marked rather than estimated."
+      ]
+    },
+    {
+      "version": "2.13.4",
+      "notes": [
+        "Adds a Candlestick patterns destination with a pattern menu and family-wide latest-candle scan.",
+        "Explains bullish, bearish and neutral patterns with support / resistance context and confirmation guidance."
+      ]
+    },
     {
       "version": "2.13.3",
       "notes": [

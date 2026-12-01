@@ -1,8 +1,16 @@
-# Dugar MarketView (web app) v2.13.3
+# Dugar MarketView (web app) v2.13.5
 
 **Dugar MarketView** · Dugar Family
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
+
+## New in 2.13.5
+- **Fundamental analysis menu:** a separate main-menu destination for Company & Stock, Valuation & Size, Return & Performance, Other Financial Metrics, Historical P/E and Shareholding Pattern.
+- **Verified field display:** values are read from public source data where available; unavailable values are clearly shown as unavailable and never invented.
+
+## New in 2.13.4
+- **Candlestick pattern menu:** choose Hammer, Shooting Star, Doji, Bullish Engulfing, Bearish Engulfing, Morning Star or Evening Star to scan the latest available daily candle for every saved family stock.
+- **Clear technical context:** each match explains the bullish, bearish or neutral meaning, support / resistance context and why confirmation and volume / trend context matter.
 
 ## New in 2.13.3
 - **Animated startup screen:** the rose-gold opening splash now reveals the app icon with ripples and orbit accents, staggers the title and subtitle, and draws the market graph as the app finishes loading.

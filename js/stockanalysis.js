@@ -148,7 +148,43 @@
       }
       if (eps.length) break;
     }
-    return { pe: peMatch ? number(peMatch[1]) : NaN, eps: eps };
+    function lineValue(pattern) {
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i].replace(/^\s*\|+|\|+\s*$/g, '').trim();
+        if (!pattern.test(line)) continue;
+        var parts = line.split('|').map(function (v) { return v.trim(); }).filter(Boolean);
+        for (var j = parts.length - 1; j >= 0; j--) {
+          var m = parts[j].match(/[-+]?(?:₹|Rs\.?)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:Cr|Crore|Lakh|%))?/i);
+          if (m) return m[0].trim();
+        }
+        var rest = line.replace(pattern, '').trim();
+        if (rest) {
+          var mr = rest.match(/[-+]?(?:₹|Rs\.?)?\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:Cr|Crore|Lakh|%))?/i);
+          if (mr) return mr[0].trim();
+        }
+      }
+      return '';
+    }
+    function field(pattern) {
+      var v = lineValue(pattern);
+      return v ? v : '';
+    }
+    var epsGrowth = '';
+    if (eps.length >= 2) {
+      var first = eps[0].value, latest = eps[eps.length - 1].value;
+      if (first > 0 && latest > 0) epsGrowth = ((Math.pow(latest / first, 1 / (eps.length - 1)) - 1) * 100).toFixed(1) + '%';
+    }
+    return {
+      pe: peMatch ? number(peMatch[1]) : NaN, eps: eps,
+      fields: {
+        marketCap: field(/market cap/i), bookValue: field(/book value/i), highLow: field(/high\s*\/\s*low|52 week high|52 week low/i),
+        dividendYield: field(/dividend yield/i), faceValue: field(/face value/i), roce: field(/\broce\b/i),
+        roe: field(/\broe\b/i), epsLastYear: eps.length > 1 ? eps[eps.length - 2].value : '', epsGrowth5y: epsGrowth,
+        grahamNumber: field(/graham number/i), debtEquity: field(/debt to equity|debt-equity/i),
+        industryPe: field(/industry pe/i), promoterHolding: field(/promoter holding/i),
+        fiiHolding: field(/(?:fii|fpi) holding/i), diiHolding: field(/dii holding/i)
+      }
+    };
   }
   function historicalPeAverage(fundamentals, bars, now) {
     var year = new Date(now || Date.now()).getUTCFullYear(), rows = [];
