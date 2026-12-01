@@ -1,12 +1,13 @@
 {
-  "version": "2.13.12",
+  "version": "2.13.13",
   "notes": [
+    "Stock Analysis, the family candlestick scan and all fundamental sections are grouped under one analysis menu.",
     "Menu icons can keep their existing styling, use the selected theme colour or use distinct colours.",
     "Animated startup stays for 7 seconds while the app loads, then the fingerprint/PIN unlock prompt appears.",
     "Exit asks for confirmation every time; Stay keeps the app open and Exit leaves without an Open-again screen.",
     "Theme settings now offer theme-following, light, dark and custom menu colours.",
     "Clicked menu tiles and navigation destinations now get a brief zoom pulse, including Stock Analysis, Candlesticks and Fundamental fields.",
-    "Adds a separate Fundamental analysis destination with secondary menus for company, valuation, returns, financial metrics, historical P/E and shareholding fields.",
+    "Includes secondary menus for company, valuation, returns, financial metrics, historical P/E and shareholding fields.",
     "Shows source-read values clearly and never invents unavailable figures.",
     "A Candlestick patterns menu scans every saved family stock for the latest Hammer, Shooting Star, Doji, Engulfing and Star patterns.",
     "Each match includes the bullish, bearish or neutral meaning, recent support / resistance context and why confirmation is required.",
@@ -18,6 +19,14 @@
     "Mutual fund statement PDF: the Folio summary now lists folios person by person in the same order as the scheme table, and schemes without a folio number from different fund houses are no longer merged into one row."
   ],
   "history": [
+    {
+      "version": "2.13.13",
+      "notes": [
+        "Combines Stock Analysis, Candlestick Patterns, and every fundamental section in one analysis menu.",
+        "Removes the separate Candlestick navigation destination and dashboard tile.",
+        "Keeps old Stock Analysis and Candlestick links working by opening the matching combined-menu section."
+      ]
+    },
     {
       "version": "2.13.12",
       "notes": [

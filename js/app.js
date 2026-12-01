@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.13.12';
+  var APP_VERSION = '2.13.13';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -578,9 +578,9 @@
   function syncBottomNav() {
     $$('#bottomNav [data-bn], #navRudder [data-rd], #navRail [data-navroute]').forEach(function (b) { var on = (b.getAttribute('data-bn') || b.getAttribute('data-rd') || b.getAttribute('data-navroute')) === tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   }
-  var RAIL_SHORT = { dashboard: 'Home', fundamentals: 'Fundamentals', candles: 'Candles', mfs: 'Funds', fds: 'FDs', holdings: 'Holdings', analysis: 'Sectors', family: 'Family', docs: 'Docs', downloads: 'Export', import: 'Import', apikeys: 'API keys' };
+  var RAIL_SHORT = { dashboard: 'Home', fundamentals: 'Fundamentals', mfs: 'Funds', fds: 'FDs', holdings: 'Holdings', analysis: 'Sectors', family: 'Family', docs: 'Docs', downloads: 'Export', import: 'Import', apikeys: 'API keys' };
   function railLabel(r) { return RAIL_SHORT[r.tab] || r.label; }
-  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['fundamentals', '🏛️', 'Fundamental & stock analysis'], ['candles', '🕯️', 'Candles'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['downloads', '⬇️', 'Downloads'], ['reminders', '⏰', 'Reminders'], ['news', '📰', 'News'], ['import', '📥', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
+  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['fundamentals', '🏛️', 'Fundamental & stock analysis'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['downloads', '⬇️', 'Downloads'], ['reminders', '⏰', 'Reminders'], ['news', '📰', 'News'], ['import', '📥', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
   function quickTilesHtml() {
     return '<div class="qtiles span2">' + QUICK_TILES.map(function (q) { return '<button type="button" class="qtile" data-qt="' + q[0] + '"><span class="qi">' + q[1] + '</span><span>' + esc(q[2]) + '</span></button>'; }).join('') + '</div>';
   }
@@ -693,7 +693,7 @@
   var CLASS_ICON = { stock: '📈', mf: '🧺', fd: '🏦', ppf: '🛡️', epf: '🏢', nps: '👴', gold: '🪙', bond: '📜', realestate: '🏠', crypto: '₿', other: '💼' };
 
   function updateHeader() {
-    var titles = { dashboard: APP_NAME, stocks: 'Stocks', stockanalysis: 'Fundamental & stock analysis', fundamentals: 'Fundamental & stock analysis', candles: 'Candlestick patterns', mfs: 'Mutual funds', fds: 'Fixed deposits', holdings: 'Holdings', reports: 'Reports', news: 'News', import: 'Import', settings: 'Settings', family: 'Family', analysis: 'Analysis', profiles: 'Profiles', docs: 'Documents', apikeys: 'API keys & live data', themes: 'Theme', downloads: 'Downloads', reminders: 'Reminders' };
+    var titles = { dashboard: APP_NAME, stocks: 'Stocks', fundamentals: 'Fundamental & stock analysis', mfs: 'Mutual funds', fds: 'Fixed deposits', holdings: 'Holdings', reports: 'Reports', news: 'News', import: 'Import', settings: 'Settings', family: 'Family', analysis: 'Analysis', profiles: 'Profiles', docs: 'Documents', apikeys: 'API keys & live data', themes: 'Theme', downloads: 'Downloads', reminders: 'Reminders' };
     $('#tbTitle').textContent = titles[tab] || APP_NAME;
     var tbs = $('#tbSub'); if (tbs) tbs.hidden = tab !== 'dashboard';
     document.body.classList.toggle('on-home', tab === 'dashboard');
@@ -712,9 +712,7 @@
     if (tab === 'dashboard') renderDashboard(main);
     else if (tab === 'holdings') renderHoldings(main);
     else if (tab === 'stocks') renderStocks(main);
-    else if (tab === 'stockanalysis') renderStockAnalysis(main);
     else if (tab === 'fundamentals') renderFundamentalAnalysis(main);
-    else if (tab === 'candles') renderCandlestickPatterns(main);
     else if (tab === 'mfs') renderMfs(main);
     else if (tab === 'fds') renderFds(main);
     else if (tab === 'reports') renderReports(main);
@@ -739,6 +737,7 @@
   var tabHist = [];
   function setTab(t, fromBack) {
     if (t === 'stockanalysis') { t = 'fundamentals'; fundamentalSection = 'stock'; }
+    else if (t === 'candles') { t = 'fundamentals'; fundamentalSection = 'candles'; }
     if (!fromBack && t !== tab) { tabHist.push(tab); if (tabHist.length > 30) tabHist.shift(); }
     if (t === 'dashboard') tabHist = [];
     tab = t;
@@ -5834,35 +5833,9 @@
       if (verdict && stockAnalysisData) verdict.textContent = stockAnalysisVerdict(stockAnalysisData, stockAnalysisFund, v);
     };
   }
-  function renderStockAnalysis(el) {
-    var holdings = stockAnalysisHoldings();
-    if (stockAnalysisTicker && !holdings.some(function (h) { return h.symbol === stockAnalysisTicker; })) {
-      stockAnalysisTicker = ''; stockAnalysisData = null; stockAnalysisFund = null; stockAnalysisError = ''; stockAnalysisLoading = false;
-      stockAnalysisRequest++;
-    }
-    var options = holdings.map(function (h) { return '<option value="' + esc(h.symbol) + '">' + esc(h.name) + ' · ' + esc(h.symbol) + '</option>'; }).join('');
-    var stockPicker = holdings.length ?
-      '<form class="card span2 sa-form" id="saForm"><label for="saTicker">Choose from your shares</label><div class="sa-form-row"><select id="saTicker" required><option value="" disabled' + (stockAnalysisTicker ? '' : ' selected') + '>Select a saved share</option>' + options + '</select><button class="btn" type="submit">Analyze stock</button></div><small>Only stocks already saved in your Stocks list appear here.</small></form>' :
-      '<section class="card span2 sa-form"><h3>No saved shares yet</h3><p class="muted">Add a stock from the Stocks menu first. Stock analysis only uses shares in your saved list.</p></section>';
-    el.innerHTML = '<div class="dgrid">' +
-      '<section class="card span2 sa-intro"><p class="eyebrow">TECHNICALS + FUNDAMENTALS</p><h2>Stock analysis</h2><p class="muted">Explore daily and weekly momentum, moving averages, recent candlestick patterns and source-linked valuation data.</p></section>' +
-      stockPicker +
-      '<div id="saResult" class="span2">' + stockAnalysisResultHtml() + '</div>' +
-      '<section class="card"><h3>Candlestick patterns</h3><p>Engulfing patterns compare two candles; hammers and shooting stars show rejection of lower or higher prices. Morning and evening stars use three candles. A doji signals indecision. Patterns are more notable near support or resistance, but none guarantees a reversal.</p></section>' +
-      '<section class="card"><h3>Moving averages</h3><p>The 20, 50 and 200 daily moving averages smooth price over short, medium and long periods. Price above a rising average can support an uptrend reading. A 50-day cross above or below the 200-day average is often called a Golden or Death Cross.</p></section>' +
-      '<section class="card"><h3>Momentum &amp; valuation</h3><p>RSI ranges from 0–100; above 70 or below 30 can indicate stretched momentum, not an automatic sell or buy. Compare a stock’s P/E with its own history and peers; a lower P/E alone does not establish value.</p></section>' +
-      '<section class="card"><h3>Piotroski F-score</h3><p>The 0–9 score assesses profitability, leverage / liquidity and operating efficiency. In the guide you shared, 7–9 is strong, 4–6 average and 0–3 weak. Verify the score from financial statements before entering it above; the app does not currently calculate or fetch it.</p></section>' +
-      '<p class="hint span2">Market data is provided by Yahoo Finance; company P/E is read from Screener.in when available. Figures can be delayed or incomplete. This page is for information only, not financial advice.</p></div>';
-    var form = $('#saForm', el);
-    if (form) form.onsubmit = function (e) {
-      e.preventDefault();
-      runStockAnalysis($('#saTicker', el).value);
-    };
-    if (stockAnalysisData) bindStockAnalysisScore();
-  }
-
   var FUNDAMENTAL_SECTIONS = [
     { id: 'stock', label: 'Stock analysis', short: 'Trend, DMA, RSI, candles' },
+    { id: 'candles', label: 'Candlestick patterns', short: 'Patterns in saved family stocks' },
     { id: 'company', label: 'Company & stock', short: 'Company, price, codes' },
     { id: 'valuation', label: 'Valuation & size', short: 'Market cap, P/E, book value' },
     { id: 'returns', label: 'Returns & performance', short: 'ROCE, ROE, EPS growth' },
@@ -5925,11 +5898,14 @@
   function renderFundamentalAnalysis(el) {
     var holdings = stockAnalysisHoldings();
     var options = holdings.map(function (h) { return '<option value="' + esc(h.symbol) + '">' + esc(h.name) + ' · ' + esc(h.symbol) + '</option>'; }).join('');
-    var picker = holdings.length ?
-      '<form class="card span2 sa-form" id="fundForm"><label for="fundTicker">Choose a saved share</label><div class="sa-form-row"><select id="fundTicker" required><option value="" disabled' + (stockAnalysisTicker ? '' : ' selected') + '>Select a saved share</option>' + options + '</select><button class="btn" type="submit">' + (fundamentalSection === 'stock' ? 'Open Stock Analysis' : 'Open fundamentals') + '</button></div></form>' :
+    var isCandles = fundamentalSection === 'candles';
+    var picker = isCandles ? '' : holdings.length ?
+      '<form class="card span2 sa-form" id="fundForm"><label for="fundTicker">Choose a saved share</label><div class="sa-form-row"><select id="fundTicker" required><option value="" disabled' + (stockAnalysisTicker ? '' : ' selected') + '>Select a saved share</option>' + options + '</select><button class="btn" type="submit">' + (fundamentalSection === 'stock' ? 'Analyze stock' : 'Load fundamentals') + '</button></div></form>' :
       '<section class="card span2 sa-form"><h3>No saved shares yet</h3><p class="muted">Add a stock from the Stocks menu first.</p></section>';
     var result = '';
-    if (fundamentalSection === 'stock') {
+    if (isCandles) {
+      result = '<div id="fundCandleResult" class="span2"></div>';
+    } else if (fundamentalSection === 'stock') {
       if (stockAnalysisLoading) result = '<section class="card span2 sa-status" role="status">Loading Stock Analysis for <b>' + esc(stockAnalysisTicker) + '</b>…</section>';
       else if (stockAnalysisError) result = '<section class="card span2 sa-status warn-t" role="alert">' + esc(stockAnalysisError) + '</section>';
       else if (!stockAnalysisData) result = '<section class="card span2 sa-status muted">Select a saved share to open Stock Analysis.</section>';
@@ -5952,11 +5928,12 @@
         '<div class="sa-actions mt"><a class="btn sm ghost" href="' + esc(screenerUrl) + '" target="_blank" rel="noopener noreferrer">Verify on Screener.in ↗</a></div>' +
         '<p class="hint">Values marked unavailable could not be verified from the public source. No field is estimated or invented.</p></section>';
     }
-    var menu = '<section class="card span2 fund-menu"><h3>Fundamental fields</h3><div class="fund-sections">' + FUNDAMENTAL_SECTIONS.map(function (s) {
+    var menu = '<section class="card span2 fund-menu"><h3>Analysis menu</h3><div class="fund-sections">' + FUNDAMENTAL_SECTIONS.map(function (s) {
       return '<button type="button" data-fund-section="' + esc(s.id) + '" class="' + (fundamentalSection === s.id ? 'on' : '') + '" aria-pressed="' + (fundamentalSection === s.id) + '"><b>' + esc(s.label) + '</b><small>' + esc(s.short) + '</small></button>';
     }).join('') + '</div></section>';
-    el.innerHTML = '<div class="dgrid"><section class="card span2 sa-intro"><p class="eyebrow">STOCK + FUNDAMENTAL ANALYSIS</p><h2>Fundamental &amp; stock analysis</h2><p class="muted">Choose Stock Analysis or open Company, Valuation, Returns, Financial Metrics, Historical P/E and Shareholding fields for a saved family stock.</p></section>' + picker + menu + result +
+    el.innerHTML = '<div class="dgrid"><section class="card span2 sa-intro"><p class="eyebrow">ALL STOCK ANALYSIS IN ONE PLACE</p><h2>Fundamental &amp; stock analysis</h2><p class="muted">Choose technical Stock Analysis, scan family candlestick patterns, or view any fundamental section from this menu.</p></section>' + menu + picker + result +
       '<p class="hint span2">For investment decisions, verify every number on the source pages and company filings. This is financial information, not investment advice.</p></div>';
+    if (isCandles) renderCandlestickPatterns($('#fundCandleResult', el));
     var form = $('#fundForm', el);
     if (form) form.onsubmit = function (e) { e.preventDefault(); runStockAnalysis($('#fundTicker', el).value); };
     $$('[data-fund-section]', el).forEach(function (b) {
