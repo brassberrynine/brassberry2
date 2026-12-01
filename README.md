@@ -1,8 +1,12 @@
-# Dugar MarketView (web app) v2.13.13
+# Dugar MarketView (web app) v2.13.14
 
 **Dugar MarketView** · Dugar Family
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
+
+## New in 2.13.14
+- **Startup fix:** corrected the menu-icon theme helper scope that stopped startup before the dashboard and controls initialized.
+- **Candlestick screen fix:** avoids a rerender loop when no family stocks are saved and shows an add-stock message instead.
 
 ## New in 2.13.13
 - **One analysis menu:** Stock Analysis, the family candlestick scan, and all fundamental sections are together under **Fundamental & stock analysis**. Old Stock Analysis and Candlestick links still open their section in the combined menu.

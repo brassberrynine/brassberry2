@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.13.13';
+  var APP_VERSION = '2.13.14';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -25,10 +25,6 @@
     if ((S.version || 1) < 2 && raw) {
       // one-time safety copy of the pre-2.0 data before migrating (persons, folder kinds, holding sources)
       try { if (!localStorage.getItem(STATE_KEY + '_pre2')) localStorage.setItem(STATE_KEY + '_pre2', raw); } catch (e) { }
-    }
-    function menuIconColorMode() {
-      var mode = S && S.settings && S.settings.menuIconColor;
-      return mode === 'theme' || mode === 'colorful' ? mode : 'default';
     }
     if ((S.version || 1) < 3 && raw) {
       // 2.7.0: one-time untouched copy of the 2.6 data before the v3 migration (main names / sub-folders, data style)
@@ -616,6 +612,10 @@
   function menuColorMode() {
     var mode = S && S.settings && S.settings.menuColor;
     return mode === 'dark' || mode === 'light' || mode === 'custom' ? mode : 'default';
+  }
+  function menuIconColorMode() {
+    var mode = S && S.settings && S.settings.menuIconColor;
+    return mode === 'theme' || mode === 'colorful' ? mode : 'default';
   }
   function menuCustomColor() {
     var color = S && S.settings && S.settings.menuCustomColor;
@@ -6003,6 +6003,14 @@
     });
   }
   function renderCandlestickPatterns(el) {
+    var hasStocks = stockAnalysisHoldings().length > 0;
+    if (!hasStocks) {
+      candleScanResults = [];
+      candleScanError = 'Add a stock to the family portfolio first.';
+      candleScanDone = false;
+    } else if (candleScanError === 'Add a stock to the family portfolio first.') {
+      candleScanError = '';
+    }
     var type = CANDLE_TYPES.filter(function (t) { return t.id === candleFilter; })[0] || CANDLE_TYPES[0];
     var intro = '<section class="card span2 sa-intro"><p class="eyebrow">LATEST AVAILABLE DAILY CANDLE</p><h2>Candlestick patterns</h2><p class="muted">Choose a pattern to check every saved family stock. Context at support / resistance and confirmation on the next candle matter more than a candle alone.</p></section>';
     var picker = '<section class="card span2 candle-picker"><h3>Pattern menu</h3><div class="candle-types">' + CANDLE_TYPES.map(function (t) {
@@ -6035,7 +6043,7 @@
     $$('[data-candle-symbol]', el).forEach(function (b) {
       b.onclick = function () { var symbol = b.getAttribute('data-candle-symbol'); setTab('stockanalysis'); setTimeout(function () { runStockAnalysis(symbol); }, 0); };
     });
-    if (!candleScanDone && !candleScanLoading) setTimeout(function () { scanFamilyCandles(); }, 0);
+    if (hasStocks && !candleScanDone && !candleScanLoading) setTimeout(function () { scanFamilyCandles(); }, 0);
   }
 
   // ---------------- Stocks / Mutual funds menus (own list + totals + charts) ----------------

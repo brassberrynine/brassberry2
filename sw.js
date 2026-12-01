@@ -23,8 +23,9 @@
  * 2.13.11: extends the animated startup to 7 seconds, then presents the fingerprint / PIN unlock prompt.
  * 2.13.12: adds menu icon styling choices (current, theme-coloured or distinct colours).
  * 2.13.13: puts Stock Analysis, candlestick scans and all fundamental sections under one analysis menu.
+ * 2.13.14: fixes startup theme initialization and avoids candlestick rerendering with no saved stocks.
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'fp-web-v2.13.13';
+var VERSION = 'fp-web-v2.13.14';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css',

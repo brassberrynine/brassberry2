@@ -1,6 +1,8 @@
 {
-  "version": "2.13.13",
+  "version": "2.13.14",
   "notes": [
+    "Fixes startup: the menu-icon theme helper is now in shared scope, so the app renders and its controls initialize.",
+    "Prevents Candlestick Patterns from repeatedly rerendering when there are no saved family stocks.",
     "Stock Analysis, the family candlestick scan and all fundamental sections are grouped under one analysis menu.",
     "Menu icons can keep their existing styling, use the selected theme colour or use distinct colours.",
     "Animated startup stays for 7 seconds while the app loads, then the fingerprint/PIN unlock prompt appears.",
@@ -19,6 +21,13 @@
     "Mutual fund statement PDF: the Folio summary now lists folios person by person in the same order as the scheme table, and schemes without a folio number from different fund houses are no longer merged into one row."
   ],
   "history": [
+    {
+      "version": "2.13.14",
+      "notes": [
+        "Fixes the startup ReferenceError that left the app shell visible without a rendered dashboard or working controls.",
+        "Shows an add-stock message instead of repeatedly rerendering the Candlestick Patterns screen when no stocks are saved."
+      ]
+    },
     {
       "version": "2.13.13",
       "notes": [
