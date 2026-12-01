@@ -1,8 +1,15 @@
-# Dugar MarketView (web app) v2.13.6
+# Dugar MarketView (web app) v2.13.8
 
 **Dugar MarketView** · Dugar Family
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
+
+## New in 2.13.8
+- **Longer startup screen:** the animated opening splash stays for 5 seconds, while the app continues loading in the background.
+- **Direct exit:** Menu Exit and Home Back close directly, with no exit confirmation and no “Open again” screen.
+
+## New in 2.13.7
+- **Merged analysis menu:** Stock Analysis is now the first secondary option inside **Fundamental & Stock Analysis**.
 
 ## New in 2.13.6
 - **Clicked tile zoom:** quick tiles and menu destinations get a short 260 ms zoom pulse on click, including Stock Analysis, Candlesticks, Fundamentals and secondary pattern / field tiles.

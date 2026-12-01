@@ -1,6 +1,8 @@
 {
-  "version": "2.13.6",
+  "version": "2.13.8",
   "notes": [
+    "Startup splash stays visible for 5 seconds while the app loads in the background.",
+    "Exit actions close directly with no confirmation prompt and no Open-again screen.",
     "Clicked menu tiles and navigation destinations now get a brief zoom pulse, including Stock Analysis, Candlesticks and Fundamental fields.",
     "Adds a separate Fundamental analysis destination with secondary menus for company, valuation, returns, financial metrics, historical P/E and shareholding fields.",
     "Shows source-read values clearly and never invents unavailable figures.",
@@ -14,6 +16,21 @@
     "Mutual fund statement PDF: the Folio summary now lists folios person by person in the same order as the scheme table, and schemes without a folio number from different fund houses are no longer merged into one row."
   ],
   "history": [
+    {
+      "version": "2.13.8",
+      "notes": [
+        "Keeps the animated startup splash for 5 seconds.",
+        "Removes exit confirmation and the Open-again screen."
+      ]
+    },
+    {
+      "version": "2.13.7",
+      "notes": [
+        "Merges Stock Analysis into Fundamental & Stock Analysis as the first secondary menu.",
+        "Old Stock Analysis links now open the Stock Analysis subsection automatically.",
+        "The separate main-menu Stock Analysis entry is removed."
+      ]
+    },
     {
       "version": "2.13.6",
       "notes": [

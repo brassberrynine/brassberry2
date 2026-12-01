@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.13.6';
+  var APP_VERSION = '2.13.8';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -34,8 +34,9 @@
     C.setMfMap(S.mfCodeMap || {});
     // 2.8.2: FDs are grouped Person > Bank; every FD keeps a short bank name derived from its bank field
     if (window.FdGroup && FdGroup.migrateFds(S)) { try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (e) { } }
-    // 2.4.0: exit confirmation is enforced for everyone (older 'smart' / 'confirm' / 'exit' choices are retired)
-    if ((S.settings.backAsk || 0) < 2 || S.settings.backMode !== 'ask') { S.settings.backAsk = 2; S.settings.backMode = 'ask'; }
+    // 2.13.8: exiting closes directly; no repeated exit or reopen prompt.
+    S.settings.backAsk = 0;
+    S.settings.backMode = 'none';
     C.setCustomBrokers(S.customBrokers || []);
     if (window.ThemeOpts) ThemeOpts.sanitize(S.settings); // 2.13.0: unknown font / pattern / style values fall back to the theme
     S.names = S.names || {}; C.setNameMap(S.names);
@@ -448,7 +449,7 @@
   var tab = 'dashboard';
   var stockAnalysisTicker = '', stockAnalysisData = null, stockAnalysisFund = null, stockAnalysisLoading = false, stockAnalysisError = '', stockAnalysisRequest = 0, stockAnalysisScores = {};
   var candleFilter = 'all', candleScanLoading = false, candleScanError = '', candleScanResults = [], candleScanRequest = 0, candleScanDone = false;
-  var fundamentalSection = 'company';
+  var fundamentalSection = 'stock';
   var memberFilter = '';   // one folder (account) id, or ''
   var personFilter = '';   // one person id (all of that person's folders), or ''
   function person(id) { return (S.persons || []).filter(function (p) { return p.id === id; })[0]; }
@@ -573,16 +574,16 @@
   function syncBottomNav() {
     $$('#bottomNav [data-bn], #navRudder [data-rd], #navRail [data-navroute]').forEach(function (b) { var on = (b.getAttribute('data-bn') || b.getAttribute('data-rd') || b.getAttribute('data-navroute')) === tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   }
-  var RAIL_SHORT = { dashboard: 'Home', stockanalysis: 'Analysis', fundamentals: 'Fundamentals', candles: 'Candles', mfs: 'Funds', fds: 'FDs', holdings: 'Holdings', analysis: 'Sectors', family: 'Family', docs: 'Docs', downloads: 'Export', import: 'Import', apikeys: 'API keys' };
+  var RAIL_SHORT = { dashboard: 'Home', fundamentals: 'Fundamentals', candles: 'Candles', mfs: 'Funds', fds: 'FDs', holdings: 'Holdings', analysis: 'Sectors', family: 'Family', docs: 'Docs', downloads: 'Export', import: 'Import', apikeys: 'API keys' };
   function railLabel(r) { return RAIL_SHORT[r.tab] || r.label; }
-  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['stockanalysis', '📊', 'Stock analysis'], ['fundamentals', '🏛️', 'Fundamentals'], ['candles', '🕯️', 'Candles'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['downloads', '⬇️', 'Downloads'], ['reminders', '⏰', 'Reminders'], ['news', '📰', 'News'], ['import', '📥', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
+  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['fundamentals', '🏛️', 'Fundamental & stock analysis'], ['candles', '🕯️', 'Candles'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['downloads', '⬇️', 'Downloads'], ['reminders', '⏰', 'Reminders'], ['news', '📰', 'News'], ['import', '📥', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
   function quickTilesHtml() {
     return '<div class="qtiles span2">' + QUICK_TILES.map(function (q) { return '<button type="button" class="qtile" data-qt="' + q[0] + '"><span class="qi">' + q[1] + '</span><span>' + esc(q[2]) + '</span></button>'; }).join('') + '</div>';
   }
   // ---------------- rose-gold market start-up splash (markup in index.html so it paints before the app loads) ----------------
   function hideSplash(now) {
     var sp = $('#splash'); if (!sp || sp.classList.contains('out')) return;
-    var t0 = window.__splashT0 || Date.now(), wait = now ? 0 : Math.max(0, 1800 - (Date.now() - t0));
+    var t0 = window.__splashT0 || Date.now(), wait = now ? 0 : Math.max(0, 5000 - (Date.now() - t0));
     clearTimeout(hideSplash._t);
     hideSplash._t = setTimeout(function () { sp.classList.add('out'); updateThemeColor(); setTimeout(function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 450); }, wait);
   }
@@ -649,7 +650,7 @@
   var CLASS_ICON = { stock: '📈', mf: '🧺', fd: '🏦', ppf: '🛡️', epf: '🏢', nps: '👴', gold: '🪙', bond: '📜', realestate: '🏠', crypto: '₿', other: '💼' };
 
   function updateHeader() {
-    var titles = { dashboard: APP_NAME, stocks: 'Stocks', stockanalysis: 'Stock analysis', fundamentals: 'Fundamental analysis', candles: 'Candlestick patterns', mfs: 'Mutual funds', fds: 'Fixed deposits', holdings: 'Holdings', reports: 'Reports', news: 'News', import: 'Import', settings: 'Settings', family: 'Family', analysis: 'Analysis', profiles: 'Profiles', docs: 'Documents', apikeys: 'API keys & live data', themes: 'Theme', downloads: 'Downloads', reminders: 'Reminders' };
+    var titles = { dashboard: APP_NAME, stocks: 'Stocks', stockanalysis: 'Fundamental & stock analysis', fundamentals: 'Fundamental & stock analysis', candles: 'Candlestick patterns', mfs: 'Mutual funds', fds: 'Fixed deposits', holdings: 'Holdings', reports: 'Reports', news: 'News', import: 'Import', settings: 'Settings', family: 'Family', analysis: 'Analysis', profiles: 'Profiles', docs: 'Documents', apikeys: 'API keys & live data', themes: 'Theme', downloads: 'Downloads', reminders: 'Reminders' };
     $('#tbTitle').textContent = titles[tab] || APP_NAME;
     var tbs = $('#tbSub'); if (tbs) tbs.hidden = tab !== 'dashboard';
     document.body.classList.toggle('on-home', tab === 'dashboard');
@@ -694,6 +695,7 @@
 
   var tabHist = [];
   function setTab(t, fromBack) {
+    if (t === 'stockanalysis') { t = 'fundamentals'; fundamentalSection = 'stock'; }
     if (!fromBack && t !== tab) { tabHist.push(tab); if (tabHist.length > 30) tabHist.shift(); }
     if (t === 'dashboard') tabHist = [];
     tab = t;
@@ -1998,11 +2000,8 @@
     return false;
   }
   // Called by native back button. Return true when handled.
-  // Back button (v2.4.0, enforced): back closes popups / the menu, leaves a person or folder view, returns to the
-  // previous screen, and on the Home dashboard ALWAYS asks "Exit Dugar MarketView?" with Yes / No.
-  // The older 2.1–2.3 choices (exit from Home without asking, press twice, always exit) are retired: every saved
-  // backMode is treated as 'ask'. The same dialog is used by Menu › Exit app.
-  function backMode() { return 'ask'; }
+  // Back closes popups and returns through screens; from Home it exits directly without a confirmation.
+  function backMode() { return 'none'; }
   var exitAsking = false, nativeExitUntil = 0;
   // Clear two-button Yes / No dialog. Tapping outside or pressing back = No.
   function yesNo(title, msg, yesLabel, noLabel, cb) {
@@ -2023,16 +2022,12 @@
     var no = $('[data-yn="0"]', bg); if (no) try { no.focus(); } catch (e) { }
   }
   function askExit() {
-    if (exitAsking) return; exitAsking = true;
-    yesNo('Exit ' + APP_NAME + '?', '', 'Yes, exit', 'No, stay', function (yes) {
-      exitAsking = false;
-      if (yes) doExit(); else syncBackGuardSoon();
-    });
+    doExit();
   }
   function doExit() {
     if (NATIVE_BACK) {
       if (Bridge.exitApp) { Bridge.exitApp(); return; }
-      nativeExitUntil = Date.now() + 3000; toast('Press back once more to close'); return;
+      nativeExitUntil = Date.now() + 3000; return;
     }
     // web / installed PWA: drop our guard entries, then step out of the app's history (closes a standalone PWA)
     exitArmedUntil = Date.now() + 4000; allowUnload = true;
@@ -2045,9 +2040,8 @@
     setTimeout(function () {
       if (document.hidden) return;
       var o = document.createElement('div'); o.className = 'exit-screen';
-      o.innerHTML = '<div><img src="icons/icon-192.png" alt="" width="72" height="72"><h2>' + APP_NAME + ' closed</h2><p>' + APP_FAMILY + ' · you can close this tab or window now.</p><button type="button" class="btn">Open again</button></div>';
+      o.innerHTML = '<div><img src="icons/icon-192.png" alt="" width="72" height="72"><h2>' + APP_NAME + ' closed</h2><p>' + APP_FAMILY + ' · you can close this tab or window now.</p></div>';
       document.body.appendChild(o);
-      $('button', o).onclick = function () { o.remove(); allowUnload = false; exitArmedUntil = 0; syncBackGuard(); };
     }, 700);
   }
   function atHomeScreen() {
@@ -2066,7 +2060,7 @@
       var prev = tabHist.pop(); while (prev && prev === tab) prev = tabHist.pop();
       setTab(prev || 'dashboard', true); return true;
     }
-    if (NATIVE_BACK && Date.now() < nativeExitUntil) return false; // user already said Yes
+    if (NATIVE_BACK && Date.now() < nativeExitUntil) return false;
     askExit(); return true;
   };
   // Web / installed PWA: the phone's back button walks browser history. Keep exactly one "guard" entry
@@ -2108,12 +2102,6 @@
     // touchend / click / keydown carry a user activation (pointerdown on touch screens does not)
     ['pointerdown', 'touchstart', 'touchend', 'pointerup', 'click', 'keydown'].forEach(function (ev) {
       document.addEventListener(ev, function () { if (!backGuard || !guardActivated) syncBackGuard(true); }, { capture: true, passive: true });
-    });
-    // installed app window on a computer: closing the window asks the browser's own "Leave?" question
-    window.addEventListener('beforeunload', function (e) {
-      var standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
-      if (!standalone || allowUnload || NATIVE_BACK) return;
-      e.preventDefault(); e.returnValue = ''; return '';
     });
     syncBackGuard();
   }
@@ -3183,7 +3171,7 @@
   function openAppearance() {
     openSheet('Behaviour', function (body) {
       var x = '<button type="button" class="menu-row card soft" id="bhTheme"><span class="mr-ic">🎨</span><span class="grow"><b>Theme</b><small>Colours, layout, navigation, fonts, patterns and card style are in Settings › Theme</small></span><span class="muted">›</span></button>';
-      x += '<div class="field"><label>Back button</label><div class="card soft yn-note">🚪 Back closes popups and returns to the previous screen. On the Home dashboard it always asks <b>“Exit ' + APP_NAME + '?”</b> with <b>Yes</b> / <b>No</b> (also in the installed app). Menu › Exit app asks the same.</div></div>';
+      x += '<div class="field"><label>Back button</label><div class="card soft yn-note">🚪 Back closes popups and returns to the previous screen. On the Home dashboard or through <b>Menu › Exit app</b>, the app closes directly with no confirmation.</div></div>';
       x += '<div class="row between toggle-row"><div><b>Show side panel</b><div class="hint">5 shortcuts on the right edge (Menu › Side panel to fill the slots)</div></div><label class="switch"><input type="checkbox" id="spOn2"' + (S.settings.sidePanel ? ' checked' : '') + '><span></span></label></div>';
       x += '<div class="row between toggle-row"><div><b>Auto-refresh prices</b><div class="hint">' + (WEB ? 'Every 5 min' : 'Every 60 s') + ' during NSE hours (9:15–15:30 IST, Mon–Fri)</div></div><label class="switch"><input type="checkbox" id="autoRf"' + (S.settings.autoRefresh ? ' checked' : '') + '><span></span></label></div>';
       body.innerHTML = x;
@@ -5762,6 +5750,7 @@
     stockAnalysisTicker = ticker; stockAnalysisData = null; stockAnalysisFund = null; stockAnalysisError = ''; stockAnalysisLoading = true;
     var request = ++stockAnalysisRequest, result = $('#saResult');
     if (result) result.innerHTML = stockAnalysisResultHtml();
+    if (tab === 'fundamentals') render(true);
     var chart = yahoo('/v8/finance/chart/' + encodeURIComponent(ticker) + '?range=5y&interval=1d').then(function (text) { return StockAnalysis.analyzeChart(text); });
     var code = ticker.replace(/\.(NS|BO)$/, '');
     var fundamentals = httpGet('https://www.screener.in/company/' + encodeURIComponent(code) + '/').then(function (text) {
@@ -5776,11 +5765,13 @@
         stockAnalysisFund = f; stockAnalysisLoading = false;
         var out = $('#saResult'); if (out) out.innerHTML = stockAnalysisResultHtml();
         bindStockAnalysisScore();
+        if (tab === 'fundamentals') render(true);
       });
     }).catch(function (e) {
       if (request !== stockAnalysisRequest) return;
       stockAnalysisLoading = false; stockAnalysisError = 'Could not load chart data for ' + ticker + ': ' + e.message + '. Check the ticker and network, then try again.';
       var out = $('#saResult'); if (out) out.innerHTML = stockAnalysisResultHtml();
+      if (tab === 'fundamentals') render(true);
     });
   }
   function bindStockAnalysisScore() {
@@ -5824,6 +5815,7 @@
   }
 
   var FUNDAMENTAL_SECTIONS = [
+    { id: 'stock', label: 'Stock analysis', short: 'Trend, DMA, RSI, candles' },
     { id: 'company', label: 'Company & stock', short: 'Company, price, codes' },
     { id: 'valuation', label: 'Valuation & size', short: 'Market cap, P/E, book value' },
     { id: 'returns', label: 'Returns & performance', short: 'ROCE, ROE, EPS growth' },
@@ -5887,13 +5879,21 @@
     var holdings = stockAnalysisHoldings();
     var options = holdings.map(function (h) { return '<option value="' + esc(h.symbol) + '">' + esc(h.name) + ' · ' + esc(h.symbol) + '</option>'; }).join('');
     var picker = holdings.length ?
-      '<form class="card span2 sa-form" id="fundForm"><label for="fundTicker">Choose a saved share</label><div class="sa-form-row"><select id="fundTicker" required><option value="" disabled' + (stockAnalysisTicker ? '' : ' selected') + '>Select a saved share</option>' + options + '</select><button class="btn" type="submit">Open fundamentals</button></div></form>' :
+      '<form class="card span2 sa-form" id="fundForm"><label for="fundTicker">Choose a saved share</label><div class="sa-form-row"><select id="fundTicker" required><option value="" disabled' + (stockAnalysisTicker ? '' : ' selected') + '>Select a saved share</option>' + options + '</select><button class="btn" type="submit">' + (fundamentalSection === 'stock' ? 'Open Stock Analysis' : 'Open fundamentals') + '</button></div></form>' :
       '<section class="card span2 sa-form"><h3>No saved shares yet</h3><p class="muted">Add a stock from the Stocks menu first.</p></section>';
     var result = '';
-    if (stockAnalysisLoading) result = '<section class="card span2 sa-status" role="status">Loading fundamentals for <b>' + esc(stockAnalysisTicker) + '</b>…</section>';
-    else if (stockAnalysisError) result = '<section class="card span2 sa-status warn-t" role="alert">' + esc(stockAnalysisError) + '</section>';
-    else if (!stockAnalysisData) result = '<section class="card span2 sa-status muted">Select a saved share to open its fundamental fields.</section>';
-    else {
+    if (fundamentalSection === 'stock') {
+      if (stockAnalysisLoading) result = '<section class="card span2 sa-status" role="status">Loading Stock Analysis for <b>' + esc(stockAnalysisTicker) + '</b>…</section>';
+      else if (stockAnalysisError) result = '<section class="card span2 sa-status warn-t" role="alert">' + esc(stockAnalysisError) + '</section>';
+      else if (!stockAnalysisData) result = '<section class="card span2 sa-status muted">Select a saved share to open Stock Analysis.</section>';
+      else result = '<div id="fundSaResult" class="span2">' + stockAnalysisResultHtml() + '</div>';
+    } else if (stockAnalysisLoading) {
+      result = '<section class="card span2 sa-status" role="status">Loading fundamentals for <b>' + esc(stockAnalysisTicker) + '</b>…</section>';
+    } else if (stockAnalysisError) {
+      result = '<section class="card span2 sa-status warn-t" role="alert">' + esc(stockAnalysisError) + '</section>';
+    } else if (!stockAnalysisData) {
+      result = '<section class="card span2 sa-status muted">Select a saved share to open its fundamental fields.</section>';
+    } else {
       var d = stockAnalysisData, f = stockAnalysisFund, score = stockAnalysisScores[d.symbol] === undefined ? '' : stockAnalysisScores[d.symbol];
       var sourceSymbol = d.symbol.replace(/\.(NS|BO)$/, '');
       var screenerUrl = 'https://www.screener.in/company/' + encodeURIComponent(sourceSymbol) + '/';
@@ -5908,13 +5908,14 @@
     var menu = '<section class="card span2 fund-menu"><h3>Fundamental fields</h3><div class="fund-sections">' + FUNDAMENTAL_SECTIONS.map(function (s) {
       return '<button type="button" data-fund-section="' + esc(s.id) + '" class="' + (fundamentalSection === s.id ? 'on' : '') + '" aria-pressed="' + (fundamentalSection === s.id) + '"><b>' + esc(s.label) + '</b><small>' + esc(s.short) + '</small></button>';
     }).join('') + '</div></section>';
-    el.innerHTML = '<div class="dgrid"><section class="card span2 sa-intro"><p class="eyebrow">SCREENER-LINKED FUNDAMENTALS</p><h2>Fundamental analysis</h2><p class="muted">Open Company, Valuation, Returns, Financial Metrics, Historical P/E or Shareholding fields for a saved family stock.</p></section>' + picker + menu + result +
+    el.innerHTML = '<div class="dgrid"><section class="card span2 sa-intro"><p class="eyebrow">STOCK + FUNDAMENTAL ANALYSIS</p><h2>Fundamental &amp; stock analysis</h2><p class="muted">Choose Stock Analysis or open Company, Valuation, Returns, Financial Metrics, Historical P/E and Shareholding fields for a saved family stock.</p></section>' + picker + menu + result +
       '<p class="hint span2">For investment decisions, verify every number on the source pages and company filings. This is financial information, not investment advice.</p></div>';
     var form = $('#fundForm', el);
     if (form) form.onsubmit = function (e) { e.preventDefault(); runStockAnalysis($('#fundTicker', el).value); };
     $$('[data-fund-section]', el).forEach(function (b) {
       b.onclick = function () { fundamentalSection = b.getAttribute('data-fund-section'); render(true); };
     });
+    if (fundamentalSection === 'stock' && stockAnalysisData) bindStockAnalysisScore();
   }
 
   var CANDLE_TYPES = [
