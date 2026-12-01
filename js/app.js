@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.13.8';
+  var APP_VERSION = '2.13.12';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -26,6 +26,10 @@
       // one-time safety copy of the pre-2.0 data before migrating (persons, folder kinds, holding sources)
       try { if (!localStorage.getItem(STATE_KEY + '_pre2')) localStorage.setItem(STATE_KEY + '_pre2', raw); } catch (e) { }
     }
+    function menuIconColorMode() {
+      var mode = S && S.settings && S.settings.menuIconColor;
+      return mode === 'theme' || mode === 'colorful' ? mode : 'default';
+    }
     if ((S.version || 1) < 3 && raw) {
       // 2.7.0: one-time untouched copy of the 2.6 data before the v3 migration (main names / sub-folders, data style)
       try { if (!localStorage.getItem(STATE_KEY + '_pre27')) localStorage.setItem(STATE_KEY + '_pre27', raw); } catch (e) { }
@@ -34,7 +38,7 @@
     C.setMfMap(S.mfCodeMap || {});
     // 2.8.2: FDs are grouped Person > Bank; every FD keeps a short bank name derived from its bank field
     if (window.FdGroup && FdGroup.migrateFds(S)) { try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (e) { } }
-    // 2.13.8: exiting closes directly; no repeated exit or reopen prompt.
+    // 2.13.10: exit confirmation is shown on every exit attempt.
     S.settings.backAsk = 0;
     S.settings.backMode = 'none';
     C.setCustomBrokers(S.customBrokers || []);
@@ -581,11 +585,25 @@
     return '<div class="qtiles span2">' + QUICK_TILES.map(function (q) { return '<button type="button" class="qtile" data-qt="' + q[0] + '"><span class="qi">' + q[1] + '</span><span>' + esc(q[2]) + '</span></button>'; }).join('') + '</div>';
   }
   // ---------------- rose-gold market start-up splash (markup in index.html so it paints before the app loads) ----------------
-  function hideSplash(now) {
-    var sp = $('#splash'); if (!sp || sp.classList.contains('out')) return;
-    var t0 = window.__splashT0 || Date.now(), wait = now ? 0 : Math.max(0, 5000 - (Date.now() - t0));
+  function hideSplash(now, done) {
+    var sp = $('#splash');
+    if (done) hideSplash._done = done;
+    if (!sp) { if (hideSplash._done) { hideSplash._done(); hideSplash._done = null; } return; }
+    if (sp.classList.contains('out')) {
+      var alreadyDone = hideSplash._done; hideSplash._done = null;
+      if (alreadyDone) alreadyDone();
+      return;
+    }
+    var t0 = window.__splashT0 || Date.now(), wait = now ? 0 : Math.max(0, 7000 - (Date.now() - t0));
     clearTimeout(hideSplash._t);
-    hideSplash._t = setTimeout(function () { sp.classList.add('out'); updateThemeColor(); setTimeout(function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 450); }, wait);
+    hideSplash._t = setTimeout(function () {
+      sp.classList.add('out'); updateThemeColor();
+      setTimeout(function () {
+        if (sp.parentNode) sp.parentNode.removeChild(sp);
+        var after = hideSplash._done; hideSplash._done = null;
+        if (after) after();
+      }, 450);
+    }, wait);
   }
   function updateThemeColor() {
     var th = themeInfo(S.settings.theme || 'auto');
@@ -595,6 +613,31 @@
     if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.appendChild(meta); }
     meta.setAttribute('content', th[3] || (dark ? '#0d1017' : '#f4f6fb'));
   }
+  function menuColorMode() {
+    var mode = S && S.settings && S.settings.menuColor;
+    return mode === 'dark' || mode === 'light' || mode === 'custom' ? mode : 'default';
+  }
+  function menuCustomColor() {
+    var color = S && S.settings && S.settings.menuCustomColor;
+    return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color : '#2b3040';
+  }
+  function applyMenuColor() {
+    var d = document.documentElement, mode = menuColorMode();
+    d.classList.toggle('menu-dark', mode === 'dark');
+    d.classList.toggle('menu-light', mode === 'light');
+    d.classList.toggle('menu-custom', mode === 'custom');
+    d.setAttribute('data-menu-icons', menuIconColorMode());
+    ['--menu-bg', '--menu-card', '--menu-text', '--menu-muted', '--menu-line'].forEach(function (name) { d.style.removeProperty(name); });
+    if (mode === 'custom') {
+      var hex = menuCustomColor(), r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+      var light = (r * 299 + g * 587 + b * 114) / 1000 > 150;
+      d.style.setProperty('--menu-bg', hex);
+      d.style.setProperty('--menu-card', 'color-mix(in srgb, var(--menu-bg) 90%, var(--menu-text))');
+      d.style.setProperty('--menu-text', light ? '#202633' : '#eef2f8');
+      d.style.setProperty('--menu-muted', light ? '#606a78' : '#a4aec1');
+      d.style.setProperty('--menu-line', light ? 'rgba(20,30,45,.16)' : 'rgba(255,255,255,.16)');
+    }
+  }
   function applyTheme() {
     applyDataStyle();
     var th = S.settings.theme || 'auto', ti = themeInfo(th);
@@ -603,7 +646,7 @@
     document.documentElement.classList.toggle('dark', dark);
     document.documentElement.setAttribute('data-theme', ti[2] === null ? (dark ? 'dark' : 'light') : ti[0]);
     document.documentElement.classList.toggle('fx3d', FX3D.indexOf(ti[0]) >= 0);
-    document.documentElement.classList.toggle('menu-dark', S.settings.menuColor === 'dark');
+    applyMenuColor();
     if (document.body) THEMES.forEach(function (t) { document.body.classList.toggle('theme-' + t[0], t[0] === ti[0]); });
     if (Bridge && Bridge.setStatusBar) try { Bridge.setStatusBar(dark); } catch (e) { }
     var splash = $('#splash');
@@ -628,7 +671,7 @@
   function writeUiHint() {
     if (!S) return;
     var d = document.documentElement, a = window.ThemeOpts ? ThemeOpts.appearance(S.settings) : {};
-    try { localStorage.setItem('fp_ui_hint', JSON.stringify({ dark: d.classList.contains('dark'), theme: d.getAttribute('data-theme') || '', layout: layoutName(), font: a.font || '', pattern: a.pattern || '', cstyle: a.cardStyle || '', corners: a.corners || '', side: a.sideTone || '', rail: a.sidebar === 'rail', menuDark: S.settings.menuColor === 'dark' })); } catch (e) { }
+    try { localStorage.setItem('fp_ui_hint', JSON.stringify({ dark: d.classList.contains('dark'), theme: d.getAttribute('data-theme') || '', layout: layoutName(), font: a.font || '', pattern: a.pattern || '', cstyle: a.cardStyle || '', corners: a.corners || '', side: a.sideTone || '', rail: a.sidebar === 'rail', menuColor: menuColorMode(), menuCustomColor: menuColorMode() === 'custom' ? menuCustomColor() : '', menuIconColor: menuIconColorMode(), menuDark: menuColorMode() === 'dark' })); } catch (e) { }
   }
   // 2.13.0: appearance taps are saved on this device only, coalesced (one write for a burst of taps). They do not
   // mark the portfolio as changed, so no encrypted Google Drive upload of the whole portfolio runs per tap; the
@@ -2000,7 +2043,7 @@
     return false;
   }
   // Called by native back button. Return true when handled.
-  // Back closes popups and returns through screens; from Home it exits directly without a confirmation.
+  // Back closes popups and returns through screens; from Home it asks before exiting.
   function backMode() { return 'none'; }
   var exitAsking = false, nativeExitUntil = 0;
   // Clear two-button Yes / No dialog. Tapping outside or pressing back = No.
@@ -2022,27 +2065,31 @@
     var no = $('[data-yn="0"]', bg); if (no) try { no.focus(); } catch (e) { }
   }
   function askExit() {
-    doExit();
+    yesNo('Exit app?', 'Do you want to exit Dugar MarketView?', 'Exit', 'Stay', function (yes) {
+      if (yes) doExit();
+      else syncBackGuard();
+    });
   }
   function doExit() {
     if (NATIVE_BACK) {
       if (Bridge.exitApp) { Bridge.exitApp(); return; }
       nativeExitUntil = Date.now() + 3000; return;
     }
-    // web / installed PWA: drop our guard entries, then step out of the app's history (closes a standalone PWA)
+    // web / installed PWA: drop guard entries, then leave directly.
+    flushUi();
     exitArmedUntil = Date.now() + 4000; allowUnload = true;
     var depth = backGuard ? Math.max(1, guardDepth) : 0;
     backGuard = false; guardDepth = 0;
     try { if (depth) { ignorePop++; history.go(-depth); } } catch (e) { }
-    setTimeout(function () { try { history.back(); } catch (e) { } try { window.close(); } catch (e) { } }, 80);
-    // a normal browser tab cannot be closed by a page: if we are still here, show a closed screen instead of
-    // leaving the user on a live app (tap to open it again)
     setTimeout(function () {
-      if (document.hidden) return;
-      var o = document.createElement('div'); o.className = 'exit-screen';
-      o.innerHTML = '<div><img src="icons/icon-192.png" alt="" width="72" height="72"><h2>' + APP_NAME + ' closed</h2><p>' + APP_FAMILY + ' · you can close this tab or window now.</p></div>';
-      document.body.appendChild(o);
-    }, 700);
+      try { history.back(); } catch (e) { }
+      try { window.close(); } catch (e) { }
+      setTimeout(function () {
+        if (!document.hidden) {
+          try { location.replace('about:blank'); } catch (e) { }
+        }
+      }, 350);
+    }, 80);
   }
   function atHomeScreen() {
     return !sheetStack.length && !document.body.classList.contains('drawer-open') && !(isScoped() && (tab === 'dashboard' || tab === 'holdings' || tab === 'stocks' || tab === 'mfs' || tab === 'fds' || tab === 'reports' || tab === 'analysis')) && tab === 'dashboard';
@@ -2086,7 +2133,7 @@
     window.addEventListener('popstate', function () {
       if (ignorePop) { ignorePop--; return; }
       guardDepth = Math.max(0, guardDepth - 1); backGuard = guardDepth > 0; if (!backGuard) guardActivated = false;
-      if (Date.now() < exitArmedUntil) return; // leaving after "Yes, exit"
+      if (Date.now() < exitArmedUntil) return; // leaving after confirmed exit
       if (appLocked) { setTimeout(syncBackGuard, 80); return; }
       if (atHomeScreen()) { askExit(); setTimeout(syncBackGuard, 80); return; }
       window.__onBack(); syncBackGuard();
@@ -2323,7 +2370,7 @@
     x += '<div><small>Today\'s P&amp;L</small><b class="' + cls(g.day) + '">' + sgn(g.day, function (v) { return C.fmtINR(v, 0); }) + '</b></div>';
     x += '<div><small>Avg cost (weighted)</small><b>' + (isFinite(g.avg) ? C.fmtINR(g.avg, isMf ? 4 : 2) : '—') + '</b></div>';
     x += '<div><small>' + (g.shortQty ? 'Avg sell price (short)' : 'Holders') + '</small><b>' + (g.shortQty ? C.fmtINR(g.shortAvg) : holdersText(g)) + '</b></div>';
-    x += menuColorPickerHtml() + '</div>';
+    x += '</div>';
     // per-person split bar (long quantity)
     var byP = {}, order = [];
     g.rows.forEach(function (r) {
@@ -6381,7 +6428,7 @@
     var nav = menuLayout();
     x += '<div class="card tp-sec" id="tp-nav"><h3>☰ Navigation menu <small>phone and tablet</small></h3><div class="nav-layout-pick">' + MENU_LAYOUTS.map(function (l) {
       return '<button type="button" data-tp="menuLayout" data-v="' + l[0] + '" class="opt-card nav-layout-opt' + (nav === l[0] ? ' on' : '') + '" aria-pressed="' + (nav === l[0]) + '"><span class="nav-layout-preview nav-prev-' + l[0] + '"><i></i><i></i><i></i></span><b>' + esc(l[1]) + '</b><small>' + esc(l[2]) + '</small></button>';
-    }).join('') + '</div>';
+    }).join('') + '</div>' + menuColorPickerHtml() + menuIconColorPickerHtml();
     if (T) {
       var sb = T.appearance(st).sidebar, tone = st.sideTone || '';
       x += '<div class="section-title">Laptop / desktop sidebar</div><div class="tp-row">' + T.SIDEBARS.map(function (o) {
@@ -6427,10 +6474,20 @@
     $$('[data-thk]', root).forEach(function (b) { b.onclick = function () { setThemeChoice(b.getAttribute('data-thk'), root); }; });
   }
   function menuColorPickerHtml() {
-    var cur = S.settings.menuColor === 'dark' ? 'dark' : 'default';
+    var cur = menuColorMode(), color = menuCustomColor();
     return '<div class="section-title">Menu colour</div><div class="tp-row">' +
       tpOpt('menuColor', 'default', cur, '<span class="tp-side"><i></i></span><b>Default</b><small>Follow the selected theme</small>') +
+      tpOpt('menuColor', 'light', cur, '<span class="tp-side t-light"><i></i></span><b>Light</b><small>Light menus and navigation</small>') +
       tpOpt('menuColor', 'dark', cur, '<span class="tp-side t-dark"><i></i></span><b>Dark</b><small>Menus, sidebar and tab bar only</small>') +
+      '<label class="tp-opt tp-color-custom' + (cur === 'custom' ? ' on' : '') + '"><span class="tp-side"><i style="background:' + color + '"></i></span><b>Custom</b><small>Choose any menu colour</small><input id="tpMenuCustomColor" type="color" value="' + color + '" aria-label="Choose a custom menu colour"></label>' +
+      '</div>';
+  }
+  function menuIconColorPickerHtml() {
+    var cur = menuIconColorMode();
+    return '<div class="section-title">Menu icon colour</div><div class="tp-row">' +
+      tpOpt('menuIconColor', 'default', cur, '<span class="tp-icon-preview"><i>⌂</i><i>↗</i><i>⚙</i></span><b>As-is</b><small>Keep current icon styling</small>') +
+      tpOpt('menuIconColor', 'theme', cur, '<span class="tp-icon-preview theme-icons"><i>⌂</i><i>↗</i><i>⚙</i></span><b>Theme-based</b><small>Use the selected theme colour</small>') +
+      tpOpt('menuIconColor', 'colorful', cur, '<span class="tp-icon-preview colorful-icons"><i>⌂</i><i>↗</i><i>⚙</i></span><b>Coloured</b><small>Give menu icons distinct colours</small>') +
       '</div>';
   }
   function renderThemesTab(el) {
@@ -6444,11 +6501,27 @@
         S.settings[k] = v; saveUi(); tpMark(el, k, v);
         if (k === 'layout') { applyLayout(); toast(layoutInfo(v)[1] + ' layout'); }
         else if (k === 'menuLayout') { applyMenuLayout(); toast(menuLayoutInfo(v)[1] + ' navigation'); }
-        else if (k === 'menuColor') { applyTheme(); writeUiHint(); toast(v === 'dark' ? 'Dark menu colour' : 'Menu colour follows theme'); }
+        else if (k === 'menuColor') {
+          var customOption = $('.tp-color-custom', el); if (customOption) customOption.classList.toggle('on', v === 'custom');
+          applyTheme(); writeUiHint(); toast(v === 'default' ? 'Menu colour follows theme' : v.charAt(0).toUpperCase() + v.slice(1) + ' menu colour');
+        }
+        else if (k === 'menuIconColor') { applyTheme(); writeUiHint(); toast(v === 'default' ? 'Menu icons keep their current styling' : v === 'theme' ? 'Menu icons use the theme colour' : 'Menu icons use distinct colours'); }
         else if (k === 'dataStyle') { styleOverride = {}; applyDataStyle(); toast((v === 'column' ? 'Column' : 'Heat') + ' style everywhere'); }
         else { applyAppearance(); writeUiHint(); if (k === 'sidebar') setTimeout(measureBottomNav, 60); }
       };
     });
+    var menuColorInput = $('#tpMenuCustomColor', el);
+    if (menuColorInput) menuColorInput.onclick = function () {
+      S.settings.menuColor = 'custom'; S.settings.menuCustomColor = menuColorInput.value;
+      saveUi(); applyTheme(); writeUiHint(); tpMark(el, 'menuColor', 'custom');
+      var customOption = $('.tp-color-custom', el); if (customOption) customOption.classList.add('on');
+    };
+    if (menuColorInput) menuColorInput.oninput = function () {
+      S.settings.menuColor = 'custom'; S.settings.menuCustomColor = menuColorInput.value;
+      saveUi(); applyTheme(); writeUiHint(); tpMark(el, 'menuColor', 'custom');
+      var customOption = $('.tp-color-custom', el); if (customOption) customOption.classList.add('on');
+      var preview = $('.tp-color-custom .tp-side i', el); if (preview) preview.style.background = menuColorInput.value;
+    };
     $('#tpReset', el).onclick = function () {
       ['font', 'pattern', 'cardStyle', 'corners', 'sideTone'].forEach(function (k) { delete S.settings[k]; });
       saveUi(); applyAppearance(); writeUiHint(); renderThemesTab(el); toast('Font, pattern and card style follow the theme again');
@@ -6513,7 +6586,7 @@
   function pickOverflowAction(action) {
     closeOverflowMenu(false);
     if (action === 'search') return openGlobalSearch();
-    if (action === 'stockanalysis' || action === 'reports' || action === 'settings') return setTab(action);
+    if (action === 'reports' || action === 'settings') return setTab(action);
     if (action === 'add') return fabOpen(true);
     if (action === 'refresh') {
       if (tab === 'news') { CACHE.news = {}; renderNews($('#main')); }
@@ -7170,11 +7243,10 @@
     window.addEventListener('resize', function () { clearTimeout(rzT); rzT = setTimeout(function () { var w = isWide(), vw = window.innerWidth; if (w !== wasWide) { wasWide = w; lastW = vw; closeDrawer(); render(true); } else if (Math.abs(vw - lastW) > 40 && (tab === 'dashboard' || tab === 'reports')) { lastW = vw; render(true); } }, 200); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (sheetStack.length || $('.modal-bg') || document.body.classList.contains('drawer-open') || ($('#overflowMenu') && !$('#overflowMenu').hidden))) window.__onBack(); });
     var qt = (location.search.match(/[?&]tab=(\w+)/) || [])[1];
-    if (qt && /^(dashboard|holdings|stocks|stockanalysis|mfs|fds|reports|news|import|settings|family|analysis|profiles|docs|apikeys|downloads|themes)$/.test(qt)) tab = qt;
+    if (qt && /^(dashboard|holdings|stocks|fundamentals|stockanalysis|mfs|fds|reports|news|import|settings|family|analysis|profiles|docs|apikeys|downloads|themes|candles|reminders)$/.test(qt)) tab = qt;
     setTab(tab); renderDrawerScope(); renderInstallTop();
     acctBoot(); // 2.9.0: account sign-in screen when this device has an account
-    showAppLock(); // 2.6: optional lock when the app opens (PIN always works, fingerprint optional)
-    hideSplash();
+    hideSplash(false, showAppLock); // show the app PIN / fingerprint prompt only after the opening screen
     document.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('[data-act="unlockkeys"]'); if (b) { e.preventDefault(); unlockKeys(function () { refreshAll({ force: true }); }); } });
     if (/[?&]code=/.test(location.search)) setTimeout(finishDropboxAuth, appLocked ? 0 : 300);
     setupBack();

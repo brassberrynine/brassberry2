@@ -1,8 +1,10 @@
 {
-  "version": "2.13.8",
+  "version": "2.13.12",
   "notes": [
-    "Startup splash stays visible for 5 seconds while the app loads in the background.",
-    "Exit actions close directly with no confirmation prompt and no Open-again screen.",
+    "Menu icons can keep their existing styling, use the selected theme colour or use distinct colours.",
+    "Animated startup stays for 7 seconds while the app loads, then the fingerprint/PIN unlock prompt appears.",
+    "Exit asks for confirmation every time; Stay keeps the app open and Exit leaves without an Open-again screen.",
+    "Theme settings now offer theme-following, light, dark and custom menu colours.",
     "Clicked menu tiles and navigation destinations now get a brief zoom pulse, including Stock Analysis, Candlesticks and Fundamental fields.",
     "Adds a separate Fundamental analysis destination with secondary menus for company, valuation, returns, financial metrics, historical P/E and shareholding fields.",
     "Shows source-read values clearly and never invents unavailable figures.",
@@ -16,6 +18,36 @@
     "Mutual fund statement PDF: the Folio summary now lists folios person by person in the same order as the scheme table, and schemes without a folio number from different fund houses are no longer merged into one row."
   ],
   "history": [
+    {
+      "version": "2.13.12",
+      "notes": [
+        "Adds current, theme-coloured and distinct-colour menu icon choices.",
+        "Keeps theme-based, light, dark and custom menu background choices."
+      ]
+    },
+    {
+      "version": "2.13.11",
+      "notes": [
+        "Extends the minimum animated startup screen to 7 seconds.",
+        "Shows the existing fingerprint/PIN app-lock prompt after the splash fades."
+      ]
+    },
+    {
+      "version": "2.13.10",
+      "notes": [
+        "Restores an Exit / Stay confirmation for every exit attempt.",
+        "Adds light, dark and user-selected custom menu colours while preserving theme-following mode.",
+        "Keeps the animated 5-second startup screen and removes the Open-again screen."
+      ]
+    },
+    {
+      "version": "2.13.9",
+      "notes": [
+        "Removes the closed-screen fallback after exit.",
+        "Uses direct close or blank-page fallback without an Open-again button.",
+        "Keeps the 5-second startup splash."
+      ]
+    },
     {
       "version": "2.13.8",
       "notes": [

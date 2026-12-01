@@ -1,8 +1,21 @@
-# Dugar MarketView (web app) v2.13.8
+# Dugar MarketView (web app) v2.13.12
 
 **Dugar MarketView** · Dugar Family
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
+
+## New in 2.13.12
+- **Menu icon styling:** choose current styling, theme-coloured icons, or distinct colours for navigation icons.
+
+## New in 2.13.11
+- **Startup and unlock:** the animated opening screen stays for 7 seconds while the app loads; the existing fingerprint/PIN prompt appears afterward.
+
+## New in 2.13.10
+- **Exit confirmation:** every exit attempt asks first; choosing Stay keeps the app open, and choosing Exit leaves without an “Open again” screen.
+- **Menu colours:** choose to follow the app theme, force light or dark menus, or pick a custom colour.
+
+## New in 2.13.9
+- **No reopen screen:** after confirmed exit, a normal browser tab uses blank navigation only if `window.close()` is blocked.
 
 ## New in 2.13.8
 - **Longer startup screen:** the animated opening splash stays for 5 seconds, while the app continues loading in the background.

@@ -18,8 +18,12 @@
  * 2.13.6: clicked menu tiles receive a short zoom animation across drawer, grid, bottom and popup navigation.
  * 2.13.7: Stock Analysis is merged into Fundamental & Stock Analysis as a submenu.
  * 2.13.8: 5-second startup splash and direct exit with no confirmation or reopen prompt.
+ * 2.13.9: removed the exit-screen fallback; web/PWA exit leaves without an Open-again screen.
+ * 2.13.10: restores confirmation on every exit and adds light, dark and custom menu colours.
+ * 2.13.11: extends the animated startup to 7 seconds, then presents the fingerprint / PIN unlock prompt.
+ * 2.13.12: adds menu icon styling choices (current, theme-coloured or distinct colours).
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'fp-web-v2.13.8';
+var VERSION = 'fp-web-v2.13.12';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css',
