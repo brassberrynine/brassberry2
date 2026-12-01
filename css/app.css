@@ -49,6 +49,10 @@ input, select, textarea { font: inherit; color: var(--text); }
 .li-right.three-lines .metric-line { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 .li-right.three-lines .metric-line small { color: var(--muted); font-size: 10px; white-space: nowrap; }
 .li-right.three-lines .metric-line b { font-size: 12px; white-space: nowrap; }
+.mf-holding-row { align-items: flex-start; }
+.mf-holding-row > .grow { flex: 1 1 0; }
+.mf-holding-row > .li-right { flex: 0 0 auto; max-width: 42%; padding-left: 4px; }
+.mf-holding-row .mf-holding-name { display: -webkit-box; white-space: normal; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.25; }
 .avatar { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; color: #fff; flex-shrink: 0; font-size: 13px; }
 .badge { display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 6px; background: var(--card2); color: var(--muted); vertical-align: middle; }
 .badge.short { background: rgba(224, 56, 74, .14); color: var(--loss); }

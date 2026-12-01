@@ -1,9 +1,15 @@
 {
-  "version": "2.12.5",
+  "version": "2.12.6",
   "notes": [
-    "Fixes Stock Analysis when there is not enough data to calculate a historical P/E average."
+    "Mutual fund names now wrap up to three lines so they do not overlap holding values."
   ],
   "history": [
+    {
+      "version": "2.12.6",
+      "notes": [
+        "Mutual fund names in holding rows wrap up to three lines, with the value and P&L column kept separate."
+      ]
+    },
     {
       "version": "2.12.5",
       "notes": [
