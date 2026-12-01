@@ -1,9 +1,22 @@
 {
-  "version": "2.12.4",
+  "version": "2.12.5",
   "notes": [
-    "Fixes clipped side-menu content: the drawer now scrolls fully, menu labels wrap instead of truncating, and the permanent desktop sidebar keeps its configured width."
+    "Fixes Stock Analysis when there is not enough data to calculate a historical P/E average."
   ],
   "history": [
+    {
+      "version": "2.12.5",
+      "notes": [
+        "Fixes Stock Analysis failing to display chart results when the five-year historical P/E average is unavailable; technical analysis still displays and the valuation comparison is shown as unavailable."
+      ]
+    },
+    {
+      "version": "2.12.4",
+      "notes": [
+        "Fixes side-menu clipping on mobile by allowing the full drawer contents to scroll and preventing navigation labels from being cut off.",
+        "Preserves the configured sidebar width on desktop."
+      ]
+    },
     {
       "version": "2.12.4",
       "notes": [

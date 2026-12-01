@@ -6,8 +6,9 @@
  * 2.11.0: js/gsearch.js (global search) added; new bull app icons (same file names).
  * 2.12.3: rose-gold MarketView opening screen, Stock Analysis module and brand refresh.
  * 2.12.4: side menu scrolling and labels no longer clip on small screens; desktop width preserved.
+ * 2.12.5: Stock Analysis handles unavailable historical P/E without failing chart display.
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'fp-web-v2.12.4';
+var VERSION = 'fp-web-v2.12.5';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css',

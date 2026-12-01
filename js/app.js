@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.12.4';
+  var APP_VERSION = '2.12.5';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -5564,7 +5564,7 @@
     var medium = d.alignment === 'Bullish' ? 'Positive long-term alignment (price > 20 > 50 > 200 DMA).' :
       (d.alignment === 'Bearish' ? 'Negative long-term alignment (price < 20 < 50 < 200 DMA).' : 'Mixed long-term moving-average alignment.');
     var rsi = 'Daily RSI is ' + (isFinite(d.dailyRsi) ? d.dailyRsi.toFixed(1) : 'unavailable') + ' (' + stockAnalysisRsiText(d.dailyRsi).toLowerCase() + ').';
-    var pe = f && isFinite(f.peHistory && f.peHistory.average) && isFinite(f.pe) ? 'Current P/E is ' + C.fmtNum(f.pe, 1) + ' vs a calculated 5-year fiscal-year-end average of ' + C.fmtNum(f.peHistory.average, 1) + '.' : '';
+    var pe = StockAnalysis.hasHistoricalPeAverage(f) && isFinite(f.pe) ? 'Current P/E is ' + C.fmtNum(f.pe, 1) + ' vs a calculated 5-year fiscal-year-end average of ' + C.fmtNum(f.peHistory.average, 1) + '.' : '';
     var p = score === '' || score === undefined ? '' : 'Entered Piotroski score: ' + score + '/9 (' + StockAnalysis.scoreLabel(+score).toLowerCase() + ').';
     return [short, medium, rsi, d.cross, pe, p].filter(Boolean).join(' ');
   }

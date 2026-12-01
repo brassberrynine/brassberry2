@@ -163,12 +163,15 @@
     });
     return rows.length >= 3 ? { average: rows.reduce(function (s, r) { return s + r.pe; }, 0) / rows.length, years: rows } : null;
   }
+  function hasHistoricalPeAverage(fundamentals) {
+    return !!(fundamentals && fundamentals.peHistory && finite(fundamentals.peHistory.average));
+  }
   function scoreLabel(score) {
     if (!finite(score) || score < 0 || score > 9 || Math.floor(score) !== score) return '';
     return score >= 7 ? 'Strong fundamentals' : (score >= 4 ? 'Average / stable' : 'Weak fundamentals');
   }
 
-  var api = { parseChart: parseChart, analyzeChart: analyzeChart, parseFundamentals: parseFundamentals, historicalPeAverage: historicalPeAverage, scoreLabel: scoreLabel };
+  var api = { parseChart: parseChart, analyzeChart: analyzeChart, parseFundamentals: parseFundamentals, historicalPeAverage: historicalPeAverage, hasHistoricalPeAverage: hasHistoricalPeAverage, scoreLabel: scoreLabel };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.StockAnalysis = api;
 })(typeof window !== 'undefined' ? window : null);

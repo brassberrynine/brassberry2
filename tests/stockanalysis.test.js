@@ -83,6 +83,11 @@ check('five-year P/E uses fiscal-year closing prices', function () {
   assert.strictEqual(average.years.length, 5);
   assert.strictEqual(average.average, 20);
 });
+check('missing historical P/E average is handled as unavailable', function () {
+  assert.strictEqual(SA.historicalPeAverage({ eps: [] }, [], Date.UTC(2026, 11, 1)), null);
+  assert.strictEqual(SA.hasHistoricalPeAverage({ pe: 24.5, peHistory: null }), false);
+  assert.strictEqual(SA.hasHistoricalPeAverage({ pe: 24.5, peHistory: { average: 20 } }), true);
+});
 check('Piotroski score bands are bounded', function () {
   assert.strictEqual(SA.scoreLabel(9), 'Strong fundamentals');
   assert.strictEqual(SA.scoreLabel(4), 'Average / stable');
