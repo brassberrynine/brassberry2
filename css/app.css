@@ -2245,3 +2245,77 @@ html[data-side] .drawer .drawer-nav button.active svg { fill: var(--accent); }
 .tp-side.t-light i { background: #fff; border-color: #e6e9f0; } .tp-side.t-dark i { background: #2b3040; border-color: #3b4254; }
 .tp-reset { margin-top: 4px; }
 @media (min-width: 1000px) { .themes-page { max-width: 1500px; } .tp-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); } }
+
+/* ================= 2.13.0: laptop / desktop sidebar (expanded with labels, or a collapsible icon rail) ================= */
+.side-toggle, .side-scope-btn { display: none; }
+.side-user { display: flex; align-items: center; gap: 6px; margin-top: 4px; padding: 10px 6px 2px; border-top: 1px solid var(--line); }
+.side-user:empty { display: none; }
+.su-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; padding: 4px; border-radius: 12px; }
+.su-main:hover { background: var(--card2); }
+.su-av { position: relative; flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 14px; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+.su-av i { position: absolute; right: 0; bottom: 0; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--card); background: var(--muted); }
+.su-av i.on { background: #22c55e; }
+.su-t { min-width: 0; } .su-t b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.su-t small { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.su-more { flex: 0 0 32px; height: 36px; border: 0; background: none; color: var(--muted); font-size: 20px; font-weight: 800; border-radius: 10px; cursor: pointer; }
+.su-more:hover { background: var(--card2); color: var(--text); }
+@media (min-width: 1000px) {
+  :root { --side-w: 264px; }
+  html.side-rail { --side-w: 80px; }
+  .drawer { display: flex !important; flex-direction: column; transform: none !important; width: var(--side-w) !important; z-index: 25 !important; box-shadow: none !important; padding: 18px 14px 12px !important; border-right: 1px solid var(--line); overflow-x: hidden; overflow-y: auto; transition: width .22s var(--ease); }
+  html body[class] .scrim, html body[class] .hamburger, html body[class] .drawer-close, html body[class] .more-btn, html body[class] .bottom-nav, html body[class] .nav-fab, html body[class] .nav-fab-menu, .scrim, .hamburger, .drawer-close, .more-btn, .bottom-nav, .nav-fab, .nav-fab-menu { display: none !important; }
+  .topbar { margin-left: var(--side-w) !important; padding: 0 32px; transition: margin-left .22s var(--ease); }
+  .main, body.layout-grid .main, body.layout-compact .main { margin: 0 0 0 var(--side-w) !important; max-width: none !important; padding: 24px 32px 48px !important; transition: margin-left .22s var(--ease); }
+  .main > *, body.layout-grid .dgrid, .dgrid, .toolbar, .chips, .sum-strip, .themes-page { max-width: none; }
+  .ptr { left: var(--side-w) !important; }
+  .toast, body.layout-grid .toast, body.nav-style-tabs .toast { left: calc(50% + var(--side-w) / 2) !important; bottom: 28px !important; }
+  .fab, body.layout-grid .fab, body.nav-style-tabs .fab, body.layout-grid:not(.nav-style-tabs) .fab { right: 32px; bottom: 32px !important; }
+  /* settings and other menu lists use the width as two columns */
+  .menu-list { max-width: none !important; display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); column-gap: 18px; }
+  .menu-list .menu-row:last-child { border-bottom: 1px solid var(--line); }
+  .main > .card.hint, #wipe { max-width: 900px; }
+  /* sidebar content in the reference order: brand + collapse, search, menu, Settings, then viewing / account at the bottom */
+  .side-brand { order: 0; padding: 0 4px 16px; }
+  .drawer-search { order: 1; }
+  .drawer-menu-head { display: none !important; }
+  .drawer-nav, body.nav-style-grid .drawer-nav, .drawer-nav.grid-mode { order: 2; display: flex !important; flex-direction: column !important; gap: 2px !important; grid-template-columns: none !important; }
+  .drawer-nav > button, body.nav-style-grid .drawer-nav > button, .drawer-nav.grid-mode > button { flex-direction: row !important; justify-content: flex-start !important; align-items: center; gap: 14px !important; min-height: 46px !important; padding: 11px 12px !important; border: 0 !important; border-radius: 12px !important; background: transparent !important; text-align: left !important; font-size: 14.5px; font-weight: 600; color: var(--text); }
+  .drawer-nav > button span { font-size: 14.5px !important; white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; line-height: 1.3 !important; }
+  .drawer-nav > button svg { width: 21px !important; height: 21px !important; flex: 0 0 21px; fill: var(--muted); }
+  .drawer-nav > button:hover { background: var(--card2) !important; }
+  .drawer-nav > button.active { background: color-mix(in srgb, var(--accent) 13%, var(--card)) !important; color: var(--accent) !important; }
+  .drawer-nav > button.active svg { fill: var(--accent) !important; }
+  .drawer-nav > button .nav-new { position: static !important; margin-left: auto !important; }
+  .drawer-nav > button[data-tab="settings"] { order: 99; margin-top: 14px; position: relative; overflow: visible; }
+  .drawer-nav > button[data-tab="settings"]::before { content: ''; position: absolute; left: 6px; right: 6px; top: -8px; border-top: 1px solid var(--line); }
+  .drawer-scope { order: 4; display: none; border-bottom: 0; margin: 6px 0 0; }
+  body.side-scope-open .drawer-scope { display: block; }
+  .drawer-foot { order: 3; margin-top: auto; padding-top: 16px; gap: 4px; }
+  body.side-scope-open .drawer-foot { margin-top: 12px; }
+  .drawer-foot .btn.ghost, .side-scope-btn { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 42px; margin: 0 !important; padding: 9px 12px; border: 0; border-radius: 12px; background: transparent; color: var(--text); font-size: 14px; font-weight: 600; text-align: left; justify-content: flex-start; box-shadow: none; cursor: pointer; }
+  .drawer-foot .btn.ghost:hover, .side-scope-btn:hover { background: var(--card2); }
+  .drawer-foot .btn.ghost[hidden] { display: none; }
+  .side-scope-btn svg { width: 21px; height: 21px; flex: 0 0 21px; fill: var(--muted); }
+  .side-scope-btn span { white-space: nowrap; }
+  .side-scope-btn b { margin-left: auto; min-width: 0; font-size: 11.5px; font-weight: 700; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.side-scope-open .side-scope-btn { background: var(--card2); }
+  .drawer-foot .hint { font-size: 11px; text-align: left; padding: 2px 12px; }
+  .side-toggle { display: grid; place-items: center; flex: 0 0 38px; width: 38px; height: 38px; margin-left: auto; border: 0; border-radius: 11px; background: transparent; color: var(--text); cursor: pointer; }
+  .side-toggle:hover { background: var(--card2); }
+  .side-toggle svg { width: 22px; height: 22px; fill: currentColor; }
+  .side-brand > div { min-width: 0; } .side-brand b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* icon rail */
+  html.side-rail .drawer { padding: 18px 10px 12px !important; align-items: stretch; }
+  html.side-rail .side-brand { flex-direction: column; gap: 12px; padding: 0 0 14px; }
+  html.side-rail .side-brand > div, html.side-rail .drawer-scope, html.side-rail .drawer-foot .hint, html.side-rail #drawerRp, html.side-rail .drawer-rp { display: none !important; }
+  html.side-rail .side-toggle { margin: 0; }
+  html.side-rail .drawer-search { justify-content: center; padding: 10px 0; }
+  html.side-rail .drawer-search span, html.side-rail .drawer-nav > button span, html.side-rail .drawer-nav > button .nav-new, html.side-rail .side-scope-btn span, html.side-rail .side-scope-btn b, html.side-rail .su-t, html.side-rail .su-more { display: none !important; }
+  html.side-rail .drawer-nav > button, html.side-rail .side-scope-btn, html.side-rail .drawer-foot .btn.ghost { justify-content: center !important; padding: 12px 0 !important; gap: 0 !important; }
+  html.side-rail .drawer-foot .btn.ghost { font-size: 18px; overflow: hidden; white-space: nowrap; text-indent: 0; width: 100%; }
+  html.side-rail .drawer-foot .btn.ghost { display: none; }
+  html.side-rail .side-user { justify-content: center; padding: 10px 0 0; }
+  html.side-rail .su-main { flex: 0 0 auto; padding: 2px; }
+  html.side-rail body.side-scope-open .drawer-scope { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) { .drawer, .topbar, .main { transition: none !important; } }

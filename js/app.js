@@ -558,7 +558,7 @@
     LAYOUTS.forEach(function (l) { b.classList.toggle('layout-' + l[0], l[0] === cur); });
     applyMenuLayout();
     writeUiHint();
-    if (cur !== 'grid' && isWide()) closeDrawer();
+    if (isWide()) closeDrawer();
     syncBottomNav();
     setTimeout(measureBottomNav, 60);
   }
@@ -3762,7 +3762,26 @@
   }
   function openDrawer() { closeOverflowMenu(false); setDrawerMenuMode(drawerGridMode); document.body.classList.add('drawer-open'); $('#menuBtn').setAttribute('aria-expanded', 'true'); renderDrawerScope(); }
   function closeDrawer() { document.body.classList.remove('drawer-open'); $('#menuBtn').setAttribute('aria-expanded', 'false'); }
-  function drawerIsOverlay() { return !isWide() || menuLayout() === 'grid'; }
+  // 2.13.0: on a laptop / desktop (wide window) the menu is always a permanent left sidebar, expanded or an icon rail
+  function drawerIsOverlay() { return !isWide(); }
+  function toggleSideRail(rail) {
+    rail = rail === undefined ? !document.documentElement.classList.contains('side-rail') : !!rail;
+    S.settings.sidebar = rail ? 'rail' : 'full'; saveUi(); applyAppearance(); writeUiHint(); syncSideToggle();
+    if (tab === 'themes') tpMark($('#main'), 'sidebar', S.settings.sidebar);
+  }
+  function syncSideToggle() {
+    var b = $('#sideToggle'); if (!b) return;
+    var rail = document.documentElement.classList.contains('side-rail');
+    b.setAttribute('aria-expanded', String(!rail)); b.setAttribute('aria-label', rail ? 'Expand sidebar' : 'Collapse sidebar'); b.title = rail ? 'Expand sidebar' : 'Collapse sidebar';
+  }
+  // account / family card at the bottom of the sidebar (no e-mail shown, only the User ID)
+  function renderSideUser() {
+    var box = $('#sideUser'); if (!box) return;
+    var name = ACC && ACC.userId ? ACC.userId : APP_FAMILY, sub = ACC ? (DEK ? 'Google Drive sync on' : 'Signed out') : 'Data only on this device';
+    box.innerHTML = '<button type="button" class="su-main" data-su="account" title="' + esc(name + ' · ' + sub) + '"><span class="su-av">' + esc(initials(name)) + '<i class="' + (ACC && DEK ? 'on' : '') + '"></i></span><span class="su-t"><b>' + esc(name) + '</b><small>' + esc(sub) + '</small></span></button><button type="button" class="su-more" data-su="settings" aria-label="Settings" title="Settings">⋮</button>';
+    box.onclick = function (e) { var b = e.target.closest('[data-su]'); if (!b) return; if (b.getAttribute('data-su') === 'account') openAccount(); else setTab('settings'); };
+    var sn = $('#sideScopeName'); if (sn) sn.textContent = scopeName();
+  }
   function navigationRoutes() {
     return $$('#tabbar [data-tab]').map(function (b) {
       return { tab: b.getAttribute('data-tab'), label: ($('span', b) || {}).textContent || b.getAttribute('data-tab'), icon: $('svg', b) ? $('svg', b).outerHTML : '' };
@@ -3796,6 +3815,7 @@
   }
   function closeNavFabMenu() { openNavFabMenu(false); }
   function openPrimaryNav() {
+    if (isWide()) return toggleSideRail();
     var style = menuLayout();
     if (style === 'side' || style === 'grid') return openDrawer();
     if (style === 'tabs') return openNavSheet();
@@ -3821,6 +3841,7 @@
     return n;
   }
   function renderDrawerScope() {
+    renderSideUser();
     var box = $('#drawerScope'); if (!box) return;
     var ft = folderTypes(), sugg = organiseSuggestions().length;
     var x = '<div class="ds-top"><div class="ds-label">Viewing</div><button type="button" class="ds-edit' + (drawerEdit ? ' on' : '') + '" id="dsEdit" aria-pressed="' + drawerEdit + '">' + (drawerEdit ? '✓ Done' : '✎ Edit') + '</button></div>';
@@ -6471,7 +6492,7 @@
   function notSetUpHtml() { return '<div class="card soft warn-t">⚠️ <b>Google sign-in not set up yet.</b> The app keeps working on this device only (local mode). Add the OAuth client ID in <code>js/config.js</code> (see README).</div>'; }
   function fmtAgo(t) { if (!t) return 'never'; var m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : (m < 60 ? m + ' min ago' : (m < 1440 ? Math.round(m / 60) + ' h ago' : fmtLocal(new Date(t)))); }
   function acctStatus() { if (!ACC) return 'Off · data only on this device'; return ACC.userId + ' · ' + (DEK ? (syncMsg || ('synced ' + fmtAgo(ACC.lastSync))) : 'signed out'); }
-  function setSyncMsg(m) { syncMsg = m || ''; var d = $('#drawerVer'); if (d) d.textContent = APP_NAME + ' ' + APP_VERSION + (WEB ? ' · web' : '') + (ACC ? ' · ☁ ' + (DEK ? (syncMsg || 'synced ' + fmtAgo(ACC.lastSync)) : 'signed out') : ''); if (acctRefresh) acctRefresh(); }
+  function setSyncMsg(m) { renderSideUser(); syncMsg = m || ''; var d = $('#drawerVer'); if (d) d.textContent = APP_NAME + ' ' + APP_VERSION + (WEB ? ' · web' : '') + (ACC ? ' · ☁ ' + (DEK ? (syncMsg || 'synced ' + fmtAgo(ACC.lastSync)) : 'signed out') : ''); if (acctRefresh) acctRefresh(); }
   // every save() marks the state changed; a quiet upload follows 8 s later while signed in to Google
   function acctChanged() { if (!ACC) return; ACC.localStamp = Date.now(); acctSave(); if (DEK) { clearTimeout(syncT); syncT = setTimeout(function () { syncNow({ auto: true }); }, 8000); } }
   function syncPayload() {
@@ -6580,7 +6601,7 @@
     $('#alFpw', bg).onclick = function (e) { e.preventDefault(); forgotPassword(); };
   }
   // right after sign-in (still inside the tap): get a Google token and check Drive for a newer copy
-  function afterLogin() {
+  function afterLogin() { renderSideUser();
     setSyncMsg('');
     if (!googleReady()) return;
     if (GDrive.hasToken()) { syncNow({ open: true }); return; }
@@ -6860,6 +6881,10 @@
       var destination = b.getAttribute('data-navroute'); closeNavFabMenu(); setTab(destination);
     };
     $('#drawerClose').onclick = closeDrawer;
+    var stg = $('#sideToggle'); if (stg) stg.onclick = function () { toggleSideRail(); };
+    syncSideToggle();
+    var ssb = $('#sideScopeBtn'); if (ssb) ssb.onclick = function () { if (document.documentElement.classList.contains('side-rail')) toggleSideRail(false); var open = !document.body.classList.contains('side-scope-open'); document.body.classList.toggle('side-scope-open', open); ssb.setAttribute('aria-expanded', String(open)); };
+    $$('#tabbar [data-tab]').forEach(function (b) { var l = $('span', b); if (l && !b.title) b.title = l.textContent; });
     $('#scrim').onclick = closeDrawer;
     $('#drawerVer').textContent = APP_NAME + ' ' + APP_VERSION + (WEB ? ' · web' : '');
     // swipe the drawer closed
@@ -6874,7 +6899,10 @@
     if (window.matchMedia) { var mq = window.matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', applyTheme); }
     setupPTR();
     var wasWide = isWide(), rzT;
-    window.addEventListener('resize', function () { clearTimeout(rzT); rzT = setTimeout(function () { var w = isWide(); if (w !== wasWide) { wasWide = w; closeDrawer(); render(true); } else if (tab === 'dashboard' || tab === 'reports') render(true); }, 200); });
+    // 2.13.0: only a real width change re-renders; phones fire height-only resizes while scrolling (address bar,
+    // keyboard), which used to rebuild the whole dashboard again and again and made the app feel stuck.
+    var lastW = window.innerWidth;
+    window.addEventListener('resize', function () { clearTimeout(rzT); rzT = setTimeout(function () { var w = isWide(), vw = window.innerWidth; if (w !== wasWide) { wasWide = w; lastW = vw; closeDrawer(); render(true); } else if (Math.abs(vw - lastW) > 40 && (tab === 'dashboard' || tab === 'reports')) { lastW = vw; render(true); } }, 200); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (sheetStack.length || $('.modal-bg') || document.body.classList.contains('drawer-open') || ($('#overflowMenu') && !$('#overflowMenu').hidden))) window.__onBack(); });
     var qt = (location.search.match(/[?&]tab=(\w+)/) || [])[1];
     if (qt && /^(dashboard|holdings|stocks|stockanalysis|mfs|fds|reports|news|import|settings|family|analysis|profiles|docs|apikeys|downloads|themes)$/.test(qt)) tab = qt;
