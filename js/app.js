@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.13.2';
+  var APP_VERSION = '2.13.1';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -37,6 +37,7 @@
     // 2.4.0: exit confirmation is enforced for everyone (older 'smart' / 'confirm' / 'exit' choices are retired)
     if ((S.settings.backAsk || 0) < 2 || S.settings.backMode !== 'ask') { S.settings.backAsk = 2; S.settings.backMode = 'ask'; }
     C.setCustomBrokers(S.customBrokers || []);
+    if (window.ThemeOpts) ThemeOpts.sanitize(S.settings); // 2.13.0: unknown font / pattern / style values fall back to the theme
     S.names = S.names || {}; C.setNameMap(S.names);
     if (S.settings.breadthView === 'color') S.settings.breadthView = 'table';
     // give every portfolio its own colour (older imports reused an 8-colour palette)
@@ -515,7 +516,9 @@
     ['aurora', 'Aurora Glass', true, '#0b1021', ['#0b1021', '#38bdf8', '#a78bfa']],
     ['carbon', 'Carbon Lime', true, '#10130f', ['#10130f', '#a3e635', '#22c55e']],
     ['blossom', 'Blossom', false, '#fff7fa', ['#fff7fa', '#ec4899', '#fb7185']],
-    ['cobalt', 'Cobalt Paper', false, '#f5f7ff', ['#f5f7ff', '#2563eb', '#06b6d4']]
+    ['cobalt', 'Cobalt Paper', false, '#f5f7ff', ['#f5f7ff', '#2563eb', '#06b6d4']],
+    // 2.13.0: Harbor restored (green and blue, rounded cards, bundled Poppins) from the unmerged 2.12.0 Harbor branch
+    ['harbor', 'Harbor', false, '#f9fcfa', ['#f4f7f6', '#12665d', '#2856a3']]
   ];
   var FX3D = ['neon3d', 'dialglow', 'lav3d'];
   function themeInfo(id) { return THEMES.filter(function (t) { return t[0] === id; })[0] || THEMES[0]; }
@@ -526,13 +529,17 @@
   function layoutInfo(v) { return LAYOUTS.filter(function (l) { return l[0] === v; })[0] || LAYOUTS[0]; }
   function layoutName() { return layoutInfo(S && S.settings && S.settings.layout)[0]; }
   function isGridLayout() { return layoutName() === 'grid'; }
+  // 2.13.0: eight styles like the reference sheet (grid menu, side menu, tab bar, FAB menu, bottom sheet,
+  // three dots, rectangular side rail, rudder). Phones / tablets only: a wide window always shows the sidebar.
   var MENU_LAYOUTS = [
-    ['side', 'Side drawer', 'A familiar full-height side menu'],
-    ['grid', 'Icon grid', 'A tile-style menu with clear icons'],
-    ['tabs', 'Bottom tabs', 'Keep key destinations at the bottom'],
-    ['fab', 'Floating menu', 'Open destinations from a floating button'],
-    ['sheet', 'Bottom sheet', 'Swipe-up navigation menu'],
-    ['overflow', 'Three dots', 'Open destinations from the top menu']
+    ['side', 'Side menu', 'Drawer that slides in from the left'],
+    ['grid', 'Grid menu', 'Drawer with big icon tiles'],
+    ['tabs', 'Tab bar', 'Key screens in a bottom bar'],
+    ['fab', 'FAB menu', 'A floating button opens the menu'],
+    ['sheet', 'Bottom sheet', 'Menu slides up from the bottom'],
+    ['overflow', 'Three dots', 'Menu under ⋮ at the top'],
+    ['rail', 'Side rail', 'Slim rectangular icon rail, always on'],
+    ['rudder', 'Rudder', 'Centre button with screens either side']
   ];
   function menuLayoutInfo(v) { return MENU_LAYOUTS.filter(function (x) { return x[0] === v; })[0] || MENU_LAYOUTS[0]; }
   function menuLayout() {
@@ -546,6 +553,8 @@
     setDrawerMenuMode(style === 'grid');
     var bn = $('#bottomNav'); if (bn) bn.hidden = style !== 'tabs';
     var navFab = $('#navFab'); if (navFab) navFab.hidden = style !== 'fab';
+    var rail = $('#navRail'); if (rail) { rail.hidden = style !== 'rail'; if (style === 'rail' && !rail.innerHTML) rail.innerHTML = navigationRoutes().map(function (r) { return '<button type="button" data-navroute="' + esc(r.tab) + '" title="' + esc(r.label) + '">' + r.icon + '<span>' + esc(railLabel(r)) + '</span></button>'; }).join(''); }
+    var rud = $('#navRudder'); if (rud) rud.hidden = style !== 'rudder';
     closeNavFabMenu();
     closeOverflowMenu(false);
     syncBottomNav();
@@ -554,15 +563,17 @@
     var b = document.body, cur = layoutName();
     LAYOUTS.forEach(function (l) { b.classList.toggle('layout-' + l[0], l[0] === cur); });
     applyMenuLayout();
-    try { localStorage.setItem('fp_ui_hint', JSON.stringify({ dark: document.documentElement.classList.contains('dark'), theme: document.documentElement.getAttribute('data-theme') || '', layout: cur, menuDark: S.settings.menuColor === 'dark' })); } catch (e) { }
-    if (cur !== 'grid' && isWide()) closeDrawer();
+    writeUiHint();
+    if (isWide()) closeDrawer();
     syncBottomNav();
     setTimeout(measureBottomNav, 60);
   }
   function syncBottomNav() {
-    $$('#bottomNav [data-bn]').forEach(function (b) { var on = b.getAttribute('data-bn') === tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    $$('#bottomNav [data-bn], #navRudder [data-rd], #navRail [data-navroute]').forEach(function (b) { var on = (b.getAttribute('data-bn') || b.getAttribute('data-rd') || b.getAttribute('data-navroute')) === tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   }
-  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['stockanalysis', '📊', 'Stock analysis'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['downloads', '⬇️', 'Downloads'], ['reminders', '⏰', 'Reminders'], ['news', '📰', 'News'], ['import', '📥', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
+  var RAIL_SHORT = { dashboard: 'Home', stockanalysis: 'Analysis', mfs: 'Funds', fds: 'FDs', holdings: 'Holdings', analysis: 'Sectors', family: 'Family', docs: 'Docs', downloads: 'Export', import: 'Import', apikeys: 'API keys' };
+  function railLabel(r) { return RAIL_SHORT[r.tab] || r.label; }
+  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['stockanalysis', '📊', 'Stock analysis'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['downloads', '⬇️', 'Downloads'], ['news', '📰', 'News'], ['import', '📥', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
   function quickTilesHtml() {
     return '<div class="qtiles span2">' + QUICK_TILES.map(function (q) { return '<button type="button" class="qtile" data-qt="' + q[0] + '"><span class="qi">' + q[1] + '</span><span>' + esc(q[2]) + '</span></button>'; }).join('') + '</div>';
   }
@@ -593,9 +604,39 @@
     if (Bridge && Bridge.setStatusBar) try { Bridge.setStatusBar(dark); } catch (e) { }
     var splash = $('#splash');
     if (!splash || splash.classList.contains('out')) updateThemeColor();
-    document.documentElement.classList.toggle('menu-dark', S.settings.menuColor === 'dark');
-    if (S) try { localStorage.setItem('fp_ui_hint', JSON.stringify({ dark: dark, theme: document.documentElement.getAttribute('data-theme') || '', layout: layoutName(), menuDark: S.settings.menuColor === 'dark' })); } catch (e) { }
+    applyAppearance();
+    writeUiHint();
     setTimeout(measureBottomNav, 60); // icon tiles make the bottom bar taller in some themes
+  }
+  // 2.13.0: Settings > Theme extras (font, background pattern, card style, corners, side-menu tone, desktop sidebar).
+  // Pure attribute / CSS-variable changes on <html>: no re-render, so switching is instant.
+  function applyAppearance() {
+    if (!S || !window.ThemeOpts) return;
+    var a = ThemeOpts.appearance(S.settings), d = document.documentElement;
+    if (a.font) d.style.setProperty('--font', a.font); else d.style.removeProperty('--font');
+    d.setAttribute('data-pattern', a.pattern);
+    d.setAttribute('data-cstyle', a.cardStyle);
+    d.setAttribute('data-corners', a.corners);
+    if (a.sideTone) d.setAttribute('data-side', a.sideTone); else d.removeAttribute('data-side');
+    d.classList.toggle('side-rail', a.sidebar === 'rail');
+  }
+  // what the inline script in index.html applies before the app loads (no flash of the wrong theme / font)
+  function writeUiHint() {
+    if (!S) return;
+    var d = document.documentElement, a = window.ThemeOpts ? ThemeOpts.appearance(S.settings) : {};
+    try { localStorage.setItem('fp_ui_hint', JSON.stringify({ dark: d.classList.contains('dark'), theme: d.getAttribute('data-theme') || '', layout: layoutName(), font: a.font || '', pattern: a.pattern || '', cstyle: a.cardStyle || '', corners: a.corners || '', side: a.sideTone || '', rail: a.sidebar === 'rail' })); } catch (e) { }
+  }
+  // 2.13.0: appearance taps are saved on this device only, coalesced (one write for a burst of taps). They do not
+  // mark the portfolio as changed, so no encrypted Google Drive upload of the whole portfolio runs per tap; the
+  // choice still travels with the next real data sync.
+  var uiSaveT = 0;
+  function saveUi() {
+    clearTimeout(uiSaveT);
+    uiSaveT = setTimeout(flushUi, 400);
+  }
+  function flushUi() {
+    if (!uiSaveT) return; clearTimeout(uiSaveT); uiSaveT = 0;
+    try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (e) { toast('Could not save: device storage is full'); }
   }
   function ctx() { return { quotes: CACHE.quotes, navs: CACHE.navs }; }
   function member(id) { return S.members.filter(function (m) { return m.id === id; })[0]; }
@@ -605,7 +646,7 @@
   var CLASS_ICON = { stock: '📈', mf: '🧺', fd: '🏦', ppf: '🛡️', epf: '🏢', nps: '👴', gold: '🪙', bond: '📜', realestate: '🏠', crypto: '₿', other: '💼' };
 
   function updateHeader() {
-    var titles = { dashboard: APP_NAME, stocks: 'Stocks', stockanalysis: 'Stock analysis', mfs: 'Mutual funds', fds: 'Fixed deposits', holdings: 'Holdings', reports: 'Reports', news: 'News', import: 'Import', settings: 'Settings', family: 'Family', analysis: 'Analysis', profiles: 'Profiles', docs: 'Documents', apikeys: 'API keys & live data', themes: 'Themes', downloads: 'Downloads', reminders: 'Reminders' };
+    var titles = { dashboard: APP_NAME, stocks: 'Stocks', stockanalysis: 'Stock analysis', mfs: 'Mutual funds', fds: 'Fixed deposits', holdings: 'Holdings', reports: 'Reports', news: 'News', import: 'Import', settings: 'Settings', family: 'Family', analysis: 'Analysis', profiles: 'Profiles', docs: 'Documents', apikeys: 'API keys & live data', themes: 'Theme', downloads: 'Downloads' };
     $('#tbTitle').textContent = titles[tab] || APP_NAME;
     var tbs = $('#tbSub'); if (tbs) tbs.hidden = tab !== 'dashboard';
     document.body.classList.toggle('on-home', tab === 'dashboard');
@@ -637,7 +678,6 @@
     else if (tab === 'apikeys') renderApiKeys(main);
     else if (tab === 'themes') renderThemesTab(main);
     else if (tab === 'downloads') renderDownloads(main);
-    else if (tab === 'reminders') renderReminders(main);
     else renderSettings(main);
     syncFab();
     if (keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
@@ -955,6 +995,7 @@
     $$('[data-topid]', el).forEach(function (n) { n.onclick = function () { openHolding(n.getAttribute('data-topid')); }; });
     $$('[data-act="unpriced"]', el).forEach(function (n) { n.onclick = showUnpriced; });
     $$('[data-act="reports"]', el).forEach(function (n) { n.onclick = function () { setTab('reports'); }; });
+    $$('[data-act="remset"]', el).forEach(function (n) { n.onclick = openReminderSettings; });
     $$('[data-qt]', el).forEach(function (n) { n.onclick = function () { setTab(n.getAttribute('data-qt')); }; });
     $$('[data-kpi]', el).forEach(function (n) {
       var go = function () {
@@ -1727,9 +1768,6 @@
     $$('[data-member]', el).forEach(function (n) { n.onclick = function () { setScope('folder', n.getAttribute('data-member')); }; });
     $$('[data-act="add"]', el).forEach(function (n) { n.onclick = chooseAddType; });
     bindFdActs(el);
-    $$('[data-act="remset"]', el).forEach(function (n) { n.onclick = openReminderSettings; });
-    $$('[data-act="openreminders"]', el).forEach(function (n) { n.onclick = function () { setTab('reminders'); }; });
-    bindDpReminderActions(el);
     $$('[data-act="goimport"]', el).forEach(function (n) { n.onclick = function () { setTab('import'); }; });
     $$('[data-empty-journey]', el).forEach(function (n) { n.onclick = function () { startEmptyJourney(n.getAttribute('data-empty-journey')); }; });
   }
@@ -3071,6 +3109,7 @@
   // ---------------- settings (menu of popups) ----------------
   function renderSettings(el) {
     var rows = [
+      ['theme', '🎨', 'Theme', 'Colour, grid / layout, navigation, font, pattern, style · now ' + themeSummary()],
       ['account', '☁️', 'Account & Google Drive sync', acctStatus()],
       ['downloads', '⬇️', 'Downloads · PDF & Excel (NEW)', 'Detailed family profile, statements, charts / data-only PDFs and multi-sheet Excel workbook'],
       ['family', '👪', 'Persons & folders', (S.persons || []).length + ' persons · ' + S.members.length + ' folders'],
@@ -3083,15 +3122,14 @@
       ['prices', '⚡', 'Live prices & data sources', S.settings.liveExchange ? 'NSE / BSE first, Yahoo fallback' : 'Yahoo only (~15 min delayed)'],
       ['security', '🔒', 'Security, PIN & fingerprint', S.settings.pin ? 'PIN on' + (window.Secure && Secure.bio.enrolled() ? ' · fingerprint / Face ID on' : '') + (S.settings.lockOnOpen ? ' · locks when opened' : ' · required for profiles') : 'No PIN set'],
       ['apikeys', '🔑', 'API keys & live data', apiKeysSummary()],
-      ['appearance', '🎨', 'Appearance & behaviour', menuLayoutInfo(menuLayout())[1] + ' navigation · ' + layoutInfo(S.settings.layout)[1] + ' layout · ' + themeInfo(S.settings.theme)[1] + ' theme' + (S.settings.autoRefresh ? ' · auto-refresh on' : '')],
+      ['appearance', '⚙️', 'Behaviour', 'Back button, side panel' + (S.settings.autoRefresh ? ' · auto-refresh on' : ' · auto-refresh off')],
       ['reminders', '⏰', 'FD maturity reminders', remCfg().on ? remCfg().days.map(function (d) { return d ? d + ' d' : 'same day'; }).join(', ') + ' before' + (remCfg().notify ? ' · notifications on' : '') : 'Off'],
       ['update', '🔄', 'Check for updates', updateInfo ? 'Version ' + updateInfo.version + ' available · tap to update' : 'Installed ' + APP_VERSION],
       ['backup', '💾', 'Privacy, backup & restore', 'Encrypted backup file · Dropbox (your own app folder)' + (dbxConnected() ? ' · connected' : '')],
       ['install', '⬇', 'Install app', isStandalone() ? 'Installed' : 'Phone home screen or PC app'],
       ['about', 'ℹ️', 'About', APP_NAME + ' ' + APP_VERSION]
     ];
-    var x = '<div class="card set-themes"><div class="row between"><h3 style="margin:0">🎨 Themes</h3><button type="button" class="btn sm ghost" id="setThMore">All themes ›</button></div><div class="mt">' + themesPickerHtml() + '</div>' + menuColorPickerHtml() + '</div>';
-    x += '<div class="card menu-list">' + rows.map(function (r) {
+    var x = '<div class="card menu-list">' + rows.map(function (r) {
       var pd = SET_DEST[r[0]];
       return '<button type="button" class="menu-row" data-set="' + r[0] + '"><span class="mr-ic">' + r[1] + '</span><span class="grow"><b>' + esc(r[2]) + '</b><small>' + esc(r[3]) + '</small></span>' + (pd ? pinHtml(pd) : '') + '<span class="muted">›</span></button>';
     }).join('') + '</div>';
@@ -3099,13 +3137,11 @@
     x += '<button class="btn danger block" id="wipe">Delete all data on this device</button>';
     el.innerHTML = x;
     bindPins(el);
-    bindThemesPicker(el, function () { render(true); });
-    bindMenuColorPicker(el, function () { render(true); });
-    $('#setThMore', el).onclick = function () { setTab('themes'); };
     $$('[data-set]', el).forEach(function (b) {
       b.onclick = function () {
         var k = b.getAttribute('data-set');
-        if (k === 'downloads') setTab('downloads');
+        if (k === 'theme') setTab('themes');
+        else if (k === 'downloads') setTab('downloads');
         else if (k === 'family') setTab('family');
         else if (k === 'manage') openManageProfiles();
         else if (k === 'check') openAccountsCheck();
@@ -3134,38 +3170,18 @@
       });
     };
   }
+  // 2.13.0: colours, layout, navigation, fonts, patterns and card style all live in Settings > Theme (renderThemesTab);
+  // this sheet keeps the behaviour switches.
   function openAppearance() {
-    openSheet('Appearance & behaviour', function (body) {
-      function draw() {
-        var cur = S.settings.theme || 'auto';
-        var nav = menuLayout();
-        var navOptions = '<div class="nav-layout-pick" id="navLayoutSeg">' + MENU_LAYOUTS.map(function (l) {
-          return '<button type="button" data-nav-layout="' + l[0] + '" class="opt-card nav-layout-opt' + (nav === l[0] ? ' on' : '') + '" aria-pressed="' + (nav === l[0]) + '"><span class="nav-layout-preview nav-prev-' + l[0] + '"><i></i><i></i><i></i></span><b>' + esc(l[1]) + '</b><small>' + esc(l[2]) + '</small></button>';
-        }).join('') + '</div>';
-        var x = '<div class="field"><label>Navigation layout</label>' + navOptions + '<div class="hint">Choose how the main menu opens. Colour themes are managed here in Settings.</div></div>';
-        x += '<div class="field"><label>Screen density</label><div class="layout-pick" id="layoutSeg">' + LAYOUTS.map(function (l) {
-          return '<button type="button" data-v="' + l[0] + '" class="opt-card layout-opt' + (layoutName() === l[0] ? ' on' : '') + '"><span class="lo-prev lo-' + l[0] + '"><i></i><i></i><i></i><i></i></span><b>' + esc(l[1]) + '</b><small>' + esc(l[2]) + '</small></button>';
-        }).join('') + '</div><div class="hint">Changes how screens are arranged. Colours come from the theme below.</div></div>';
-        x += '<div class="field"><label>Colour theme</label><div class="theme-grid" id="themeSeg">' + THEMES.map(function (t) {
-          var sw = t[4];
-          return '<button type="button" data-v="' + t[0] + '" class="theme-opt' + (cur === t[0] ? ' on' : '') + '"><span class="th-prev" style="background:' + sw[0] + '"><i style="background:linear-gradient(135deg,' + sw[1] + ',' + sw[2] + ')"></i></span><span>' + esc(t[1]) + '</span></button>';
-        }).join('') + '</div><div class="hint"><b>New in 2.12.0:</b> Aurora Glass (deep glass navy), Carbon Lime (dark geometric), Blossom (soft pink) and Cobalt Paper (clean blue). <b>2.8.0:</b> Atom and Gadget. 2.7.9: Mint and Midnight. 2.7: Neon 3D Dark, Dial Glow and Lavender 3D. “Classic” follows your phone’s light or dark appearance. Saved on this device.</div></div>';
-        x += menuColorPickerHtml();
-        x += '<div class="field"><label>Back button</label><div class="card soft yn-note">🚪 Back closes popups and returns to the previous screen. On the Home dashboard it always asks <b>“Exit ' + APP_NAME + '?”</b> with <b>Yes</b> / <b>No</b> (also in the installed app). Menu › Exit app asks the same.</div></div>';
-        var ds = S.settings.dataStyle === 'column' ? 'column' : 'heat';
-        x += '<div class="field"><label>Data style (whole app)</label><div class="style-pick" id="dsSeg"><button type="button" data-v="heat" class="opt-card ds-opt' + (ds === 'heat' ? ' on' : '') + '"><span class="ds-prev ds-heat"><i></i><i></i><i></i><i></i><i></i></span><b>🔥 Heat</b><small>Heatmap tiles and cells coloured by % change</small></button><button type="button" data-v="column" class="opt-card ds-opt' + (ds === 'column' ? ' on' : '') + '"><span class="ds-prev ds-col"><i></i><i></i><i></i><i></i><i></i></span><b>📊 Column</b><small>Column / bar charts and plain columnar tables</small></button></div><div class="hint">Every screen follows this: dashboard, holdings, stocks, sectors, indices, advances / declines, family, and single person or folder views. A toggle on a screen changes only that screen until you reopen the app.</div></div>';
-        x += '<div class="row between toggle-row"><div><b>Show side panel</b><div class="hint">5 shortcuts on the right edge (Menu › Side panel to fill the slots)</div></div><label class="switch"><input type="checkbox" id="spOn2"' + (S.settings.sidePanel ? ' checked' : '') + '><span></span></label></div>';
-        x += '<div class="row between toggle-row"><div><b>Auto-refresh prices</b><div class="hint">' + (WEB ? 'Every 5 min' : 'Every 60 s') + ' during NSE hours (9:15–15:30 IST, Mon–Fri)</div></div><label class="switch"><input type="checkbox" id="autoRf"' + (S.settings.autoRefresh ? ' checked' : '') + '><span></span></label></div>';
-        body.innerHTML = x;
-        $$('#navLayoutSeg button', body).forEach(function (b) { b.onclick = function () { S.settings.menuLayout = b.getAttribute('data-nav-layout'); save(); applyMenuLayout(); draw(); render(true); toast(menuLayoutInfo(S.settings.menuLayout)[1] + ' navigation'); }; });
-        $$('#themeSeg button', body).forEach(function (b) { b.onclick = function () { S.settings.theme = b.getAttribute('data-v'); save(); applyTheme(); draw(); }; });
-        bindMenuColorPicker(body, draw);
-        $$('#layoutSeg button', body).forEach(function (b) { b.onclick = function () { S.settings.layout = b.getAttribute('data-v'); save(); applyLayout(); draw(); render(true); toast(layoutInfo(S.settings.layout)[1] + ' layout'); }; });
-        $$('#dsSeg button', body).forEach(function (b) { b.onclick = function () { S.settings.dataStyle = b.getAttribute('data-v'); styleOverride = {}; save(); applyDataStyle(); draw(); render(true); toast((S.settings.dataStyle === 'column' ? 'Column' : 'Heat') + ' style everywhere'); }; });
-        $('#autoRf', body).onchange = function () { S.settings.autoRefresh = this.checked; save(); };
-        $('#spOn2', body).onchange = function () { S.settings.sidePanel = this.checked; save(); renderSidePanel(); };
-      }
-      draw();
+    openSheet('Behaviour', function (body) {
+      var x = '<button type="button" class="menu-row card soft" id="bhTheme"><span class="mr-ic">🎨</span><span class="grow"><b>Theme</b><small>Colours, layout, navigation, fonts, patterns and card style are in Settings › Theme</small></span><span class="muted">›</span></button>';
+      x += '<div class="field"><label>Back button</label><div class="card soft yn-note">🚪 Back closes popups and returns to the previous screen. On the Home dashboard it always asks <b>“Exit ' + APP_NAME + '?”</b> with <b>Yes</b> / <b>No</b> (also in the installed app). Menu › Exit app asks the same.</div></div>';
+      x += '<div class="row between toggle-row"><div><b>Show side panel</b><div class="hint">5 shortcuts on the right edge (Menu › Side panel to fill the slots)</div></div><label class="switch"><input type="checkbox" id="spOn2"' + (S.settings.sidePanel ? ' checked' : '') + '><span></span></label></div>';
+      x += '<div class="row between toggle-row"><div><b>Auto-refresh prices</b><div class="hint">' + (WEB ? 'Every 5 min' : 'Every 60 s') + ' during NSE hours (9:15–15:30 IST, Mon–Fri)</div></div><label class="switch"><input type="checkbox" id="autoRf"' + (S.settings.autoRefresh ? ' checked' : '') + '><span></span></label></div>';
+      body.innerHTML = x;
+      $('#bhTheme', body).onclick = function () { while (sheetStack.length) closeTop(); setTab('themes'); };
+      $('#autoRf', body).onchange = function () { S.settings.autoRefresh = this.checked; save(); };
+      $('#spOn2', body).onchange = function () { S.settings.sidePanel = this.checked; save(); renderSidePanel(); };
     }, '', { size: 'form' });
   }
   function openPriceSettings() {
@@ -3754,7 +3770,26 @@
   }
   function openDrawer() { closeOverflowMenu(false); setDrawerMenuMode(drawerGridMode); document.body.classList.add('drawer-open'); $('#menuBtn').setAttribute('aria-expanded', 'true'); renderDrawerScope(); }
   function closeDrawer() { document.body.classList.remove('drawer-open'); $('#menuBtn').setAttribute('aria-expanded', 'false'); }
-  function drawerIsOverlay() { return !isWide() || menuLayout() === 'grid'; }
+  // 2.13.0: on a laptop / desktop (wide window) the menu is always a permanent left sidebar, expanded or an icon rail
+  function drawerIsOverlay() { return !isWide(); }
+  function toggleSideRail(rail) {
+    rail = rail === undefined ? !document.documentElement.classList.contains('side-rail') : !!rail;
+    S.settings.sidebar = rail ? 'rail' : 'full'; saveUi(); applyAppearance(); writeUiHint(); syncSideToggle();
+    if (tab === 'themes') tpMark($('#main'), 'sidebar', S.settings.sidebar);
+  }
+  function syncSideToggle() {
+    var b = $('#sideToggle'); if (!b) return;
+    var rail = document.documentElement.classList.contains('side-rail');
+    b.setAttribute('aria-expanded', String(!rail)); b.setAttribute('aria-label', rail ? 'Expand sidebar' : 'Collapse sidebar'); b.title = rail ? 'Expand sidebar' : 'Collapse sidebar';
+  }
+  // account / family card at the bottom of the sidebar (no e-mail shown, only the User ID)
+  function renderSideUser() {
+    var box = $('#sideUser'); if (!box) return;
+    var name = ACC && ACC.userId ? ACC.userId : APP_FAMILY, sub = ACC ? (DEK ? 'Google Drive sync on' : 'Signed out') : 'Data only on this device';
+    box.innerHTML = '<button type="button" class="su-main" data-su="account" title="' + esc(name + ' · ' + sub) + '"><span class="su-av">' + esc(initials(name)) + '<i class="' + (ACC && DEK ? 'on' : '') + '"></i></span><span class="su-t"><b>' + esc(name) + '</b><small>' + esc(sub) + '</small></span></button><button type="button" class="su-more" data-su="settings" aria-label="Settings" title="Settings">⋮</button>';
+    box.onclick = function (e) { var b = e.target.closest('[data-su]'); if (!b) return; if (b.getAttribute('data-su') === 'account') openAccount(); else setTab('settings'); };
+    var sn = $('#sideScopeName'); if (sn) sn.textContent = scopeName();
+  }
   function navigationRoutes() {
     return $$('#tabbar [data-tab]').map(function (b) {
       return { tab: b.getAttribute('data-tab'), label: ($('span', b) || {}).textContent || b.getAttribute('data-tab'), icon: $('svg', b) ? $('svg', b).outerHTML : '' };
@@ -3788,11 +3823,12 @@
   }
   function closeNavFabMenu() { openNavFabMenu(false); }
   function openPrimaryNav() {
+    if (isWide()) return toggleSideRail();
     var style = menuLayout();
     if (style === 'side' || style === 'grid') return openDrawer();
     if (style === 'tabs') return openNavSheet();
     if (style === 'fab') return openNavFabMenu();
-    if (style === 'sheet') return openNavSheet();
+    if (style === 'sheet' || style === 'rail' || style === 'rudder') return openNavSheet();
     openOverflowMenu();
   }
   // 2.7: "Viewing" is organised by asset type (Stocks, Mutual funds, FDs, Other) in serial order. Under each section
@@ -3813,6 +3849,7 @@
     return n;
   }
   function renderDrawerScope() {
+    renderSideUser();
     var box = $('#drawerScope'); if (!box) return;
     var ft = folderTypes(), sugg = organiseSuggestions().length;
     var x = '<div class="ds-top"><div class="ds-label">Viewing</div><button type="button" class="ds-edit' + (drawerEdit ? ' on' : '') + '" id="dsEdit" aria-pressed="' + drawerEdit + '">' + (drawerEdit ? '✓ Done' : '✎ Edit') + '</button></div>';
@@ -4901,51 +4938,12 @@
     return allFdRows().filter(function (r) { var f = r.m.fd; return (!f.matured && f.daysLeft <= maxD) || (f.matured && now - f.maturityDate < 10 * DAYMS); })
       .sort(function (a, b) { return a.m.fd.maturityDate - b.m.fd.maturityDate; });
   }
-  function dpPendingFolders() {
-    var hasStocks = {};
-    S.holdings.forEach(function (h) { if (h.type === 'stock') hasStocks[h.memberId] = true; });
-    return S.members.filter(function (m) { return needsDemat(m) && !m.dpId && (hasStocks[m.id] || m.kind === 'demat'); });
-  }
-  function dpReminderRowsHtml(folders) {
-    return folders.map(function (m) {
-      var p = person(m.personId);
-      return '<div class="list-item"><div class="avatar">🆔</div><div class="grow"><div class="li-title">' + esc(folderLabel(m, p)) + '</div><div class="li-sub">' + esc(p ? p.name : 'Unassigned') + (m.broker ? ' · ' + esc(brokerShort(m.broker)) : '') + ' · DP ID not added</div></div><button type="button" class="btn sm ghost" data-dpremind-edit="' + esc(m.id) + '">Add DP ID</button></div>';
-    }).join('');
-  }
-  function bindDpReminderActions(root) {
-    $$('[data-dpremind-edit]', root).forEach(function (b) { b.onclick = function () { editSubFolder(b.getAttribute('data-dpremind-edit')); }; });
-  }
   function reminderCardHtml() {
-    var due = dueFds(), pending = dpPendingFolders(); if (!due.length && !pending.length) return '';
-    var x = '<div class="card span2 rem-card reminder-glass"><h3>⏰ Reminders</h3>';
-    if (due.length) x += '<div class="section-title">FD maturity · next ' + Math.max.apply(null, remCfg().days.concat([0])) + ' days</div>' + due.map(function (r) {
+    var due = dueFds(); if (!due.length) return '';
+    return '<div class="card span2 rem-card"><h3>⏰ FD maturity reminders <span class="muted small">next ' + Math.max.apply(null, remCfg().days) + ' days</span></h3>' + due.map(function (r) {
       var f = r.m.fd, p = person((member(r.memberId) || {}).personId);
       return '<div class="list-item" data-id="' + esc(r.id) + '"><div class="rem-d ' + (f.matured ? 'past' : (f.daysLeft <= 7 ? 'soon' : '')) + '"><b>' + (f.matured ? '✓' : f.daysLeft) + '</b><span>' + (f.matured ? 'matured' : (f.daysLeft === 1 ? 'day' : 'days')) + '</span></div><div class="grow"><div class="li-title">' + esc(r.name) + (r.h.fdNo ? ' · ' + esc(r.h.fdNo) : '') + '</div><div class="li-sub">' + esc(p ? p.name : r.member) + ' · ' + C.fmtDate(f.maturityDate) + '</div></div><div class="li-right"><b>' + C.fmtINR(r.h.maturityAmount || f.maturity, 0) + '</b><span class="muted">' + (+r.h.rate || 0) + '%</span></div></div>';
-    }).join('');
-    if (pending.length) x += '<div class="section-title">DP ID pending · ' + pending.length + '</div>' + dpReminderRowsHtml(pending);
-    x += '<div class="row gap wrap mt"><button type="button" class="btn ghost sm" data-act="openreminders">All reminders ›</button>' + (due.length ? '<button type="button" class="btn ghost sm" data-act="remset">FD reminder settings ›</button>' : '') + '</div></div>';
-    return x;
-  }
-  function renderReminders(el) {
-    var due = dueFds(), pending = dpPendingFolders();
-    var dueIds = {}; due.forEach(function (r) { dueIds[r.id] = true; });
-    var upcoming = allFdRows().filter(function (r) { return !r.m.fd.matured && !dueIds[r.id]; }).sort(function (a, b) { return a.m.fd.maturityDate - b.m.fd.maturityDate; }).slice(0, 20);
-    var x = '<div class="card reminder-glass"><div class="row between"><div><h2 style="margin:0">⏰ Reminders</h2><div class="hint">FD maturities and demat details that still need attention.</div></div><button type="button" class="btn sm ghost" data-rem-settings>FD settings</button></div></div>';
-    x += '<details class="card rem-group reminder-glass" open><summary><span>FD maturity</span><b>' + due.length + ' due</b></summary>';
-    if (due.length) x += due.map(function (r) {
-      var f = r.m.fd, p = person((member(r.memberId) || {}).personId);
-      return '<div class="list-item" data-id="' + esc(r.id) + '"><div class="rem-d ' + (f.matured ? 'past' : (f.daysLeft <= 7 ? 'soon' : '')) + '"><b>' + (f.matured ? '✓' : f.daysLeft) + '</b><span>' + (f.matured ? 'matured' : (f.daysLeft === 1 ? 'day' : 'days')) + '</span></div><div class="grow"><div class="li-title">' + esc(r.name) + (r.h.fdNo ? ' · ' + esc(r.h.fdNo) : '') + '</div><div class="li-sub">' + esc(p ? p.name : r.member) + ' · ' + C.fmtDate(f.maturityDate) + '</div></div><div class="li-right"><b>' + C.fmtINR(r.h.maturityAmount || f.maturity, 0) + '</b></div></div>';
-    }).join('');
-    else x += '<p class="muted small">No FD maturities currently due.</p>';
-    x += '<div class="section-title">Upcoming maturities</div>' + (upcoming.length ? upcoming.map(function (r) {
-      return '<div class="list-item" data-id="' + esc(r.id) + '"><div class="grow"><div class="li-title">' + esc(r.name) + '</div><div class="li-sub">' + esc(r.member) + ' · ' + C.fmtDate(r.m.fd.maturityDate) + '</div></div><div class="li-right"><b>' + r.m.fd.daysLeft + ' days</b></div></div>';
-    }).join('') : '<div class="muted small">No upcoming FD maturities with reminders enabled.</div>') + '</details>';
-    x += '<details class="card rem-group reminder-glass" open><summary><span>DP ID pending</span><b>' + pending.length + '</b></summary>' +
-      (pending.length ? dpReminderRowsHtml(pending) : '<p class="muted small">No demat accounts are missing a DP ID.</p>') + '</details>';
-    el.innerHTML = x;
-    $$('[data-rem-settings]', el).forEach(function (b) { b.onclick = openReminderSettings; });
-    $$('[data-id]', el).forEach(function (b) { b.onclick = function () { openHolding(b.getAttribute('data-id')); }; });
-    bindDpReminderActions(el);
+    }).join('') + '<button type="button" class="btn ghost sm" data-act="remset">Reminder settings ›</button></div>';
   }
   function notifyDueFds() {
     var cfg = remCfg(); if (!cfg.on || !cfg.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
@@ -6105,45 +6103,110 @@
   }
 
   // ================= Themes screen (opened from Settings) =================
-  var THEME_KITS = [['auto', 'Default', 'Classic look, light or dark with your phone'], ['mint', 'Mint', 'Light fintech: mint-to-teal cards, charcoal top bar'], ['navy', 'Midnight', 'Navy side menu, green cards, orange chips'], ['atom', 'Atom', 'Charcoal top, white rounded cards, mint-to-teal buttons'], ['gadget', 'Gadget', 'Navy panels, green buttons, orange & purple icon chips'], ['aurora', 'Aurora Glass', 'Deep blue glass, cyan-violet accents and rounded controls'], ['carbon', 'Carbon Lime', 'Dark minimal shell with lime highlights and geometric type'], ['blossom', 'Blossom', 'Soft pink paper cards, coral actions and Poppins type'], ['cobalt', 'Cobalt Paper', 'Clean blue editorial cards, cyan accents and Montserrat type']];
+  var THEME_KITS = [['auto', 'Default', 'Classic look, light or dark with your phone'], ['mint', 'Mint', 'Light fintech: mint-to-teal cards, charcoal top bar'], ['navy', 'Midnight', 'Navy side menu, green cards, orange chips'], ['atom', 'Atom', 'Charcoal top, white rounded cards, mint-to-teal buttons'], ['gadget', 'Gadget', 'Navy panels, green buttons, orange & purple icon chips'], ['aurora', 'Aurora Glass', 'Deep blue glass, cyan-violet accents and rounded controls'], ['carbon', 'Carbon Lime', 'Dark minimal shell with lime highlights and geometric type'], ['blossom', 'Blossom', 'Soft pink paper cards, coral actions and Poppins type'], ['cobalt', 'Cobalt Paper', 'Clean blue editorial cards, cyan accents and Montserrat type'], ['harbor', 'Harbor', 'Green and blue, rounded cards and Poppins type (restored)']];
   function themesPickerHtml() {
     var cur = S.settings.theme || 'auto';
     return '<div class="thp-grid">' + THEME_KITS.map(function (k) {
       return '<button type="button" class="thp thp-' + (k[0] === 'auto' ? 'default' : k[0]) + (cur === k[0] ? ' on' : '') + '" data-thk="' + k[0] + '" aria-pressed="' + (cur === k[0]) + '"><span class="thp-m"><i class="h"></i><i class="c"></i><i class="l1"></i><i class="l2"></i><i class="s"></i></span><b>' + esc(k[1]) + (cur === k[0] ? ' ✓' : '') + '</b><small>' + esc(k[2]) + '</small></button>';
     }).join('') + '</div>';
   }
-  function bindThemesPicker(root, after) {
-    $$('[data-thk]', root).forEach(function (b) { b.onclick = function () { S.settings.theme = b.getAttribute('data-thk'); save(); applyTheme(); toast(themeInfo(S.settings.theme)[0] === 'auto' ? 'Default theme' : themeInfo(S.settings.theme)[1] + ' theme'); if (after) after(); }; });
+  function themeSummary() {
+    var T = window.ThemeOpts, st = S.settings;
+    var f = T ? T.find(T.FONTS, st.font || '')[1] : '';
+    return themeInfo(st.theme)[1] + ' · ' + layoutInfo(st.layout)[1] + ' layout · ' + menuLayoutInfo(menuLayout())[1] + (f && st.font ? ' · ' + f : '');
   }
-  function menuColorPickerHtml() {
-    var cur = S.settings.menuColor === 'dark' ? 'dark' : 'default';
-    return '<div class="field menu-color-field"><label>Menu colour</label><div class="seg" role="group" aria-label="Menu colour">' +
-      '<button type="button" data-menu-color="default" class="' + (cur === 'default' ? 'on' : '') + '" aria-pressed="' + (cur === 'default') + '">Default</button>' +
-      '<button type="button" data-menu-color="dark" class="' + (cur === 'dark' ? 'on' : '') + '" aria-pressed="' + (cur === 'dark') + '">Dark</button></div>' +
-      '<div class="hint">Default follows the selected theme. Dark changes menus, the sidebar and tab bar only.</div></div>';
+  // ================= 2.13.0: Settings > Theme: every appearance option on one page =================
+  // Sections: colour theme kits + all colour themes, grid / layout, navigation (phone + laptop sidebar), font,
+  // background pattern, card style + corners, data style. Each tap changes one setting, applies it through CSS
+  // attributes / classes and marks the choice in place: no whole-screen re-render and no Drive upload per tap.
+  var TP_SECS = [['colour', 'Colour'], ['layout', 'Grid / layout'], ['nav', 'Navigation'], ['font', 'Font'], ['pattern', 'Pattern'], ['style', 'Style']];
+  function tpOpt(key, v, cur, inner, extra) {
+    var on = (cur || '') === (v || '');
+    return '<button type="button" class="tp-opt' + (extra ? ' ' + extra : '') + (on ? ' on' : '') + '" data-tp="' + key + '" data-v="' + esc(v) + '" aria-pressed="' + on + '">' + inner + '</button>';
   }
-  function bindMenuColorPicker(root, after) {
-    $$('[data-menu-color]', root).forEach(function (b) { b.onclick = function () {
-      S.settings.menuColor = b.getAttribute('data-menu-color');
-      save(); applyTheme();
-      if (after) after();
-    }; });
-  }
-  function renderThemesTab(el) {
-    var cur = S.settings.theme || 'auto', ti = themeInfo(cur), sw = ti[4];
-    var x = '<div class="themes-page">';
-    x += '<div class="card"><div class="th-now"><span class="th-sw" style="background:linear-gradient(135deg,' + sw[1] + ',' + sw[2] + ')"></span><div class="grow"><small class="muted">Theme now</small><div style="font-weight:800;font-size:17px">' + esc(cur === 'auto' ? 'Default' : ti[1]) + '</div></div><button type="button" class="btn sm ghost" id="thLayout">Layout…</button></div>' +
-      '<p class="hint" style="margin-bottom:0">Tap a theme: it changes the background, cards, fonts, buttons, icons, the top bar, the side menu and the bottom bar at once. Saved on this device. <b>New in 2.12.0:</b> Aurora Glass, Carbon Lime, Blossom and Cobalt Paper.</p></div>';
-    x += '<div class="card"><h3>Theme kits</h3>' + themesPickerHtml() + menuColorPickerHtml() + '</div>';
-    x += '<div class="card"><h3>More colour themes</h3><div class="theme-grid" id="thAll">' + THEMES.filter(function (t) { return !THEME_KITS.some(function (k) { return k[0] === t[0]; }); }).map(function (t) {
+  function themesPageHtml() {
+    var T = window.ThemeOpts, st = S.settings, cur = st.theme || 'auto', ti = themeInfo(cur), sw = ti[4], x = '';
+    x += '<div class="card"><div class="th-now"><span class="th-sw" style="background:linear-gradient(135deg,' + sw[1] + ',' + sw[2] + ')"></span><div class="grow"><small class="muted">Theme now</small><div style="font-weight:800;font-size:17px" id="tpNow">' + esc(cur === 'auto' ? 'Default' : ti[1]) + '</div></div><button type="button" class="btn sm ghost" id="tpReset">Reset extras</button></div>' +
+      '<p class="hint" style="margin-bottom:0">Everything about the look is here: colour theme, grid / layout, navigation menu, font, background pattern and card style. Tap to apply; it is saved on this device. <b>New in 2.13.0:</b> laptop sidebar, 8 navigation styles, 13 fonts, patterns, card styles and the Harbor theme is back.</p></div>';
+    x += '<div class="tp-jump" role="navigation" aria-label="Theme sections">' + TP_SECS.map(function (s) { return '<button type="button" data-tpjump="' + s[0] + '">' + esc(s[1]) + '</button>'; }).join('') + '</div>';
+    // colour
+    x += '<div class="card tp-sec" id="tp-colour"><h3>🎨 Colour theme kits <small>full looks: colours, fonts, buttons and menus</small></h3>' + themesPickerHtml() + '</div>';
+    x += '<div class="card tp-sec"><h3>All colour themes</h3><div class="theme-grid" id="thAll">' + THEMES.map(function (t) {
       var w = t[4];
       return '<button type="button" data-v="' + t[0] + '" class="theme-opt' + (cur === t[0] ? ' on' : '') + '"><span class="th-prev" style="background:' + w[0] + '"><i style="background:linear-gradient(135deg,' + w[1] + ',' + w[2] + ')"></i></span><span>' + esc(t[1]) + '</span></button>';
-    }).join('') + '</div></div></div>';
-    el.innerHTML = x;
-    bindThemesPicker(el, function () { render(true); });
-    bindMenuColorPicker(el, function () { render(true); });
-    $$('#thAll [data-v]', el).forEach(function (b) { b.onclick = function () { S.settings.theme = b.getAttribute('data-v'); save(); applyTheme(); toast(themeInfo(S.settings.theme)[1] + ' theme'); render(true); }; });
-    $('#thLayout', el).onclick = function () { openAppearance(); };
+    }).join('') + '</div><div class="hint">“Classic” follows your phone’s light or dark appearance.</div></div>';
+    // grid / layout
+    x += '<div class="card tp-sec" id="tp-layout"><h3>▦ Grid / layout <small>how screens are arranged</small></h3><div class="layout-pick">' + LAYOUTS.map(function (l) {
+      return '<button type="button" data-tp="layout" data-v="' + l[0] + '" class="opt-card layout-opt' + (layoutName() === l[0] ? ' on' : '') + '" aria-pressed="' + (layoutName() === l[0]) + '"><span class="lo-prev lo-' + l[0] + '"><i></i><i></i><i></i><i></i></span><b>' + esc(l[1]) + '</b><small>' + esc(l[2]) + '</small></button>';
+    }).join('') + '</div></div>';
+    // navigation
+    var nav = menuLayout();
+    x += '<div class="card tp-sec" id="tp-nav"><h3>☰ Navigation menu <small>phone and tablet</small></h3><div class="nav-layout-pick">' + MENU_LAYOUTS.map(function (l) {
+      return '<button type="button" data-tp="menuLayout" data-v="' + l[0] + '" class="opt-card nav-layout-opt' + (nav === l[0] ? ' on' : '') + '" aria-pressed="' + (nav === l[0]) + '"><span class="nav-layout-preview nav-prev-' + l[0] + '"><i></i><i></i><i></i></span><b>' + esc(l[1]) + '</b><small>' + esc(l[2]) + '</small></button>';
+    }).join('') + '</div>';
+    if (T) {
+      var sb = T.appearance(st).sidebar, tone = st.sideTone || '';
+      x += '<div class="section-title">Laptop / desktop sidebar</div><div class="tp-row">' + T.SIDEBARS.map(function (o) {
+        return tpOpt('sidebar', o[0], sb, '<span class="tp-side' + (o[0] === 'rail' ? ' rail' : '') + '"><i></i></span><b>' + esc(o[1]) + '</b><small>' + esc(o[2]) + '</small>');
+      }).join('') + '</div><div class="section-title">Side menu colour</div><div class="tp-row">' + T.SIDE_TONES.map(function (o) {
+        return tpOpt('sideTone', o[0], tone, '<span class="tp-side' + (o[0] ? ' t-' + o[0] : '') + '"><i></i></span><b>' + esc(o[1]) + '</b>');
+      }).join('') + '</div><div class="hint">On a laptop or desktop (wide window) the menu is always a full-height left sidebar; the styles above are for phones and tablets.</div>';
+    }
+    x += '</div>';
+    if (T) {
+      x += '<div class="card tp-sec" id="tp-font"><h3>Aa Font <small>' + (T.FONTS.length - 1) + ' fonts, all work offline</small></h3><div class="tp-grid">' + T.FONTS.map(function (f) {
+        var ff = f[3] ? ' style="font-family:' + esc(f[3]) + '"' : '';
+        return tpOpt('font', f[0], st.font || '', '<span class="tp-aa"' + ff + '>Aa</span><span class="tp-num"' + ff + '>₹1,23,456.78</span>' + (/Devanagari/.test(f[3] || '') ? '<span class="tp-num" lang="hi"' + ff + '>दुगड़ परिवार</span>' : '') + '<b' + ff + '>' + esc(f[1]) + '</b><small>' + esc(f[2]) + '</small>', 'tp-font');
+      }).join('') + '</div></div>';
+      x += '<div class="card tp-sec" id="tp-pattern"><h3>░ Background pattern</h3><div class="tp-grid">' + T.PATTERNS.map(function (o) {
+        return tpOpt('pattern', o[0], st.pattern || '', '<span class="tp-pv tp-pat-' + o[0] + '"></span><b>' + esc(o[1]) + '</b><small>' + esc(o[2]) + '</small>');
+      }).join('') + '</div></div>';
+      x += '<div class="card tp-sec" id="tp-style"><h3>◧ Card style</h3><div class="tp-grid">' + T.STYLES.map(function (o) {
+        return tpOpt('cardStyle', o[0], st.cardStyle || '', '<span class="tp-pv tp-sty-' + o[0] + '"><i class="tp-card"></i></span><b>' + esc(o[1]) + '</b><small>' + esc(o[2]) + '</small>');
+      }).join('') + '</div><div class="section-title">Corners</div><div class="tp-row">' + T.CORNERS.map(function (o) {
+        return tpOpt('corners', o[0], st.corners || '', '<span class="tp-pv tp-cor-' + o[0] + '"><i class="tp-card"></i></span><b>' + esc(o[1]) + '</b>');
+      }).join('') + '</div>';
+      var ds = st.dataStyle === 'column' ? 'column' : 'heat';
+      x += '<div class="section-title">Data style (whole app)</div><div class="style-pick"><button type="button" data-tp="dataStyle" data-v="heat" class="opt-card ds-opt' + (ds === 'heat' ? ' on' : '') + '"><span class="ds-prev ds-heat"><i></i><i></i><i></i><i></i><i></i></span><b>🔥 Heat</b><small>Heatmap tiles and cells coloured by % change</small></button><button type="button" data-tp="dataStyle" data-v="column" class="opt-card ds-opt' + (ds === 'column' ? ' on' : '') + '"><span class="ds-prev ds-col"><i></i><i></i><i></i><i></i><i></i></span><b>📊 Column</b><small>Column / bar charts and plain columnar tables</small></button></div></div>';
+    }
+    return '<div class="themes-page">' + x + '</div>';
+  }
+  // mark the chosen option inside one group without rebuilding the page
+  function tpMark(root, key, v) {
+    $$('[data-tp="' + key + '"]', root).forEach(function (b) { var on = b.getAttribute('data-v') === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  }
+  function setThemeChoice(v, root) {
+    S.settings.theme = v; saveUi(); applyTheme();
+    if (root) {
+      $$('#thAll [data-v]', root).forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
+      $$('[data-thk]', root).forEach(function (b) { var on = b.getAttribute('data-thk') === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); var t = $('b', b); if (t) t.textContent = t.textContent.replace(/ ✓$/, '') + (on ? ' ✓' : ''); });
+      var ti = themeInfo(v), now = $('#tpNow', root); if (now) now.textContent = v === 'auto' ? 'Default' : ti[1];
+      var swEl = $('.th-sw', root); if (swEl) swEl.style.background = 'linear-gradient(135deg,' + ti[4][1] + ',' + ti[4][2] + ')';
+    }
+    toast((v === 'auto' ? 'Default' : themeInfo(v)[1]) + ' theme');
+  }
+  function bindThemesPicker(root) {
+    $$('[data-thk]', root).forEach(function (b) { b.onclick = function () { setThemeChoice(b.getAttribute('data-thk'), root); }; });
+  }
+  function renderThemesTab(el) {
+    el.innerHTML = themesPageHtml();
+    bindThemesPicker(el);
+    $$('#thAll [data-v]', el).forEach(function (b) { b.onclick = function () { setThemeChoice(b.getAttribute('data-v'), el); }; });
+    $$('[data-tpjump]', el).forEach(function (b) { b.onclick = function () { var t = $('#tp-' + b.getAttribute('data-tpjump'), el); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
+    $$('[data-tp]', el).forEach(function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute('data-tp'), v = b.getAttribute('data-v');
+        S.settings[k] = v; saveUi(); tpMark(el, k, v);
+        if (k === 'layout') { applyLayout(); toast(layoutInfo(v)[1] + ' layout'); }
+        else if (k === 'menuLayout') { applyMenuLayout(); toast(menuLayoutInfo(v)[1] + ' navigation'); }
+        else if (k === 'dataStyle') { styleOverride = {}; applyDataStyle(); toast((v === 'column' ? 'Column' : 'Heat') + ' style everywhere'); }
+        else { applyAppearance(); writeUiHint(); if (k === 'sidebar') setTimeout(measureBottomNav, 60); }
+      };
+    });
+    $('#tpReset', el).onclick = function () {
+      ['font', 'pattern', 'cardStyle', 'corners', 'sideTone'].forEach(function (k) { delete S.settings[k]; });
+      saveUi(); applyAppearance(); writeUiHint(); renderThemesTab(el); toast('Font, pattern and card style follow the theme again');
+    };
   }
 
   // ================= 2.8.0: "+" button on every screen with a small chooser =================
@@ -6437,7 +6500,7 @@
   function notSetUpHtml() { return '<div class="card soft warn-t">⚠️ <b>Google sign-in not set up yet.</b> The app keeps working on this device only (local mode). Add the OAuth client ID in <code>js/config.js</code> (see README).</div>'; }
   function fmtAgo(t) { if (!t) return 'never'; var m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : (m < 60 ? m + ' min ago' : (m < 1440 ? Math.round(m / 60) + ' h ago' : fmtLocal(new Date(t)))); }
   function acctStatus() { if (!ACC) return 'Off · data only on this device'; return ACC.userId + ' · ' + (DEK ? (syncMsg || ('synced ' + fmtAgo(ACC.lastSync))) : 'signed out'); }
-  function setSyncMsg(m) { syncMsg = m || ''; var d = $('#drawerVer'); if (d) d.textContent = APP_NAME + ' ' + APP_VERSION + (WEB ? ' · web' : '') + (ACC ? ' · ☁ ' + (DEK ? (syncMsg || 'synced ' + fmtAgo(ACC.lastSync)) : 'signed out') : ''); if (acctRefresh) acctRefresh(); }
+  function setSyncMsg(m) { renderSideUser(); syncMsg = m || ''; var d = $('#drawerVer'); if (d) d.textContent = APP_NAME + ' ' + APP_VERSION + (WEB ? ' · web' : '') + (ACC ? ' · ☁ ' + (DEK ? (syncMsg || 'synced ' + fmtAgo(ACC.lastSync)) : 'signed out') : ''); if (acctRefresh) acctRefresh(); }
   // every save() marks the state changed; a quiet upload follows 8 s later while signed in to Google
   function acctChanged() { if (!ACC) return; ACC.localStamp = Date.now(); acctSave(); if (DEK) { clearTimeout(syncT); syncT = setTimeout(function () { syncNow({ auto: true }); }, 8000); } }
   function syncPayload() {
@@ -6546,7 +6609,7 @@
     $('#alFpw', bg).onclick = function (e) { e.preventDefault(); forgotPassword(); };
   }
   // right after sign-in (still inside the tap): get a Google token and check Drive for a newer copy
-  function afterLogin() {
+  function afterLogin() { renderSideUser();
     setSyncMsg('');
     if (!googleReady()) return;
     if (GDrive.hasToken()) { syncNow({ open: true }); return; }
@@ -6807,10 +6870,13 @@
   var acctHiddenAt = 0;
 
   function boot() {
-    load(); applyTheme(); applyLayout(); bindFab(); bindOverflowMenu(); setTimeout(purgeTrash, 5000); setTimeout(function () { ensureMfCodes(); }, 2500);
+    load(); applyTheme(); applyLayout(); bindFab(); bindOverflowMenu();
+    window.addEventListener('pagehide', flushUi); document.addEventListener('visibilitychange', function () { if (document.hidden) flushUi(); }); setTimeout(purgeTrash, 5000); setTimeout(function () { ensureMfCodes(); }, 2500);
     document.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('[data-mspick]'); if (b) { e.preventDefault(); chooseMfScheme(b.getAttribute('data-mspick')); return; } var u = e.target && e.target.closest && e.target.closest('[data-msuse]'); if (u) { e.preventDefault(); var k = u.getAttribute('data-msuse'), sg = ((CACHE.msTry || {})[k] || {}).suggest; if (sg) { rememberMfCode(k, sg.code, sg.name, 'user'); save(); toast('Saved: ' + sg.name); render(true); refreshAll(); } } });
     var sp = $('#splash'); if (sp) { sp.onclick = function () { hideSplash(true); }; }
     $$('#bottomNav [data-bn]').forEach(function (b) { b.onclick = function () { var t = b.getAttribute('data-bn'); if (t === 'menu') { openNavSheet(); return; } closeDrawer(); setTab(t); }; });
+    $$('#navRudder [data-rd]').forEach(function (b) { b.onclick = function () { var t = b.getAttribute('data-rd'); if (t === 'menu') { openNavSheet(); return; } while (sheetStack.length) closeTop(); setTab(t); }; });
+    var nrl = $('#navRail'); if (nrl) nrl.onclick = function (e) { var b = e.target.closest('[data-navroute]'); if (!b) return; while (sheetStack.length) closeTop(); setTab(b.getAttribute('data-navroute')); };
     var dx = $('#drawerExit'); if (dx) dx.onclick = function () { closeDrawer(); askExit(); };
     if (S.settings.dashAlloc) dashAlloc = S.settings.dashAlloc;
     if (S.settings.heatMode === 'pnl') heatMode = 'pnl';
@@ -6825,6 +6891,10 @@
       var destination = b.getAttribute('data-navroute'); closeNavFabMenu(); setTab(destination);
     };
     $('#drawerClose').onclick = closeDrawer;
+    var stg = $('#sideToggle'); if (stg) stg.onclick = function () { toggleSideRail(); };
+    syncSideToggle();
+    var ssb = $('#sideScopeBtn'); if (ssb) ssb.onclick = function () { if (document.documentElement.classList.contains('side-rail')) toggleSideRail(false); var open = !document.body.classList.contains('side-scope-open'); document.body.classList.toggle('side-scope-open', open); ssb.setAttribute('aria-expanded', String(open)); };
+    $$('#tabbar [data-tab]').forEach(function (b) { var l = $('span', b); if (l && !b.title) b.title = l.textContent; });
     $('#scrim').onclick = closeDrawer;
     $('#drawerVer').textContent = APP_NAME + ' ' + APP_VERSION + (WEB ? ' · web' : '');
     // swipe the drawer closed
@@ -6839,10 +6909,13 @@
     if (window.matchMedia) { var mq = window.matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', applyTheme); }
     setupPTR();
     var wasWide = isWide(), rzT;
-    window.addEventListener('resize', function () { clearTimeout(rzT); rzT = setTimeout(function () { var w = isWide(); if (w !== wasWide) { wasWide = w; closeDrawer(); render(true); } else if (tab === 'dashboard' || tab === 'reports') render(true); }, 200); });
+    // 2.13.0: only a real width change re-renders; phones fire height-only resizes while scrolling (address bar,
+    // keyboard), which used to rebuild the whole dashboard again and again and made the app feel stuck.
+    var lastW = window.innerWidth;
+    window.addEventListener('resize', function () { clearTimeout(rzT); rzT = setTimeout(function () { var w = isWide(), vw = window.innerWidth; if (w !== wasWide) { wasWide = w; lastW = vw; closeDrawer(); render(true); } else if (Math.abs(vw - lastW) > 40 && (tab === 'dashboard' || tab === 'reports')) { lastW = vw; render(true); } }, 200); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (sheetStack.length || $('.modal-bg') || document.body.classList.contains('drawer-open') || ($('#overflowMenu') && !$('#overflowMenu').hidden))) window.__onBack(); });
     var qt = (location.search.match(/[?&]tab=(\w+)/) || [])[1];
-    if (qt && /^(dashboard|holdings|stocks|stockanalysis|mfs|fds|reports|news|import|settings|family|analysis|profiles|docs|apikeys|downloads)$/.test(qt)) tab = qt;
+    if (qt && /^(dashboard|holdings|stocks|stockanalysis|mfs|fds|reports|news|import|settings|family|analysis|profiles|docs|apikeys|downloads|themes)$/.test(qt)) tab = qt;
     setTab(tab); renderDrawerScope(); renderInstallTop();
     acctBoot(); // 2.9.0: account sign-in screen when this device has an account
     showAppLock(); // 2.6: optional lock when the app opens (PIN always works, fingerprint optional)

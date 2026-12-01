@@ -73,17 +73,25 @@ check('person doc: bank / demat numbers masked, all asset classes', function () 
 check('MF statement: folio column, grouped by person, folio summary, totals', function () {
   var d = P.mfDoc(env, { type: 'family' }), tb = d.blocks.filter(function (b) { return b.type === 'table'; });
   var main = tb[0];
-  assert.strictEqual(main.head[1], 'Folio no.');
+  assert.strictEqual(main.head[1], 'Folio no. / broker'); // 2.11.0: broker / platform under the folio
   var data = main.rows.filter(function (r) { return Array.isArray(r); });
   assert.strictEqual(data.length, 3);
-  assert.deepStrictEqual(data.map(function (r) { return r[1]; }).sort(), ['12345678/90', '91234567', '—']);
+  assert.deepStrictEqual(data.map(function (r) { return r[1].split('\n')[0]; }).sort(), ['12345678/90', '91234567', '—']);
+  assert.deepStrictEqual(data.map(function (r) { return r[1].split('\n')[1]; }).sort(), ['Angel One', 'IFA Planet', 'IFA Planet']);
   assert.ok(main.rows.some(function (r) { return r.group && r.c[0] === 'Indra Devi Dugar'; }));
   assert.ok(main.rows.some(function (r) { return r.sub; }), 'person subtotal for 2 schemes');
-  var pp = data.filter(function (r) { return r[1] === '12345678/90'; })[0];
+  var pp = data.filter(function (r) { return r[1].split('\n')[0] === '12345678/90'; })[0];
   assert.strictEqual(pp[6].t, '₹35,360'); assert.strictEqual(pp[7].tone, 'gain'); assert.ok(/%$/.test(pp[9].t), 'XIRR shown');
   assert.ok(/Total · 3 schemes/.test(main.foot[0]));
   var folio = tb[1]; assert.strictEqual(folio.head[1], 'Folio no.'); assert.ok(folio.rows.some(function (r) { return r[1] === 'Not recorded'; }));
   assert.ok(/1 scheme\(s\) have no folio/.test(flat(d)));
+  // 2.13.1: folio summary follows the person > folio order of the scheme table
+  assert.deepStrictEqual(folio.rows.map(function (r) { return r[0] + ' ' + r[1]; }), ['Indra Devi Dugar 12345678/90', 'Indra Devi Dugar 91234567', 'Rajiv Dugar Not recorded']);
+  // schemes without a folio from different fund houses are not merged into one row
+  var s2 = JSON.parse(JSON.stringify(S)); s2.holdings.push({ id: 'f4', type: 'mf', memberId: 'mA', schemeCode: '122639', name: 'Parag Parikh Flexi Cap Fund Direct Growth', units: 10, invested: 800, folio: '' });
+  var f2 = P.mfDoc({ S: s2, quotes: {}, navs: env.navs, stats: {}, now: now }, { type: 'family' }).blocks.filter(function (b) { return b.type === 'table'; })[1];
+  var nr = f2.rows.filter(function (r) { return r[0] === 'Rajiv Dugar' && r[1] === 'Not recorded'; });
+  assert.deepStrictEqual(nr.map(function (r) { return r[2] + ' ' + r[3]; }).sort(), ['HDFC Mutual Fund 1', 'PPFAS Mutual Fund 1']);
 });
 check('FD statement: bank, FD no, holder, nominee, maturity, status, renewal; redeemed listed apart', function () {
   var d = P.fdDoc(env, { type: 'family' }), tb = d.blocks.filter(function (b) { return b.type === 'table'; });

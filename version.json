@@ -1,17 +1,26 @@
 {
-  "version": "2.13.2",
+  "version": "2.13.1",
   "notes": [
-    "Menu colour can follow the selected theme or be forced dark independently, without changing the app's light theme.",
-    "Reminders now have a menu screen and dashboard card for FD maturities and demat accounts missing DP IDs, with a frosted-glass style.",
-    "Downloads keeps charts enabled by default; uncheck the option to make PDFs without charts. Excel export and the existing PDF options remain available."
+    "Six more fonts in Settings › Theme › Font, all working offline: Roboto, IBM Plex Sans, Plus Jakarta Sans and Source Sans 3 (numbers line up neatly in tables), plus Mukta and Noto Sans Devanagari, which also show Hindi names properly. Inter is marked Recommended.",
+    "Mutual fund statement PDF: the Folio summary now lists folios person by person in the same order as the scheme table, and schemes without a folio number from different fund houses are no longer merged into one row."
   ],
   "history": [
     {
-      "version": "2.13.2",
+      "version": "2.13.1",
       "notes": [
-        "Adds Settings > Theme > Menu colour: Default follows the app theme; Dark makes navigation menus, sidebar and tab bar dark independently.",
-        "Adds a Reminders destination and dashboard card, including a list of demat folders missing DP IDs and a direct edit action.",
-        "Uses a responsive frosted-glass surface for reminder cards and keeps the optional PDF chart control checked by default."
+        "Six more fonts in Settings › Theme › Font, all working offline: Roboto, IBM Plex Sans, Plus Jakarta Sans and Source Sans 3 (numbers line up neatly in tables), plus Mukta and Noto Sans Devanagari, which also show Hindi names properly. Inter is marked Recommended.",
+        "Mutual fund statement PDF: the Folio summary now lists folios person by person in the same order as the scheme table, and schemes without a folio number from different fund houses are no longer merged into one row."
+      ]
+    },
+    {
+      "version": "2.13.0",
+      "notes": [
+        "On a laptop or desktop the app now uses the full screen width: a permanent left sidebar with icons and labels (Settings and your account at the bottom) that collapses to a slim icon rail, in light, dark or theme colours. Dashboard cards, Settings and other screens spread across several columns.",
+        "Eight navigation styles for phones and tablets, chosen in Settings › Theme with previews: Side menu, Grid menu, Tab bar, FAB menu, Bottom sheet, Three dots, and new Side rail (slim rectangular icon rail) and Rudder (big centre button with screens either side). The Tab bar now stays fixed at the bottom in every layout.",
+        "Settings › Theme now holds every look option on one page: colour theme kits and all colour themes, grid / layout, navigation menu, font, background pattern, card style, corners and data style, each with a small preview. All existing themes are kept.",
+        "13 font choices, all working offline: theme default, System, Poppins, Montserrat and new Inter, Nunito, DM Sans, Outfit, Manrope, Lora, JetBrains Mono, Classic serif and Rounded system.",
+        "The Harbor theme (green and blue, rounded cards, Poppins text) is back.",
+        "Changing a theme, font or style no longer re-draws the whole screen or starts a Google Drive upload on every tap, so switching is instant."
       ]
     },
     {

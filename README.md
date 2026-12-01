@@ -1,4 +1,4 @@
-# Dugar MarketView (web app) v2.13.2
+# Dugar MarketView (web app) v2.13.1
 
 **Dugar MarketView** · Dugar Family
 
@@ -15,10 +15,17 @@ Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all dat
 - **New in 2.7.9:** *Not trading* virtual folder (Reports, Menu, side menu): stocks with no price found, no trade for 90 days or zero volume for 3 months, with the reason; optional move into a real "Not trading" sub-folder (Undo kept) and a manual value per share.
 - **New in 2.7.9:** *Themes* section and colour kits, managed from Settings › Appearance & behaviour; optional 5-slot *Side panel* of shortcuts (Menu › Side panel); folder and person rows on Home tinted green / red by overall return (Heat data style).
 
-## New in 2.13.2
-- **Independent menu colour:** Settings › Themes now offers Default (follows the selected app theme) or Dark (darkens navigation menus, the sidebar and tab bar without changing the rest of the app).
-- **Reminders:** a Reminders screen in the main menu groups FD maturity reminders and demat accounts missing DP IDs. A dashboard card surfaces due items and links directly to the account editor. Reminder surfaces use a responsive frosted-glass style.
-- **PDF chart choice:** the existing Downloads checkbox remains checked by default; uncheck it to omit charts from supported PDFs.
+## New in 2.13.1
+- **Fonts:** Settings › Theme › Font adds Roboto, IBM Plex Sans, Plus Jakarta Sans, Source Sans 3 (tabular / even-width figures for tables) and the Hindi-capable Mukta and Noto Sans Devanagari (Devanagari + Latin woff2 subsets with `unicode-range`, so Hindi names and ₹ render from the bundled font). Inter is marked *Recommended*. 19 font choices, all self-hosted in `css/fonts/` (OFL, see `FONTS-LICENSE.txt`) and precached in `sw.js`. Stored as `S.settings.font` ids `roboto`, `plex`, `jakarta`, `sourcesans`, `mukta`, `notodeva`.
+- **MF statement PDF fix:** the *Folio summary* table followed raw holding order (so one person's folios could be split around another person's); it now uses the scheme table's person › folio order (`mfRows`), and schemes without a folio are summarised per fund house instead of being merged into one *Not recorded* row. `tests/pdfdocs.test.js` now expects the *Folio no. / broker* column introduced in 2.11.0 and checks the folio summary order.
+
+## New in 2.13.0
+- **Laptop / desktop layout (≥1000 px):** the drawer is always a permanent left sidebar, whatever the phone navigation style: brand + collapse button, search, menu with icons, *Settings* last, then *Viewing · folders* (opens the scope tree), update / install / exit and an account card (User ID only, no e-mail). The ≡ button or the topbar menu collapses it to an 80 px icon rail with tooltips (`settings.sidebar`, `html.side-rail`); *Side menu colour* can force a light or dark sidebar (`settings.sideTone`). Main content has no width cap and Settings rows flow in two columns. Height-only window resizes (phone address bar / keyboard) no longer re-render the dashboard.
+- **Settings › Theme is one page for the whole look** (`renderThemesTab`, tab `themes`, first row of Settings): colour theme kits and every colour theme (all earlier themes kept), grid / layout (`settings.layout`), navigation menu (`settings.menuLayout`), font (`settings.font`), background pattern (`settings.pattern`), card style (`settings.cardStyle`), corners (`settings.corners`), side-menu colour (`settings.sideTone`), laptop sidebar expanded / icon rail (`settings.sidebar`) and data style, each with a small preview. Option lists and validation live in `js/themeopts.js` (`ThemeOpts`, Node-testable, `tests/themeopts.test.js`); `''` always means "follow the colour theme". *Settings › Behaviour* keeps back button, side panel and auto-refresh.
+- **Eight navigation styles** (`MENU_LAYOUTS`, phones / tablets): Side menu, Grid menu, Tab bar, FAB menu, Bottom sheet, Three dots, plus new *Side rail* (`#navRail`, 72 px rectangular icon strip built from the drawer routes) and *Rudder* (`#navRudder`, floating bar with a centre hub that opens the navigation sheet). Tab bar is now fixed at the bottom in every grid / layout.
+- **Fonts:** 13 choices. New bundled variable-weight woff2 (Fontsource, SIL OFL, precached in `sw.js`): Inter, Nunito, DM Sans, Outfit, Manrope, Lora, JetBrains Mono; plus Poppins, Montserrat, System, Classic serif and Rounded system. The font is set as the `--font` variable on `<html>` and applied before the app loads from `fp_ui_hint`.
+- **Harbor theme restored** (green and blue, rounded cards, bundled Poppins) from the unmerged 2.12.0 Harbor branch.
+- **Faster theme switching:** appearance taps update `<html>` attributes / classes and mark the choice in place (no full re-render) and are saved locally with one coalesced write (`saveUi`), without marking the portfolio changed, so no encrypted Drive upload runs per tap.
 
 ## New in 2.12.7
 - **Six selectable navigation layouts:** side drawer, icon grid, bottom tabs, floating navigation menu, bottom sheet, or three-dot overflow. These change how the primary menu opens, not just its colours; choose one under **Settings › Appearance & behaviour › Navigation layout**. Themes are kept in Settings.
@@ -26,9 +33,6 @@ Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all dat
 - **Charts or data-only PDFs:** choose whether to include portfolio charts in the whole-family, all-holdings and net-worth reports.
 - **Excel workbook:** export the selected scope's profiles, statements and reports as a workbook with a separate sheet for each document/report.
 
-## New in 2.13.2
-- **Independent menu colour:** Settings › Themes now offers Default (follows the selected app theme) or Dark (darkens navigation menus, the sidebar and tab bar without changing the rest of the app).
-- **Reminders:** a Reminders screen in the main menu groups FD maturity reminders and demat accounts missing DP IDs. A dashboard card surfaces due items and links directly to the account editor. Reminder surfaces use a responsive frosted-glass style.
 ## New in 2.12.6
 - **Mutual fund names:** holding-row names wrap up to three lines, keeping the value and P&L column clear.
 
