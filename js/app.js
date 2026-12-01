@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.12.6';
+  var APP_VERSION = '2.12.7';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -521,15 +521,39 @@
   function themeInfo(id) { return THEMES.filter(function (t) { return t[0] === id; })[0] || THEMES[0]; }
   // ---------------- layouts (structure, separate from colour themes) ----------------
   // classic: side menu + full cards (as before) · compact: dense lists, smaller cards and type ·
-  // grid: big tile dashboard with quick tiles and a bottom navigation bar (side menu becomes a pop-out everywhere)
-  var LAYOUTS = [['classic', 'Classic', 'Side menu, full-size cards (as before)'], ['compact', 'Compact', 'Dense lists, smaller cards and text: more on one screen'], ['grid', 'Cards / grid', 'Big tile dashboard with bottom navigation']];
+  // grid: big tile dashboard with quick tiles; primary navigation is selected separately below
+  var LAYOUTS = [['classic', 'Classic', 'Full-size cards and comfortable spacing'], ['compact', 'Compact', 'Dense lists, smaller cards and text: more on one screen'], ['grid', 'Cards / grid', 'Big tile dashboard with quick-access tiles']];
   function layoutInfo(v) { return LAYOUTS.filter(function (l) { return l[0] === v; })[0] || LAYOUTS[0]; }
   function layoutName() { return layoutInfo(S && S.settings && S.settings.layout)[0]; }
   function isGridLayout() { return layoutName() === 'grid'; }
+  var MENU_LAYOUTS = [
+    ['side', 'Side drawer', 'A familiar full-height side menu'],
+    ['grid', 'Icon grid', 'A tile-style menu with clear icons'],
+    ['tabs', 'Bottom tabs', 'Keep key destinations at the bottom'],
+    ['fab', 'Floating menu', 'Open destinations from a floating button'],
+    ['sheet', 'Bottom sheet', 'Swipe-up navigation menu'],
+    ['overflow', 'Three dots', 'Open destinations from the top menu']
+  ];
+  function menuLayoutInfo(v) { return MENU_LAYOUTS.filter(function (x) { return x[0] === v; })[0] || MENU_LAYOUTS[0]; }
+  function menuLayout() {
+    var saved = S && S.settings && S.settings.menuLayout;
+    return menuLayoutInfo(saved || (layoutName() === 'grid' ? 'tabs' : 'side'))[0];
+  }
+  function applyMenuLayout() {
+    var style = menuLayout();
+    MENU_LAYOUTS.forEach(function (x) { document.body.classList.toggle('nav-style-' + x[0], style === x[0]); });
+    closeDrawer();
+    setDrawerMenuMode(style === 'grid');
+    var bn = $('#bottomNav'); if (bn) bn.hidden = style !== 'tabs';
+    var navFab = $('#navFab'); if (navFab) navFab.hidden = style !== 'fab';
+    closeNavFabMenu();
+    closeOverflowMenu(false);
+    syncBottomNav();
+  }
   function applyLayout() {
     var b = document.body, cur = layoutName();
     LAYOUTS.forEach(function (l) { b.classList.toggle('layout-' + l[0], l[0] === cur); });
-    var bn = $('#bottomNav'); if (bn) bn.hidden = cur !== 'grid';
+    applyMenuLayout();
     try { localStorage.setItem('fp_ui_hint', JSON.stringify({ dark: document.documentElement.classList.contains('dark'), theme: document.documentElement.getAttribute('data-theme') || '', layout: cur })); } catch (e) { }
     if (cur !== 'grid' && isWide()) closeDrawer();
     syncBottomNav();
@@ -538,7 +562,7 @@
   function syncBottomNav() {
     $$('#bottomNav [data-bn]').forEach(function (b) { var on = b.getAttribute('data-bn') === tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   }
-  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['stockanalysis', '📊', 'Stock analysis'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['themes', '🎨', 'Themes'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['downloads', '⬇️', 'Downloads'], ['news', '📰', 'News'], ['import', '📥', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
+  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['stockanalysis', '📊', 'Stock analysis'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['downloads', '⬇️', 'Downloads'], ['news', '📰', 'News'], ['import', '📥', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
   function quickTilesHtml() {
     return '<div class="qtiles span2">' + QUICK_TILES.map(function (q) { return '<button type="button" class="qtile" data-qt="' + q[0] + '"><span class="qi">' + q[1] + '</span><span>' + esc(q[2]) + '</span></button>'; }).join('') + '</div>';
   }
@@ -845,7 +869,7 @@
     h += '<div class="kpi k4 tap" data-kpi="dividends" role="button" tabindex="0"><small>Dividends (12 m)</small><b>' + (dv ? C.fmtShort(isScoped() ? scopeIds().reduce(function (a, id) { return a + (dv.byMember[id] || 0); }, 0) : dv.total) : '—') + '</b><span>' + (dv ? 'estimated, NSE ex-dates' : 'open Reports to load') + '</span></div>';
     h += '</div>';
 
-    if (isGridLayout()) h += quickTilesHtml();
+    if (isGridLayout() || menuLayout() === 'grid') h += quickTilesHtml();
     h += indicesCard('span2');
     // allocation by portfolio / class (2.6: each card has its own Stocks / Mutual funds / FDs chips)
     var clsItems = Object.keys(t.byClass).map(function (k) { return { label: C.CLASS_LABEL[k] || k, value: t.byClass[k], color: CLASS_COLOR[k] || '#999' }; }).filter(function (x) { return isFinite(x.value) && x.value > 0; }).sort(function (a, b) { return b.value - a.value; });
@@ -3044,7 +3068,7 @@
   function renderSettings(el) {
     var rows = [
       ['account', '☁️', 'Account & Google Drive sync', acctStatus()],
-      ['downloads', '⬇️', 'Downloads · PDF (NEW)', 'Family profile, MF statement with folio numbers, FD statement and every report as colourful PDFs · ZIP'],
+      ['downloads', '⬇️', 'Downloads · PDF & Excel (NEW)', 'Detailed family profile, statements, charts / data-only PDFs and multi-sheet Excel workbook'],
       ['family', '👪', 'Persons & folders', (S.persons || []).length + ' persons · ' + S.members.length + ' folders'],
       ['manage', '👥', 'Manage profiles', 'Add, delete, move or reorder main names and sub-folders'],
       ['check', '🩺', 'Check accounts', 'Every sub-folder with broker, holdings and issues'],
@@ -3055,7 +3079,7 @@
       ['prices', '⚡', 'Live prices & data sources', S.settings.liveExchange ? 'NSE / BSE first, Yahoo fallback' : 'Yahoo only (~15 min delayed)'],
       ['security', '🔒', 'Security, PIN & fingerprint', S.settings.pin ? 'PIN on' + (window.Secure && Secure.bio.enrolled() ? ' · fingerprint / Face ID on' : '') + (S.settings.lockOnOpen ? ' · locks when opened' : ' · required for profiles') : 'No PIN set'],
       ['apikeys', '🔑', 'API keys & live data', apiKeysSummary()],
-      ['appearance', '🎨', 'Appearance & behaviour', layoutInfo(S.settings.layout)[1] + ' layout · ' + themeInfo(S.settings.theme)[1] + ' theme · asks before exit' + (S.settings.autoRefresh ? ' · auto-refresh on' : '')],
+      ['appearance', '🎨', 'Appearance & behaviour', menuLayoutInfo(menuLayout())[1] + ' navigation · ' + layoutInfo(S.settings.layout)[1] + ' layout · ' + themeInfo(S.settings.theme)[1] + ' theme' + (S.settings.autoRefresh ? ' · auto-refresh on' : '')],
       ['reminders', '⏰', 'FD maturity reminders', remCfg().on ? remCfg().days.map(function (d) { return d ? d + ' d' : 'same day'; }).join(', ') + ' before' + (remCfg().notify ? ' · notifications on' : '') : 'Off'],
       ['update', '🔄', 'Check for updates', updateInfo ? 'Version ' + updateInfo.version + ' available · tap to update' : 'Installed ' + APP_VERSION],
       ['backup', '💾', 'Privacy, backup & restore', 'Encrypted backup file · Dropbox (your own app folder)' + (dbxConnected() ? ' · connected' : '')],
@@ -3109,7 +3133,12 @@
     openSheet('Appearance & behaviour', function (body) {
       function draw() {
         var cur = S.settings.theme || 'auto';
-        var x = '<div class="field"><label>Layout</label><div class="layout-pick" id="layoutSeg">' + LAYOUTS.map(function (l) {
+        var nav = menuLayout();
+        var navOptions = '<div class="nav-layout-pick" id="navLayoutSeg">' + MENU_LAYOUTS.map(function (l) {
+          return '<button type="button" data-nav-layout="' + l[0] + '" class="opt-card nav-layout-opt' + (nav === l[0] ? ' on' : '') + '" aria-pressed="' + (nav === l[0]) + '"><span class="nav-layout-preview nav-prev-' + l[0] + '"><i></i><i></i><i></i></span><b>' + esc(l[1]) + '</b><small>' + esc(l[2]) + '</small></button>';
+        }).join('') + '</div>';
+        var x = '<div class="field"><label>Navigation layout</label>' + navOptions + '<div class="hint">Choose how the main menu opens. Colour themes are managed here in Settings.</div></div>';
+        x += '<div class="field"><label>Screen density</label><div class="layout-pick" id="layoutSeg">' + LAYOUTS.map(function (l) {
           return '<button type="button" data-v="' + l[0] + '" class="opt-card layout-opt' + (layoutName() === l[0] ? ' on' : '') + '"><span class="lo-prev lo-' + l[0] + '"><i></i><i></i><i></i><i></i></span><b>' + esc(l[1]) + '</b><small>' + esc(l[2]) + '</small></button>';
         }).join('') + '</div><div class="hint">Changes how screens are arranged. Colours come from the theme below.</div></div>';
         x += '<div class="field"><label>Colour theme</label><div class="theme-grid" id="themeSeg">' + THEMES.map(function (t) {
@@ -3122,6 +3151,7 @@
         x += '<div class="row between toggle-row"><div><b>Show side panel</b><div class="hint">5 shortcuts on the right edge (Menu › Side panel to fill the slots)</div></div><label class="switch"><input type="checkbox" id="spOn2"' + (S.settings.sidePanel ? ' checked' : '') + '><span></span></label></div>';
         x += '<div class="row between toggle-row"><div><b>Auto-refresh prices</b><div class="hint">' + (WEB ? 'Every 5 min' : 'Every 60 s') + ' during NSE hours (9:15–15:30 IST, Mon–Fri)</div></div><label class="switch"><input type="checkbox" id="autoRf"' + (S.settings.autoRefresh ? ' checked' : '') + '><span></span></label></div>';
         body.innerHTML = x;
+        $$('#navLayoutSeg button', body).forEach(function (b) { b.onclick = function () { S.settings.menuLayout = b.getAttribute('data-nav-layout'); save(); applyMenuLayout(); draw(); render(true); toast(menuLayoutInfo(S.settings.menuLayout)[1] + ' navigation'); }; });
         $$('#themeSeg button', body).forEach(function (b) { b.onclick = function () { S.settings.theme = b.getAttribute('data-v'); save(); applyTheme(); draw(); }; });
         $$('#layoutSeg button', body).forEach(function (b) { b.onclick = function () { S.settings.layout = b.getAttribute('data-v'); save(); applyLayout(); draw(); render(true); toast(layoutInfo(S.settings.layout)[1] + ' layout'); }; });
         $$('#dsSeg button', body).forEach(function (b) { b.onclick = function () { S.settings.dataStyle = b.getAttribute('data-v'); styleOverride = {}; save(); applyDataStyle(); draw(); render(true); toast((S.settings.dataStyle === 'column' ? 'Column' : 'Heat') + ' style everywhere'); }; });
@@ -3717,7 +3747,47 @@
   }
   function openDrawer() { closeOverflowMenu(false); setDrawerMenuMode(drawerGridMode); document.body.classList.add('drawer-open'); $('#menuBtn').setAttribute('aria-expanded', 'true'); renderDrawerScope(); }
   function closeDrawer() { document.body.classList.remove('drawer-open'); $('#menuBtn').setAttribute('aria-expanded', 'false'); }
-  function drawerIsOverlay() { return !isWide() || isGridLayout(); }
+  function drawerIsOverlay() { return !isWide() || menuLayout() === 'grid'; }
+  function navigationRoutes() {
+    return $$('#tabbar [data-tab]').map(function (b) {
+      return { tab: b.getAttribute('data-tab'), label: ($('span', b) || {}).textContent || b.getAttribute('data-tab'), icon: $('svg', b) ? $('svg', b).outerHTML : '' };
+    });
+  }
+  function navRouteHtml(route, style) {
+    var role = style === 'sheet' ? '' : ' role="menuitem"';
+    return '<button type="button"' + role + ' class="nav-route nav-route-' + esc(style) + '" data-navroute="' + esc(route.tab) + '">' + route.icon + '<span>' + esc(route.label) + '</span></button>';
+  }
+  function openNavSheet() {
+    closeDrawer(); closeOverflowMenu(false); closeNavFabMenu();
+    openSheet('Navigate', function (body) {
+      body.innerHTML = '<nav aria-label="Main navigation" class="nav-route-list nav-route-sheet">' + navigationRoutes().map(function (r) { return navRouteHtml(r, 'sheet'); }).join('') + '</nav>';
+      body.onclick = function (e) {
+        var b = e.target.closest('[data-navroute]'); if (!b) return;
+        var destination = b.getAttribute('data-navroute');
+        closeTop(); setTab(destination);
+      };
+    }, '', { size: 'form' });
+  }
+  function openNavFabMenu(on) {
+    var menu = $('#navFabMenu'), button = $('#navFab');
+    if (!menu || !button) return;
+    on = on === undefined ? menu.hidden : !!on;
+    if (on) {
+      fabOpen(false); closeDrawer(); closeOverflowMenu(false);
+      menu.innerHTML = navigationRoutes().map(function (r) { return navRouteHtml(r, 'fab'); }).join('');
+    }
+    menu.hidden = !on;
+    button.setAttribute('aria-expanded', String(on));
+  }
+  function closeNavFabMenu() { openNavFabMenu(false); }
+  function openPrimaryNav() {
+    var style = menuLayout();
+    if (style === 'side' || style === 'grid') return openDrawer();
+    if (style === 'tabs') return openNavSheet();
+    if (style === 'fab') return openNavFabMenu();
+    if (style === 'sheet') return openNavSheet();
+    openOverflowMenu();
+  }
   // 2.7: "Viewing" is organised by asset type (Stocks, Mutual funds, FDs, Other) in serial order. Under each section
   // the main names (persons) in the user's order, expandable to their sub-folders. Tap a main name = whole person,
   // a sub-folder = only that folder; the asset filter follows the section. Long-press (or ✎) = rename / organise.
@@ -3741,7 +3811,7 @@
     var x = '<div class="ds-top"><div class="ds-label">Viewing</div><button type="button" class="ds-edit' + (drawerEdit ? ' on' : '') + '" id="dsEdit" aria-pressed="' + drawerEdit + '">' + (drawerEdit ? '✓ Done' : '✎ Edit') + '</button></div>';
     x += '<div class="ds-chips"><button type="button" class="ds-chip' + (!isScoped() && !clsFilter ? ' on' : '') + '" data-scope="" data-cls="">👪 Whole family</button></div>';
     var nIss = issueCount();
-    x += '<div class="ds-tools"><button type="button" class="ds-tool" id="dsCheck">🩺 Check accounts' + (nIss ? ' <b>' + nIss + '</b>' : '') + '</button><button type="button" class="ds-tool" id="dsManage">👥 Manage profiles</button>' + (function () { var nNt = 0; try { nNt = notTradingList({}).length; } catch (e) { } return '<button type="button" class="ds-tool" id="dsNotTrading">💤 Not trading' + (nNt ? ' <b>' + nNt + '</b>' : '') + '</button>'; })() + '<button type="button" class="ds-tool" id="dsThemes">🎨 Themes</button></div>';
+    x += '<div class="ds-tools"><button type="button" class="ds-tool" id="dsCheck">🩺 Check accounts' + (nIss ? ' <b>' + nIss + '</b>' : '') + '</button><button type="button" class="ds-tool" id="dsManage">👥 Manage profiles</button>' + (function () { var nNt = 0; try { nNt = notTradingList({}).length; } catch (e) { } return '<button type="button" class="ds-tool" id="dsNotTrading">💤 Not trading' + (nNt ? ' <b>' + nNt + '</b>' : '') + '</button>'; })() + '</div>';
     if (sugg) x += '<button type="button" class="ds-org" id="dsOrg">✨ Organise into main names <b>' + sugg + '</b></button>';
     if (drawerEdit) x += '<div class="ds-hint">Tap ✎ to rename, add a sub-folder, move under a main name or change the order. Long-press works too.</div>';
     DS_SECS.forEach(function (sec) {
@@ -3801,7 +3871,6 @@
     $('#dsCheck', box).onclick = function () { if (drawerIsOverlay()) closeDrawer(); openAccountsCheck(); };
     $('#dsManage', box).onclick = function () { if (drawerIsOverlay()) closeDrawer(); openManageProfiles(); };
     $('#dsNotTrading', box).onclick = function () { if (drawerIsOverlay()) closeDrawer(); openNotTrading(); };
-    $('#dsThemes', box).onclick = function () { if (drawerIsOverlay()) closeDrawer(); openThemes(); };
     if ($('#dsOrph', box)) $('#dsOrph', box).onclick = function () { if (drawerIsOverlay()) closeDrawer(); openAccountsCheck(); };
     $$('[data-bare]', box).forEach(function (b) { b.onclick = function () { if (lpFired) { lpFired = false; return; } addSubFolderQuick(b.getAttribute('data-bare')); }; });
     $$('[data-vcls]', box).forEach(function (b) { b.onclick = function () { var c = b.getAttribute('data-vcls'); if ((tab === 'stocks' || tab === 'mfs' || tab === 'fds') && c) { clsFilter = c; setTab('dashboard'); renderDrawerScope(); } else setClsFilter(c); if (drawerIsOverlay()) closeDrawer(); }; });
@@ -5989,7 +6058,7 @@
     }, '', { size: 'form' });
   }
 
-  // ================= 2.7.9: Themes section (Menu › Themes and the top of Settings) =================
+  // ================= Themes screen (opened from Settings) =================
   var THEME_KITS = [['auto', 'Default', 'Classic look, light or dark with your phone'], ['mint', 'Mint', 'Light fintech: mint-to-teal cards, charcoal top bar'], ['navy', 'Midnight', 'Navy side menu, green cards, orange chips'], ['atom', 'Atom', 'Charcoal top, white rounded cards, mint-to-teal buttons'], ['gadget', 'Gadget', 'Navy panels, green buttons, orange & purple icon chips'], ['aurora', 'Aurora Glass', 'Deep blue glass, cyan-violet accents and rounded controls'], ['carbon', 'Carbon Lime', 'Dark minimal shell with lime highlights and geometric type'], ['blossom', 'Blossom', 'Soft pink paper cards, coral actions and Poppins type'], ['cobalt', 'Cobalt Paper', 'Clean blue editorial cards, cyan accents and Montserrat type']];
   function themesPickerHtml() {
     var cur = S.settings.theme || 'auto';
@@ -6000,8 +6069,6 @@
   function bindThemesPicker(root, after) {
     $$('[data-thk]', root).forEach(function (b) { b.onclick = function () { S.settings.theme = b.getAttribute('data-thk'); save(); applyTheme(); toast(themeInfo(S.settings.theme)[0] === 'auto' ? 'Default theme' : themeInfo(S.settings.theme)[1] + ' theme'); if (after) after(); }; });
   }
-  // 2.8.0: Themes is its own screen (side menu, bottom bar, quick tile, top of Settings); openThemes() goes there
-  function openThemes() { while (sheetStack.length) closeTop(); if (drawerIsOverlay()) closeDrawer(); setTab('themes'); }
   function renderThemesTab(el) {
     var cur = S.settings.theme || 'auto', ti = themeInfo(cur), sw = ti[4];
     var x = '<div class="themes-page">';
@@ -6065,7 +6132,7 @@
     var menu = $('#overflowMenu'), button = $('#moreBtn');
     if (!menu || !button) return;
     on = on === undefined ? menu.hidden : !!on;
-    if (on) { fabOpen(false); closeDrawer(); }
+    if (on) { fabOpen(false); closeDrawer(); closeNavFabMenu(); }
     menu.hidden = !on;
     button.setAttribute('aria-expanded', String(on));
     if (on) {
@@ -6086,8 +6153,12 @@
   function bindOverflowMenu() {
     var button = $('#moreBtn'), menu = $('#overflowMenu');
     if (!button || !menu) return;
+    var actions = menu.innerHTML;
+    menu.innerHTML = '<div class="nav-route-list nav-route-overflow">' + navigationRoutes().map(function (r) { return navRouteHtml(r, 'overflow'); }).join('') + '</div><div class="overflow-divider"></div>' + actions;
     button.onclick = function () { openOverflowMenu(); };
     menu.onclick = function (e) {
+      var route = e.target.closest('[data-navroute]');
+      if (route) { var destination = route.getAttribute('data-navroute'); closeOverflowMenu(false); setTab(destination); return; }
       var item = e.target.closest('[data-overflow]');
       if (item) pickOverflowAction(item.getAttribute('data-overflow'));
     };
@@ -6100,16 +6171,18 @@
     };
     document.addEventListener('click', function (e) {
       if (!menu.hidden && !e.target.closest('#overflowMenu') && !e.target.closest('#moreBtn')) closeOverflowMenu(false);
+      if (!$('#navFabMenu').hidden && !e.target.closest('#navFabMenu') && !e.target.closest('#navFab')) closeNavFabMenu();
     });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeNavFabMenu(); });
   }
 
   // ================= 2.7.9: side panel ("Shortcuts"): 5 slots on the right edge =================
   // Destinations come from the drawer menu (#tabbar) plus the menu actions below, so the list follows the menu.
   var SP_SLOTS = 5;
   var SP_ACTIONS = [['act:check', '🩺', 'Check accounts', 'Accounts'], ['act:nottrading', '💤', 'Not trading', 'Not trading'], ['act:newlist', '🆕', 'New listings', 'New listings'], ['act:manage', '👥', 'Manage profiles', 'Profiles']];
-  var SET_DEST = { themes: 'tab:themes', check: 'act:check', manage: 'act:manage', nottrading: 'act:nottrading', newlist: 'act:newlist' };
+  var SET_DEST = { check: 'act:check', manage: 'act:manage', nottrading: 'act:nottrading', newlist: 'act:newlist' };
   function navDests() {
-    var icon = { dashboard: ['🏠', 'Home'], themes: ['🎨', 'Themes'] };
+    var icon = { dashboard: ['🏠', 'Home'] };
     QUICK_TILES.forEach(function (q) { icon[q[0]] = [q[1], q[2]]; });
     var out = $$('#tabbar button[data-tab]').map(function (b) {
       var t = b.getAttribute('data-tab'), sp = b.querySelector('span'), lbl = sp ? sp.textContent.trim() : t, ic = icon[t] || ['•', lbl];
@@ -6125,7 +6198,6 @@
     if (drawerIsOverlay()) closeDrawer();
     document.body.classList.remove('sp-open');
     if (/^tab:/.test(id)) return setTab(id.slice(4));
-    if (id === 'act:themes') return openThemes();
     if (id === 'act:check') return openAccountsCheck();
     if (id === 'act:manage') return openManageProfiles();
     if (id === 'act:nottrading') return openNotTrading();
@@ -6208,7 +6280,7 @@
   function spItems() {
     var l = Array.isArray(S.settings.sidePanelItems) ? S.settings.sidePanelItems.slice(0, SP_SLOTS) : [];
     while (l.length < SP_SLOTS) l.push(null);
-    return l.map(function (id) { if (id === 'act:themes') id = 'tab:themes'; return id && destById(id) ? id : null; });
+    return l.map(function (id) { return id && destById(id) ? id : null; });
   }
   function spSet(i, id) { var l = spItems(); l[i] = id || null; S.settings.sidePanelItems = l; save(); renderSidePanel(); refreshSheets(); if ($('#drawerRp')) renderDrawerReports(); }
   function pinToPanel(id) {
@@ -6677,15 +6749,20 @@
     load(); applyTheme(); applyLayout(); bindFab(); bindOverflowMenu(); setTimeout(purgeTrash, 5000); setTimeout(function () { ensureMfCodes(); }, 2500);
     document.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('[data-mspick]'); if (b) { e.preventDefault(); chooseMfScheme(b.getAttribute('data-mspick')); return; } var u = e.target && e.target.closest && e.target.closest('[data-msuse]'); if (u) { e.preventDefault(); var k = u.getAttribute('data-msuse'), sg = ((CACHE.msTry || {})[k] || {}).suggest; if (sg) { rememberMfCode(k, sg.code, sg.name, 'user'); save(); toast('Saved: ' + sg.name); render(true); refreshAll(); } } });
     var sp = $('#splash'); if (sp) { sp.onclick = function () { hideSplash(true); }; }
-    $$('#bottomNav [data-bn]').forEach(function (b) { b.onclick = function () { var t = b.getAttribute('data-bn'); while (sheetStack.length) closeTop(); if (t === 'menu') { if (document.body.classList.contains('drawer-open')) closeDrawer(); else openDrawer(); return; } closeDrawer(); setTab(t); }; });
+    $$('#bottomNav [data-bn]').forEach(function (b) { b.onclick = function () { var t = b.getAttribute('data-bn'); if (t === 'menu') { openNavSheet(); return; } closeDrawer(); setTab(t); }; });
     var dx = $('#drawerExit'); if (dx) dx.onclick = function () { closeDrawer(); askExit(); };
     if (S.settings.dashAlloc) dashAlloc = S.settings.dashAlloc;
     if (S.settings.heatMode === 'pnl') heatMode = 'pnl';
     if (S.settings.heatScope === 'all') heatScope = 'all';
     $$('#tabbar button').forEach(function (b) { b.onclick = function () { while (sheetStack.length) closeTop(); if (drawerIsOverlay()) closeDrawer(); setTab(b.getAttribute('data-tab')); }; });
     initSidePanel();
-    $('#menuBtn').onclick = function () { if (document.body.classList.contains('drawer-open')) closeDrawer(); else openDrawer(); };
+    $('#menuBtn').onclick = function () { if (document.body.classList.contains('drawer-open')) closeDrawer(); else openPrimaryNav(); };
     $('#drawerMenuMode').onclick = function () { setDrawerMenuMode(!drawerGridMode); };
+    var navFab = $('#navFab'); if (navFab) navFab.onclick = function (e) { e.stopPropagation(); openNavFabMenu(); };
+    var navFabMenu = $('#navFabMenu'); if (navFabMenu) navFabMenu.onclick = function (e) {
+      var b = e.target.closest('[data-navroute]'); if (!b) return;
+      var destination = b.getAttribute('data-navroute'); closeNavFabMenu(); setTab(destination);
+    };
     $('#drawerClose').onclick = closeDrawer;
     $('#scrim').onclick = closeDrawer;
     $('#drawerVer').textContent = APP_NAME + ' ' + APP_VERSION + (WEB ? ' · web' : '');
@@ -7533,13 +7610,13 @@
     return Promise.resolve();
   }
   // items: catalog entries; mode: 'one' | 'combined' | 'zip'
-  function makePdf(items, mode, share) {
+  function makePdf(items, mode, share, includeCharts) {
     var sens = items.some(function (i) { return i.sensitive; });
     var go = function () {
       toast('Making PDF' + (items.length > 1 ? 's (' + items.length + ')' : '') + '…');
       ensurePdfLib().then(function () { return pdfEnv(items.some(function (i) { return i.id === 'docs'; })); }).then(function (env) {
         var sc = dlScopeVal(), fresh = PdfDocs.catalog(env, sc), byId = {}; fresh.forEach(function (f) { byId[f.id] = f; });
-        var docs = items.map(function (i) { return (byId[i.id] || i).build(); }).filter(Boolean), col = pdfColors(), o = { accent: col.accent, accent2: col.accent2, now: env.now };
+        var docs = items.map(function (i) { return (byId[i.id] || i).build(); }).filter(Boolean), col = pdfColors(), o = { accent: col.accent, accent2: col.accent2, now: env.now, includeCharts: includeCharts !== false };
         var who = PdfDocs.scopeName(env, sc).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), day = isoDay(new Date());
         if (mode === 'zip') {
           var files = docs.map(function (d, i) { return { name: ('0' + (i + 1)).slice(-2) + '-' + d.file, data: PdfDocs.toBytes([d], o) }; });
@@ -7551,6 +7628,30 @@
     };
     if (sens) requirePin('Downloads include PAN, Aadhaar and bank details (masked).', go); else go();
   }
+  function makeExcel(items) {
+    var sens = items.some(function (i) { return i.sensitive; });
+    var go = function () {
+      if (!window.XLSX || !XLSX.utils || !XLSX.writeFile) { toast('Excel export is unavailable: spreadsheet library did not load.'); return; }
+      toast('Building Excel workbook…');
+      pdfEnv(items.some(function (i) { return i.id === 'docs'; })).then(function (env) {
+        var sc = dlScopeVal(), fresh = PdfDocs.catalog(env, sc), byId = {};
+        fresh.forEach(function (f) { byId[f.id] = f; });
+        var docs = items.map(function (i) { return (byId[i.id] || i).build(); }).filter(Boolean);
+        var sheets = PdfDocs.excelSheets(docs), wb = XLSX.utils.book_new(), names = {};
+        sheets.forEach(function (sheet, i) {
+          var baseName = String(sheet.name || ('Export ' + (i + 1))).replace(/[\\/?*:[\]]/g, ' ').replace(/^'+|'+$/g, '').trim().slice(0, 31) || ('Export ' + (i + 1));
+          var name = baseName, suffix = 2;
+          while (names[name]) { var tail = ' ' + suffix++; name = baseName.slice(0, 31 - tail.length) + tail; }
+          names[name] = true;
+          XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheet.rows), name);
+        });
+        var who = PdfDocs.scopeName(env, sc).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), day = isoDay(new Date());
+        XLSX.writeFile(wb, 'Dugar-Portfolio-' + who + '-' + day + '.xlsx');
+        toast('Excel workbook saved');
+      }).catch(function (e) { toast('Could not make the Excel workbook: ' + e.message); });
+    };
+    if (sens) requirePin('Portfolio export contains personal and financial data (IDs masked).', go); else go();
+  }
   function renderDownloads(el) {
     var sc = dlScopeVal(), share = canShareFiles();
     var env0 = { S: S, quotes: CACHE.quotes, navs: CACHE.navs, stats: CACHE.stats || {}, now: Date.now(), folderLabel: function (mid) { var m = member(mid); return m ? folderLabel(m) : 'No folder'; } };
@@ -7559,9 +7660,10 @@
       var fs = personFolders(p.id); if (!fs.length && !(p.profile && Object.keys(p.profile).length)) return '';
       return '<optgroup label="' + esc(p.name) + '"><option value="person:' + esc(p.id) + '"' + (sc.type === 'person' && sc.id === p.id ? ' selected' : '') + '>👤 ' + esc(p.name) + ' (all sub-folders)</option>' + fs.map(function (m) { return '<option value="folder:' + esc(m.id) + '"' + (sc.type === 'folder' && sc.id === m.id ? ' selected' : '') + '>📁 ' + esc(folderLabel(m)) + '</option>'; }).join('') + '</optgroup>';
     }).join('');
-    var x = '<div class="card hero dl-hero"><div class="lbl">Downloads · PDF, made on this phone</div><div class="big">' + items.length + ' documents</div><div class="hint" style="color:rgba(255,255,255,.85)">Profiles, statements (with folio numbers) and every report, in a colourful PDF. Nothing is uploaded.</div>' +
+    var x = '<div class="card hero dl-hero"><div class="lbl">Downloads · PDF and Excel, made on this phone</div><div class="big">' + items.length + ' documents</div><div class="hint" style="color:rgba(255,255,255,.85)">Detailed profiles, statements (with folio numbers) and every report. Nothing is uploaded.</div>' +
       '<div class="field mt"><label style="color:#fff">For</label><select id="dl_scope">' + opts + '</select></div>' +
-      '<div class="row gap wrap mt"><button type="button" class="btn grow dl-all" id="dl_all">⬇ Download all · one PDF</button><button type="button" class="btn ghost grow dl-zip" id="dl_zip">🗜 All as ZIP (separate PDFs)</button>' + (share ? '<button type="button" class="btn ghost grow dl-zip" id="dl_share">📤 Share all</button>' : '') + '</div></div>';
+      '<label class="dl-chart-toggle"><input type="checkbox" id="dl_charts" checked><span>Include charts where available <small>(turn off for data-only PDFs)</small></span></label>' +
+      '<div class="row gap wrap mt"><button type="button" class="btn grow dl-all" id="dl_all">⬇ Download all · one PDF</button><button type="button" class="btn ghost grow dl-zip" id="dl_zip">🗜 All as ZIP (separate PDFs)</button><button type="button" class="btn ghost grow" id="dl_excel">📊 Excel workbook</button>' + (share ? '<button type="button" class="btn ghost grow dl-zip" id="dl_share">📤 Share all</button>' : '') + '</div></div>';
     var groups = {}, order = [];
     items.forEach(function (it) { if (!groups[it.group]) { groups[it.group] = []; order.push(it.group); } groups[it.group].push(it); });
     var gi = { Profiles: '🪪', Statements: '📑', Reports: '📊', Documents: '📁' };
@@ -7571,15 +7673,17 @@
           '<span class="dl-btns"><button type="button" class="btn sm" data-dl="' + esc(it.id) + '" aria-label="Download ' + esc(it.title) + '">⬇ PDF</button>' + (share ? '<button type="button" class="icon-btn sm" data-dls="' + esc(it.id) + '" aria-label="Share">📤</button>' : '') + '</span></div>';
       }).join('') + '</div>';
     });
-    x += '<p class="hint">PAN, Aadhaar, bank account, client and DP numbers are masked in every PDF (last 4 digits shown). Values use the prices and NAVs last loaded: tap ⟳ first for today\'s. On Android the file goes to your Downloads folder; use 📤 to send it on WhatsApp or email.</p>';
+    x += '<p class="hint">Charts are available in the whole-family, all-holdings and net-worth PDFs; turn the option off for data-only PDFs. Excel creates a workbook with a separate sheet for each selected document or report. PAN, Aadhaar, bank account, client and DP numbers stay masked. Values use the prices and NAVs last loaded: tap ⟳ first for today\'s.</p>';
     el.innerHTML = x;
     var byId = {}; items.forEach(function (it) { byId[it.id] = it; });
     $('#dl_scope', el).onchange = function () { var v = this.value, i = v.indexOf(':'); dlScope = i < 0 ? { type: 'family' } : { type: v.slice(0, i), id: v.slice(i + 1) }; render(true); };
-    $$('[data-dl]', el).forEach(function (b) { b.onclick = function () { makePdf([byId[b.getAttribute('data-dl')]], 'one', false); }; });
-    $$('[data-dls]', el).forEach(function (b) { b.onclick = function () { makePdf([byId[b.getAttribute('data-dls')]], 'one', true); }; });
-    $('#dl_all', el).onclick = function () { makePdf(items, 'combined', false); };
-    $('#dl_zip', el).onclick = function () { makePdf(items, 'zip', false); };
-    var sh = $('#dl_share', el); if (sh) sh.onclick = function () { makePdf(items, 'combined', true); };
+    var includeCharts = function () { return $('#dl_charts', el).checked; };
+    $$('[data-dl]', el).forEach(function (b) { b.onclick = function () { makePdf([byId[b.getAttribute('data-dl')]], 'one', false, includeCharts()); }; });
+    $$('[data-dls]', el).forEach(function (b) { b.onclick = function () { makePdf([byId[b.getAttribute('data-dls')]], 'one', true, includeCharts()); }; });
+    $('#dl_all', el).onclick = function () { makePdf(items, 'combined', false, includeCharts()); };
+    $('#dl_zip', el).onclick = function () { makePdf(items, 'zip', false, includeCharts()); };
+    $('#dl_excel', el).onclick = function () { makeExcel(items); };
+    var sh = $('#dl_share', el); if (sh) sh.onclick = function () { makePdf(items, 'combined', true, includeCharts()); };
   }
   function mfPickHtml() {
     var un = mfUnresolved(), ks = Object.keys(un); if (!ks.length) return '';

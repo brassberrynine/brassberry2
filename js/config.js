@@ -1,6 +1,7 @@
 /* Dugar Portfolio - deployment settings (2.9.0). Public values only: an OAuth *web* client ID is not a secret.
- * GOOGLE_CLIENT_ID: OAuth 2.0 web client from Google Cloud (project dugar-portfolio), authorised JavaScript origin
- * https://brassberrythree-cpu.github.io (project dugar-portfolio-b2). Leave it '' to run local-only (the app then shows "Google sign-in not set up yet").
+ * GOOGLE_CLIENT_ID: OAuth 2.0 web client from the owning Google Cloud project.
+ * GitHub Pages origins: https://brassberrynine.github.io and https://brassberrythree-cpu.github.io.
+ * Leave it '' to run local-only (the app then shows "Google sign-in not set up yet").
  * While the consent screen is in Testing, only Gmail addresses added as test users can sign in. */
 (function (root) {
   'use strict';

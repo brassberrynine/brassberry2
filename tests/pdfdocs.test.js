@@ -49,6 +49,21 @@ check('family profile: persons, net worth split, folders & brokers, masked IDs',
   assert.ok(/₹/.test(s), 'rupee sign used');
   assert.ok(/Dugar-family-profile-whole-family-2026-11-30\.pdf/.test(d.file), d.file);
 });
+check('whole-family profile includes complete masked profiles and every holding', function () {
+  var s2 = JSON.parse(JSON.stringify(S));
+  for (var i = 0; i < 15; i++) s2.holdings.push({ id: 'extra' + i, type: 'stock', memberId: 'mA', symbol: 'EXTRA' + i, name: 'Extra ' + i, qty: 1, avgPrice: 10, position: 'long' });
+  var d = P.familyProfile({ S: s2, quotes: {}, navs: {}, stats: {}, now: now }, { type: 'family' }), s = flat(d);
+  assert.ok(s.indexOf('Bank accounts') >= 0 && s.indexOf('Demat / broker accounts') >= 0 && s.indexOf('Nominee') >= 0);
+  assert.ok(s.indexOf('XXXXXXXXXX6789') >= 0 && s.indexOf('50100123456789') < 0);
+  for (var j = 0; j < 15; j++) assert.ok(s.indexOf('EXTRA' + j) >= 0, 'includes stock ' + j);
+  assert.ok(d.blocks.some(function (b) { return b.type === 'chart' && /asset class/.test(b.title); }));
+});
+check('Excel data sheets include the full report tables and chart values', function () {
+  var d = P.familyProfile(env, { type: 'family' }), sheets = P.excelSheets([d]), s = JSON.stringify(sheets);
+  assert.strictEqual(sheets.length, 1);
+  assert.ok(s.indexOf('Net worth by person') >= 0 && s.indexOf('HDFC Pharma') >= 0 && s.toLowerCase().indexOf('portfolio value by asset class') >= 0);
+  assert.ok(s.indexOf('XXXX XXXX 9012') >= 0 && s.indexOf('1234 5678 9012') < 0);
+});
 check('person doc: bank / demat numbers masked, all asset classes', function () {
   var s = flat(P.personDoc(env, 'pR'));
   assert.ok(s.indexOf('50100123456789') < 0 && s.indexOf('XXXXXXXXXX6789') >= 0);

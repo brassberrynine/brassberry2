@@ -1,9 +1,18 @@
 {
-  "version": "2.12.6",
+  "version": "2.12.7",
   "notes": [
-    "Mutual fund names now wrap up to three lines so they do not overlap holding values."
+    "Choose from six genuinely different navigation layouts: side drawer, icon grid, bottom tabs, floating menu, bottom sheet or three-dot menu. Themes are managed from Settings.",
+    "The whole-family profile PDF now includes full masked personal and account details and every holding. Whole-family, all-holdings and net-worth PDFs can show charts or export as data-only; Downloads also creates a multi-sheet Excel workbook."
   ],
   "history": [
+    {
+      "version": "2.12.7",
+      "notes": [
+        "Adds six independently selectable primary navigation layouts and keeps colour-theme controls in Settings.",
+        "Expands the whole-family PDF to include full masked profiles and all holdings, with optional portfolio charts or data-only PDFs.",
+        "Adds a multi-sheet Excel workbook export for the selected scope and its documents / reports."
+      ]
+    },
     {
       "version": "2.12.6",
       "notes": [

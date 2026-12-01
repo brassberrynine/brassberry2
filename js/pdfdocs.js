@@ -1,6 +1,6 @@
 /* Dugar Portfolio 2.10.0 (2.11.0: DP ID / client ID, MF broker, volume vs average) - Downloads: every statement and report as a designed PDF, made offline in the browser.
  * Part 1 (pure, node-testable): build "doc specs" from the app state:
- *   { file, title, who, sub, blocks: [ {type:'kpis'|'h'|'kv'|'table'|'note'|'break', ...} ] }
+ *   { file, title, who, sub, blocks: [ {type:'kpis'|'h'|'kv'|'table'|'note'|'break'|'chart', ...} ] }
  * Part 2 (browser only): render specs with jsPDF + AutoTable (lib/, loaded on demand) and the embedded Poppins
  *   font (lib/pdf-fonts.js, includes the rupee sign); pack several PDFs into a ZIP (store, no compression).
  * Browser: window.PdfDocs. Node: module.exports. Depends on Core and Analytics. */
@@ -72,6 +72,7 @@
   }
   function kpis(items) { return { type: 'kpis', items: items }; }
   function h(text, color) { return { type: 'h', text: text, color: color || '' }; }
+  function chart(title, items) { return { type: 'chart', title: title, items: items.filter(function (x) { return fin(x.value) && x.value > 0; }) }; }
   function note(text) { return { type: 'note', text: text }; }
   function table(head, rows, o) { o = o || {}; return { type: 'table', head: head, rows: rows, foot: o.foot || null, num: o.num || [], widths: o.widths || null, empty: o.empty || 'Nothing to show' }; }
   function kv(rows) { return { type: 'kv', rows: rows.filter(function (r) { return r; }) }; }
@@ -191,13 +192,16 @@
     var rows = ps.map(function (p) {
       var pt = C.summarize(env.S, ctxOf(env), { memberIds: foldersOf(env, p.id).map(function (m) { return m.id; }) });
       return { p: p, t: pt };
-    }).filter(function (x) { return x.t.rows.length || (x.p.profile && Object.keys(x.p.profile).length); });
+    });
     d.blocks.push(table(['Person', 'Entity', 'Stocks', 'Mutual funds', 'FDs', 'Other', 'Net worth', 'Share', 'Gain / loss'], rows.map(function (x) {
       var bc0 = function (k) { return x.t.rows.filter(function (r) { return C.viewClass(r.h) === k; }).reduce(function (s, r) { return s + r.value; }, 0); }, bc = function (k) { var v = bc0(k); return v ? v : NaN; };
       return [x.p.name + (x.p.relation ? '\n' + x.p.relation : ''), txt(x.p.entity), lakh(bc('stock')), lakh(bc('mf')), lakh(bc('fd')), lakh(bc('other')), money(x.t.value), (x.t.value / (t.value || 1) * 100).toFixed(1) + '%', gl(x.t.pnl)];
     }), { foot: ['Total', '', lakh(byType(t, 'stock').reduce(function (s, r) { return s + r.value; }, 0)), lakh(byType(t, 'mf').reduce(function (s, r) { return s + r.value; }, 0)), lakh(byType(t, 'fd').reduce(function (s, r) { return s + r.value; }, 0)), lakh(byType(t, 'other').reduce(function (s, r) { return s + r.value; }, 0)), inr(t.value), '100%', gl(t.pnl)], num: [2, 3, 4, 5, 6, 7, 8] }));
     d.blocks.push(h('Net worth by asset class'));
     d.blocks.push(classSummary(t));
+    d.blocks.push(chart('Portfolio value by asset class', ['stock', 'mf', 'fd', 'other'].map(function (k) {
+      return { label: C.CLASS_LABEL[k] || k, value: byType(t, k).reduce(function (s, r) { return s + r.value; }, 0), display: lakh(byType(t, k).reduce(function (s, r) { return s + r.value; }, 0)) };
+    })));
     d.blocks.push(h('Sub-folders & brokers'));
     var ids = scopeIds(env, scope);
     var folders = (env.S.members || []).filter(function (m) { return !ids || ids.indexOf(m.id) >= 0; });
@@ -208,12 +212,17 @@
     rows.forEach(function (x) {
       d.blocks.push({ type: 'break' });
       d.blocks.push(h(x.p.name + (x.p.entity && x.p.entity !== 'Individual' ? ' (' + x.p.entity + ')' : ''), x.p.color));
-      d.blocks.push(profileBlocks(env, x.p, false)[0]);
+      profileBlocks(env, x.p, true).forEach(function (b) { d.blocks.push(b); });
       d.blocks.push(kpis([{ label: 'Net worth', value: lakh(x.t.value) }, { label: 'Invested', value: lakh(x.t.invested) }, { label: 'Gain / loss', value: (x.t.pnl > 0 ? '+' : '') + lakh(x.t.pnl), sub: C.fmtPct(x.t.pnlPct), tone: tone(x.t.pnl) }, { label: 'Holdings', value: String(x.t.rows.length) }]));
       d.blocks.push(classSummary(x.t));
-      var top = x.t.rows.slice().sort(function (a, b) { return b.value - a.value; }).slice(0, 12);
-      d.blocks.push(h('Top holdings'));
-      d.blocks.push(table(['Holding', 'Type', 'Folder', 'Value', 'Gain / loss', 'Gain %'], top.map(function (r) { return [r.type === 'mf' ? r.name + (r.h.folio ? '\nFolio ' + r.h.folio : '') : (r.type === 'stock' ? C.stockLabel(r.h) : r.name), C.CLASS_LABEL[r.cls] || r.cls, folderName(env, r.memberId), money(r.value), gl(r.pnl), pct(r.pnlPct)]; }), { num: [3, 4, 5] }));
+      d.blocks.push(chart('Net worth by asset class · ' + x.p.name, ['stock', 'mf', 'fd', 'other'].map(function (k) {
+        var v = byType(x.t, k).reduce(function (s, r) { return s + r.value; }, 0);
+        return { label: C.CLASS_LABEL[k] || k, value: v, display: lakh(v) };
+      })));
+      d.blocks.push(h('Stocks')); d.blocks.push(stockTable(env, byType(x.t, 'stock'), false));
+      d.blocks.push(h('Mutual funds')); d.blocks.push(mfTable(env, byType(x.t, 'mf'), false));
+      d.blocks.push(h('Fixed deposits')); d.blocks.push(fdTable(env, C.summarize(env.S, ctxOf(env), { memberIds: foldersOf(env, x.p.id).map(function (m) { return m.id; }), cls: 'fd', includeClosed: true }).rows, false));
+      d.blocks.push(h('Other assets')); d.blocks.push(otherTable(env, byType(x.t, 'other'), false));
     });
     d.blocks.push(note('PAN, Aadhaar, account and client numbers are masked (last 4 shown). Values use the latest prices and NAVs loaded in the app.'));
     return d;
@@ -286,6 +295,10 @@
   function allHoldingsDoc(env, scope) {
     var d = base(env, scope, 'All holdings', 'all-holdings'), t = summ(env, scope);
     d.blocks.push(headKpis(t));
+    d.blocks.push(chart('Portfolio value by asset class', ['stock', 'mf', 'fd', 'other'].map(function (k) {
+      var v = byType(t, k).reduce(function (s, r) { return s + r.value; }, 0);
+      return { label: C.CLASS_LABEL[k] || k, value: v, display: lakh(v) };
+    })));
     d.blocks.push(h('Stocks')); d.blocks.push(stockTable(env, byType(t, 'stock'), true));
     d.blocks.push(h('Mutual funds')); d.blocks.push(mfTable(env, byType(t, 'mf'), true));
     d.blocks.push(h('Fixed deposits')); d.blocks.push(fdTable(env, byType(t, 'fd'), true));
@@ -317,6 +330,10 @@
       d.blocks.push(headKpis(t));
       d.blocks.push(kpis([{ label: 'Day change', value: (t.dayChange > 0 ? '+' : '') + lakh(t.dayChange), sub: C.fmtPct(t.dayChangePct), tone: tone(t.dayChange) }, { label: 'XIRR (all)', value: fin(xr.rate) ? C.fmtPct(xr.rate * 100) : '—', sub: fin(xr.rate) ? 'annualised' : (xr.reason || ''), tone: fin(xr.rate) ? tone(xr.rate) : '' }]));
       d.blocks.push(h('By asset class')); d.blocks.push(classSummary(t));
+      d.blocks.push(chart('Portfolio value by asset class', ['stock', 'mf', 'fd', 'other'].map(function (k) {
+        var v = byType(t, k).reduce(function (s, r) { return s + r.value; }, 0);
+        return { label: C.CLASS_LABEL[k] || k, value: v, display: lakh(v) };
+      })));
       var P = A.portfolioTable(env.S, ctxOf(env)), ids = scopeIds(env, scope);
       P = P.filter(function (p) { return (!ids || ids.indexOf(p.id) >= 0) && p.count; });
       d.blocks.push(h('By sub-folder (portfolio)'));
@@ -457,7 +474,7 @@
     scope = scope || { type: 'family' };
     var out = [], add = function (id, group, title, desc, fn, sensitive) { out.push({ id: id, group: group, title: title, desc: desc, sensitive: !!sensitive, build: fn }); };
     var nm = scopeName(env, scope);
-    add('family', 'Profiles', scope.type === 'family' ? 'Whole family · full profile' : nm + ' · profile summary', 'Persons, sub-folders, brokers, net worth split, holdings summary', function () { return familyProfile(env, scope); }, true);
+    add('family', 'Profiles', scope.type === 'family' ? 'Whole family · detailed profile' : nm + ' · profile summary', 'Full person and account details, masked IDs, and every holding', function () { return familyProfile(env, scope); }, true);
     persons(env, scope).forEach(function (p) {
       var has = (env.S.holdings || []).some(function (x) { var m = memberById(env, x.memberId); return m && m.personId === p.id; }) || (p.profile && Object.keys(p.profile).length);
       if (has) add('person:' + p.id, 'Profiles', p.name + ' · personal details & holdings', 'Profile (IDs masked), bank, demat, nominee, stocks, MF, FD, other assets', function () { return personDoc(env, p.id); }, true);
@@ -470,6 +487,31 @@
     REPORTS.forEach(function (r) { add('report:' + r[0], 'Reports', r[1], r[2], function () { return reportDoc(env, scope, r[0]); }); });
     add('docs', 'Documents', 'Documents index', 'List of FD receipts, ID proofs and other files in the app', function () { return docsIndex(env, scope); }, true);
     return out;
+  }
+  function excelSheets(docs) {
+    function cell(v) { return v && typeof v === 'object' && Object.prototype.hasOwnProperty.call(v, 't') ? v.t : (v === undefined || v === null ? '' : String(v)); }
+    return docs.filter(Boolean).map(function (d) {
+      var rows = [[d.title], [d.who], [d.sub || ''], []];
+      d.blocks.forEach(function (b) {
+        if (b.type === 'h') rows.push([b.text]);
+        else if (b.type === 'kpis') {
+          rows.push(['Metric', 'Value', 'Details']);
+          b.items.forEach(function (x) { rows.push([x.label, x.value, x.sub || '']); });
+        } else if (b.type === 'kv') {
+          rows.push(['Field', 'Value']); b.rows.forEach(function (x) { rows.push([cell(x[0]), cell(x[1])]); });
+        } else if (b.type === 'table') {
+          rows.push(b.head.slice());
+          b.rows.forEach(function (r) {
+            if (isGrp(r)) rows.push([cell(r.c[0])]);
+            else rows.push((isSub(r) ? r.c : r).map(cell));
+          });
+          if (b.foot) rows.push(b.foot.map(cell));
+        } else if (b.type === 'chart') {
+          rows.push([b.title], ['Category', 'Value']); b.items.forEach(function (x) { rows.push([x.label, x.value]); });
+        } else if (b.type === 'note') rows.push(['Note', b.text]);
+      });
+      return { name: d.title + ' · ' + d.who, rows: rows };
+    });
   }
 
   // ======================= browser rendering (jsPDF + AutoTable) =======================
@@ -607,12 +649,31 @@
       var bg = mix(WARN, [255, 255, 255], 0.88); pdf.setFillColor(bg[0], bg[1], bg[2]); pdf.roundedRect(M, y, W - 2 * M, l.length * 3.4 + 3.5, 1.5, 1.5, 'F');
       pdf.setTextColor(MUTED[0], MUTED[1], MUTED[2]); pdf.text(l, M + 3, y + 4.2); y += l.length * 3.4 + 7;
     }
+    function chartBlock(b) {
+      if (!b.items || !b.items.length) return;
+      heading({ text: b.title });
+      var max = b.items.reduce(function (m, x) { return Math.max(m, x.value); }, 0), labelW = 42, valueW = 25, barW = W - 2 * M - labelW - valueW - 4;
+      b.items.forEach(function (it) {
+        need(8);
+        pdf.setFont(FONT, 'normal'); pdf.setFontSize(7.2); pdf.setTextColor(INK[0], INK[1], INK[2]);
+        pdf.text(T(it.label), M, y + 4.8, { maxWidth: labelW - 2 });
+        var w = max > 0 ? Math.max(0.8, barW * it.value / max) : 0;
+        var bg = mix(c1, [255, 255, 255], 0.88);
+        pdf.setFillColor(bg[0], bg[1], bg[2]); pdf.roundedRect(M + labelW, y + 1, barW, 5, 1.2, 1.2, 'F');
+        if (w) { pdf.setFillColor(c1[0], c1[1], c1[2]); pdf.roundedRect(M + labelW, y + 1, w, 5, 1.2, 1.2, 'F'); }
+        pdf.setFont(FONT, 'bold'); pdf.setFontSize(7.2); pdf.setTextColor(INK[0], INK[1], INK[2]);
+        pdf.text(T(it.display || lakh(it.value)), W - M, y + 4.8, { align: 'right', maxWidth: valueW });
+        y += 8;
+      });
+      y += 2;
+    }
     docs.forEach(function (d) {
       if (!d) return;
       cur = d; newPage(true);
       d.blocks.forEach(function (b) {
         if (b.type === 'kpis') kpiBlock(b); else if (b.type === 'h') heading(b); else if (b.type === 'kv') kvBlock(b);
         else if (b.type === 'table') tableBlock(b); else if (b.type === 'note') noteBlock(b); else if (b.type === 'break') { if (y > 60) newPage(false); }
+        else if (b.type === 'chart' && opts.includeCharts !== false) chartBlock(b);
       });
     });
     var n = pdf.getNumberOfPages();
@@ -667,7 +728,7 @@
 
   var PdfDocs = {
     catalog: catalog, familyProfile: familyProfile, personDoc: personDoc, mfDoc: mfDoc, fdDoc: fdDoc, stocksDoc: stocksDoc, otherDoc: otherDoc, allHoldingsDoc: allHoldingsDoc,
-    docsIndex: docsIndex, reportDoc: reportDoc, REPORTS: REPORTS.map(function (r) { return { id: r[0], title: r[1], desc: r[2] }; }),
+    docsIndex: docsIndex, reportDoc: reportDoc, excelSheets: excelSheets, REPORTS: REPORTS.map(function (r) { return { id: r[0], title: r[1], desc: r[2] }; }),
     scopeName: scopeName, mask: mask, maskPan: maskPan, clean: clean, render: render, toBlob: toBlob, toBytes: toBytes, zip: zip, crc32: crc32
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = PdfDocs;
