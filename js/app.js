@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.13.0';
+  var APP_VERSION = '2.13.1';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -6156,7 +6156,7 @@
     if (T) {
       x += '<div class="card tp-sec" id="tp-font"><h3>Aa Font <small>' + (T.FONTS.length - 1) + ' fonts, all work offline</small></h3><div class="tp-grid">' + T.FONTS.map(function (f) {
         var ff = f[3] ? ' style="font-family:' + esc(f[3]) + '"' : '';
-        return tpOpt('font', f[0], st.font || '', '<span class="tp-aa"' + ff + '>Aa</span><span class="tp-num"' + ff + '>₹1,23,456.78</span><b' + ff + '>' + esc(f[1]) + '</b><small>' + esc(f[2]) + '</small>', 'tp-font');
+        return tpOpt('font', f[0], st.font || '', '<span class="tp-aa"' + ff + '>Aa</span><span class="tp-num"' + ff + '>₹1,23,456.78</span>' + (/Devanagari/.test(f[3] || '') ? '<span class="tp-num" lang="hi"' + ff + '>दुगड़ परिवार</span>' : '') + '<b' + ff + '>' + esc(f[1]) + '</b><small>' + esc(f[2]) + '</small>', 'tp-font');
       }).join('') + '</div></div>';
       x += '<div class="card tp-sec" id="tp-pattern"><h3>░ Background pattern</h3><div class="tp-grid">' + T.PATTERNS.map(function (o) {
         return tpOpt('pattern', o[0], st.pattern || '', '<span class="tp-pv tp-pat-' + o[0] + '"></span><b>' + esc(o[1]) + '</b><small>' + esc(o[2]) + '</small>');

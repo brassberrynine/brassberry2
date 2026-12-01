@@ -1,4 +1,4 @@
-/* Dugar MarketView - 2.13.0 appearance options shown in Settings > Theme (font, pattern, card style, corners,
+/* Dugar MarketView - 2.13.0 (+2.13.1 fonts) appearance options shown in Settings > Theme (font, pattern, card style, corners,
  * desktop sidebar). Pure data + helpers, browser (window.ThemeOpts) and Node (module.exports) compatible.
  * Every option is stored in S.settings; '' always means "what the colour theme does". */
 (function (root) {
@@ -9,7 +9,13 @@
     ['system', 'System', 'Your phone or computer font', 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif'],
     ['poppins', 'Poppins', 'Round geometric (Atom, Blossom)', '"DP Poppins", "Poppins", system-ui, sans-serif'],
     ['montserrat', 'Montserrat', 'Bold geometric (Gadget, Cobalt)', '"DP Montserrat", "Montserrat", system-ui, sans-serif'],
-    ['inter', 'Inter', 'Crisp and very readable numbers', '"DP Inter", "Inter", system-ui, sans-serif'],
+    ['inter', 'Inter', 'Recommended · crisp, even-width numbers', '"DP Inter", "Inter", system-ui, sans-serif'],
+    ['roboto', 'Roboto', 'Android standard, tidy tabular numbers', '"DP Roboto", "Roboto", system-ui, sans-serif'],
+    ['plex', 'IBM Plex Sans', 'Banking-style, numbers line up', '"DP IBM Plex Sans", "IBM Plex Sans", system-ui, sans-serif'],
+    ['jakarta', 'Plus Jakarta Sans', 'Modern fintech, clear digits', '"DP Plus Jakarta Sans", "Plus Jakarta Sans", system-ui, sans-serif'],
+    ['sourcesans', 'Source Sans 3', 'Calm and compact for long tables', '"DP Source Sans 3", "Source Sans 3", system-ui, sans-serif'],
+    ['mukta', 'Mukta', 'Hindi + English, friendly numbers', '"DP Mukta", "Mukta", "Noto Sans Devanagari", system-ui, sans-serif'],
+    ['notodeva', 'Noto Sans Devanagari', 'Hindi + English, very clear', '"DP Noto Sans Devanagari", "Noto Sans Devanagari", system-ui, sans-serif'],
     ['nunito', 'Nunito', 'Soft rounded letters', '"DP Nunito", "Nunito", system-ui, sans-serif'],
     ['dmsans', 'DM Sans', 'Clean modern fintech', '"DP DM Sans", "DM Sans", system-ui, sans-serif'],
     ['outfit', 'Outfit', 'Friendly display type', '"DP Outfit", "Outfit", system-ui, sans-serif'],

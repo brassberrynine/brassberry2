@@ -261,7 +261,8 @@
     d.blocks.push(mfTable(env, t.rows, true));
     // folio summary
     var fol = {}, order = [];
-    t.rows.forEach(function (r) { var k = personNameOf(env, r.memberId) + '|' + (r.h.folio || ''); if (!fol[k]) { fol[k] = { p: personNameOf(env, r.memberId), f: r.h.folio || '', house: '', n: 0, inv: 0, val: 0 }; order.push(k); } var nv = (env.navs || {})[r.h.schemeCode]; if (nv && nv.house && !fol[k].house) fol[k].house = nv.house; fol[k].n++; fol[k].inv += r.invested; fol[k].val += r.value; });
+    // same person > folio order as the scheme table; schemes without a folio are split by fund house (a folio belongs to one AMC)
+    mfRows(env, t.rows).forEach(function (r) { var nv = (env.navs || {})[r.h.schemeCode], hs = (nv && nv.house) || ''; var k = personNameOf(env, r.memberId) + '|' + (r.h.folio || '') + '|' + (r.h.folio ? '' : hs); if (!fol[k]) { fol[k] = { p: personNameOf(env, r.memberId), f: r.h.folio || '', house: '', n: 0, inv: 0, val: 0 }; order.push(k); } if (hs && !fol[k].house) fol[k].house = hs; fol[k].n++; fol[k].inv += r.invested; fol[k].val += r.value; });
     d.blocks.push(h('Folio summary'));
     d.blocks.push(table(['Person', 'Folio no.', 'Fund house', 'Schemes', 'Invested', 'Value', 'Gain / loss'], order.map(function (k) { var x = fol[k]; return [x.p, x.f || 'Not recorded', txt(x.house), String(x.n), money(x.inv), money(x.val), gl(x.val - x.inv)]; }), { num: [3, 4, 5, 6] }));
     d.blocks.push(h('By broker / platform'));

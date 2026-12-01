@@ -10,8 +10,9 @@
  * 2.12.6: mutual fund names wrap up to three lines without overlapping row values.
  * 2.12.7: six selectable navigation presets, detailed family PDFs, optional charts and Excel exports.
  * 2.13.0: Settings > Theme (fonts, patterns, card styles, Harbor), laptop sidebar, 8 navigation styles; js/themeopts.js + 7 fonts.
+ * 2.13.1: six more fonts (Roboto, IBM Plex Sans, Plus Jakarta Sans, Source Sans 3, Hindi-capable Mukta and Noto Sans Devanagari); MF PDF folio summary order.
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'fp-web-v2.13.0';
+var VERSION = 'fp-web-v2.13.1';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css',
@@ -20,6 +21,10 @@ var SHELL = [
   'css/fonts/montserrat-latin-500.woff2', 'css/fonts/montserrat-latin-700.woff2', 'css/fonts/montserrat-latin-800.woff2',
   'css/fonts/inter-latin-var.woff2', 'css/fonts/nunito-latin-var.woff2', 'css/fonts/dmsans-latin-var.woff2', 'css/fonts/outfit-latin-var.woff2',
   'css/fonts/manrope-latin-var.woff2', 'css/fonts/lora-latin-var.woff2', 'css/fonts/jetbrainsmono-latin-var.woff2',
+  'css/fonts/roboto-latin-var.woff2', 'css/fonts/ibmplexsans-latin-var.woff2', 'css/fonts/plusjakartasans-latin-var.woff2', 'css/fonts/sourcesans3-latin-var.woff2',
+  'css/fonts/mukta-latin-400.woff2', 'css/fonts/mukta-latin-600.woff2', 'css/fonts/mukta-latin-700.woff2',
+  'css/fonts/mukta-devanagari-400.woff2', 'css/fonts/mukta-devanagari-600.woff2', 'css/fonts/mukta-devanagari-700.woff2',
+  'css/fonts/notosansdevanagari-latin-var.woff2', 'css/fonts/notosansdevanagari-devanagari-var.woff2',
   'lib/xlsx.full.min.js', 'lib/pdf.min.js', 'lib/pdf.worker.min.js',
   'lib/jspdf.umd.min.js', 'lib/jspdf.plugin.autotable.min.js', 'lib/pdf-fonts.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png',

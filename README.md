@@ -1,4 +1,4 @@
-# Dugar MarketView (web app) v2.13.0
+# Dugar MarketView (web app) v2.13.1
 
 **Dugar MarketView** · Dugar Family
 
@@ -14,6 +14,10 @@ Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all dat
 - **New in 2.7.9:** Reports › *New listings* (stocks you hold that listed in the last 12 months: listing date, approx. listing price = first month close, 1-month return, return since listing, your return).
 - **New in 2.7.9:** *Not trading* virtual folder (Reports, Menu, side menu): stocks with no price found, no trade for 90 days or zero volume for 3 months, with the reason; optional move into a real "Not trading" sub-folder (Undo kept) and a manual value per share.
 - **New in 2.7.9:** *Themes* section and colour kits, managed from Settings › Appearance & behaviour; optional 5-slot *Side panel* of shortcuts (Menu › Side panel); folder and person rows on Home tinted green / red by overall return (Heat data style).
+
+## New in 2.13.1
+- **Fonts:** Settings › Theme › Font adds Roboto, IBM Plex Sans, Plus Jakarta Sans, Source Sans 3 (tabular / even-width figures for tables) and the Hindi-capable Mukta and Noto Sans Devanagari (Devanagari + Latin woff2 subsets with `unicode-range`, so Hindi names and ₹ render from the bundled font). Inter is marked *Recommended*. 19 font choices, all self-hosted in `css/fonts/` (OFL, see `FONTS-LICENSE.txt`) and precached in `sw.js`. Stored as `S.settings.font` ids `roboto`, `plex`, `jakarta`, `sourcesans`, `mukta`, `notodeva`.
+- **MF statement PDF fix:** the *Folio summary* table followed raw holding order (so one person's folios could be split around another person's); it now uses the scheme table's person › folio order (`mfRows`), and schemes without a folio are summarised per fund house instead of being merged into one *Not recorded* row. `tests/pdfdocs.test.js` now expects the *Folio no. / broker* column introduced in 2.11.0 and checks the folio summary order.
 
 ## New in 2.13.0
 - **Laptop / desktop layout (≥1000 px):** the drawer is always a permanent left sidebar, whatever the phone navigation style: brand + collapse button, search, menu with icons, *Settings* last, then *Viewing · folders* (opens the scope tree), update / install / exit and an account card (User ID only, no e-mail). The ≡ button or the topbar menu collapses it to an 80 px icon rail with tooltips (`settings.sidebar`, `html.side-rail`); *Side menu colour* can force a light or dark sidebar (`settings.sideTone`). Main content has no width cap and Settings rows flow in two columns. Height-only window resizes (phone address bar / keyboard) no longer re-render the dashboard.
