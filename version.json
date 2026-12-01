@@ -1,9 +1,19 @@
 {
-  "version": "2.12.2",
+  "version": "2.12.3",
   "notes": [
-    "Empty-library onboarding presents nine working journeys with responsive hover and touch feedback."
+    "Dugar MarketView adds a full-screen rose-gold opening and a separate Stock Analysis menu with an educational guide and live technical indicators."
   ],
   "history": [
+    {
+      "version": "2.12.3",
+      "notes": [
+        "A full-screen rose-gold opening screen adds a rising market chart, a warm launch palette and reduced-motion support.",
+        "The app is now named Dugar MarketView, with Dugar Family as its subtitle across the splash, browser/PWA identity, dashboard, menus, sign-in and install screens.",
+        "The launch screen keeps the rose-gold status-bar colour while it is visible, then returns to the user's chosen app theme.",
+        "Stock Analysis only analyzes shares already saved in the Stocks list; there is no free-ticker search. It combines an educational guide with live daily / weekly RSI, 20 / 50 / 200 DMAs, recent cross and candlestick checks. Current and historical P/E are read from Screener.in when available; Piotroski score entry is manual because a verified score is not in the public feed.",
+        "Mobile navigation adds a list/grid switch in the drawer, refreshed bottom tabs, floating add menu and bottom sheets, and a three-dot quick menu for search, Stock Analysis, reports, add, refresh and settings. Stock Analysis is also on the dashboard grid."
+      ]
+    },
     {
       "version": "2.12.2",
       "notes": [

@@ -1,6 +1,6 @@
-# Dugar Portfolio (web app) v2.11.0
+# Dugar MarketView (web app) v2.12.3
 
-**Dugar Portfolio** · Dugar Family Portfolio
+**Dugar MarketView** · Dugar Family
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
 
@@ -14,6 +14,11 @@ Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all dat
 - **New in 2.7.9:** Reports › *New listings* (stocks you hold that listed in the last 12 months: listing date, approx. listing price = first month close, 1-month return, return since listing, your return).
 - **New in 2.7.9:** *Not trading* virtual folder (Reports, Menu, side menu): stocks with no price found, no trade for 90 days or zero volume for 3 months, with the reason; optional move into a real "Not trading" sub-folder (Undo kept) and a manual value per share.
 - **New in 2.7.9:** *Themes* section (Menu › Themes, top of Settings) with *Mint* and *Midnight* theme kits; optional 5-slot *Side panel* of shortcuts (Menu › Side panel); folder and person rows on Home tinted green / red by overall return (Heat data style).
+
+## New in 2.12.3
+- **Rose-gold market opening:** a full-screen rose-gold launch screen with a rising market chart, branded **Dugar MarketView** and **Dugar Family**. The app’s home banner, menus, install details and browser/PWA names use the refreshed brand.
+- **Stock Analysis menu:** select only from shares already saved in **Stocks**; there is no free-ticker search. The page combines an educational guide with live daily / weekly RSI, 20 / 50 / 200 DMAs, recent cross and candle-pattern checks. Current and historical P/E are sourced from Screener.in where available. Piotroski score entry is manual; the public source does not supply a verified score or peer median. Market signals are informational, not investment advice.
+- **Mobile navigation refresh:** the side drawer switches between list and icon-grid views; the bottom tabs, floating add menu and bottom sheets have refreshed styling. A new three-dot menu gives quick access to search, Stock Analysis, reports, add, refresh and settings. The dashboard grid includes Stock Analysis.
 
 ## New in 2.12.2
 - **Empty-library onboarding:** nine clickable journeys cover family setup, manual holdings, statement imports, mutual-fund folios, fixed deposits, search, PDF downloads, backup / restore and Google Drive sync. Add-holding, MF and FD journeys guide users through creating a person and account first. Cards respond to mouse hover, touch and keyboard focus, with reduced-motion support.

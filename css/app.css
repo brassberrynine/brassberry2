@@ -94,6 +94,36 @@ select.sel, .sel { border: 1px solid var(--line); background: var(--card); borde
   .empty-journey { transition: none; }
   .empty-journey:hover, .empty-journey:active { transform: none; }
 }
+.sa-intro { border-top: 3px solid #bd8279; }
+.sa-intro .eyebrow, .sa-result-head .eyebrow { margin: 0 0 5px; color: var(--accent); font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+.sa-intro h2, .sa-result-head h2 { margin: 0; color: var(--text); }
+.sa-intro p:last-child { margin: 6px 0 0; }
+.sa-form label, .sa-score label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 700; }
+.sa-form-row { display: flex; gap: 10px; }
+.sa-form-row input, .sa-form-row select, .sa-score input { min-width: 0; width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text); font: inherit; }
+.sa-form-row button { flex-shrink: 0; }
+.sa-form > small { display: block; margin-top: 8px; color: var(--muted); line-height: 1.4; }
+.sa-results { margin-top: 12px; }
+.sa-result-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.sa-result-head .muted { margin: 5px 0 0; font-size: 12px; }
+.sa-price { color: var(--accent); font-size: clamp(20px, 5vw, 30px); white-space: nowrap; }
+.sa-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr)); gap: 10px; }
+.sa-metrics > div { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card2); }
+.sa-metrics small { color: var(--muted); font-size: 11px; }
+.sa-metrics b { overflow-wrap: anywhere; font-size: 16px; }
+.sa-list { margin: 0; padding-left: 20px; }
+.sa-list li + li { margin-top: 6px; }
+.sa-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.sa-score { display: grid; grid-template-columns: minmax(0, 1fr) minmax(100px, 150px); align-items: center; gap: 8px 12px; margin-top: 16px; }
+.sa-score label { margin: 0; }
+.sa-score span { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+.sa-status { padding: 18px; }
+@media (max-width: 480px) {
+  .sa-form-row { flex-direction: column; }
+  .sa-form-row button { width: 100%; }
+  .sa-result-head { align-items: flex-start; flex-direction: column; }
+  .sa-score { grid-template-columns: minmax(0, 1fr) 100px; }
+}
 .legend { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: 10px; }
 .legend div { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex-shrink: 0; }
@@ -815,23 +845,33 @@ body.layout-compact .drawer-nav button { padding: 9px 12px; font-size: 14px; }
   body.layout-compact .hero .big { font-size: 30px; }
 }
 
-/* ---------- "Dugar Family" splash ---------- */
-.splash { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer;
-  background: radial-gradient(120% 80% at 50% 30%, color-mix(in srgb, var(--accent) 16%, var(--bg)), var(--bg) 70%);
-  color: var(--text); transition: opacity .4s ease, visibility .4s; animation: splashAuto .45s ease 3.2s forwards; }
+/* ---------- rose-gold market opening ---------- */
+.splash { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; cursor: pointer;
+  background: radial-gradient(ellipse at 50% 20%, #53363a 0, #302126 38%, #1b1418 78%), #1b1418;
+  color: #fff4ed; transition: opacity .4s ease, visibility .4s; animation: splashAuto .45s ease 3.2s forwards; }
+.splash::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 100%, rgba(201, 148, 101, .16), transparent 58%), linear-gradient(120deg, transparent 20%, rgba(240, 200, 183, .035) 50%, transparent 78%); }
 .splash.out { opacity: 0; visibility: hidden; pointer-events: none; }
-.splash-in { display: flex; flex-direction: column; align-items: center; animation: splashIn .55s cubic-bezier(.2, .8, .2, 1) both; }
-.splash img { width: 104px; height: 104px; border-radius: 26px; box-shadow: 0 14px 40px color-mix(in srgb, var(--accent) 35%, transparent); }
-.splash-t { margin-top: 18px; font-size: 30px; font-weight: 800; letter-spacing: -.4px; background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.splash-s { font-size: 13px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: var(--muted); margin-top: 2px; }
-.splash-bar { width: 120px; height: 3px; border-radius: 3px; background: var(--line); margin-top: 22px; overflow: hidden; }
-.splash-bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); transform-origin: left; animation: splashBar 1.4s ease-out both; }
-.splash-skip { position: absolute; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); font-size: 12px; color: var(--muted); }
+.splash-in { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; padding: 28px 18px; text-align: center; animation: splashIn .65s cubic-bezier(.2, .8, .2, 1) both; }
+.splash img { width: 104px; height: 104px; border: 1px solid rgba(240, 200, 183, .62); border-radius: 30px; box-shadow: 0 0 0 8px rgba(240, 200, 183, .06), 0 18px 58px rgba(9, 4, 7, .56), 0 0 42px rgba(201, 148, 101, .24); }
+.splash-kicker { margin-top: 27px; color: #e7b9a7; font-size: 10px; font-weight: 800; letter-spacing: .24em; }
+.splash-t { margin-top: 8px; font-size: clamp(29px, 7vw, 42px); font-weight: 800; letter-spacing: -.7px; line-height: 1.15; background: linear-gradient(110deg, #f8dfd3 5%, #cf9a8d 48%, #f0cca0 92%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.splash-s { margin-top: 8px; color: #f6e8df; font-size: 13px; font-weight: 700; letter-spacing: .28em; text-transform: uppercase; }
+.splash-bar { width: 142px; height: 3px; border-radius: 3px; background: rgba(255, 244, 237, .14); margin-top: 28px; overflow: hidden; }
+.splash-bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #c98781, #eed0a6); transform-origin: left; animation: splashBar 1.4s ease-out both; }
+.splash-market { position: absolute; z-index: 0; left: 0; right: 0; bottom: max(8vh, 40px); width: min(100%, 980px); height: min(31vh, 250px); margin: auto; opacity: .31; pointer-events: none; }
+.splash-market svg { width: 100%; height: 100%; overflow: visible; }
+.splash-grid { fill: none; stroke: rgba(255, 233, 220, .16); stroke-width: 1; }
+.splash-area { fill: url(#splashGold); opacity: .22; }
+.splash-trend { fill: none; stroke: url(#splashGold); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1200; animation: splashDraw 2.2s ease-out both; }
+.splash-candles { fill: rgba(224, 179, 148, .34); stroke: rgba(246, 213, 192, .66); stroke-width: 2; }
+.splash-skip { position: absolute; z-index: 2; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); color: rgba(255, 244, 237, .63); font-size: 12px; letter-spacing: .04em; }
 @keyframes splashIn { from { opacity: 0; transform: translateY(10px) scale(.94); } to { opacity: 1; transform: none; } }
 @keyframes splashBar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes splashDraw { from { stroke-dashoffset: 1200; } to { stroke-dashoffset: 0; } }
 /* safety net: if the app script fails, the splash still goes away on its own */
 @keyframes splashAuto { to { opacity: 0; visibility: hidden; pointer-events: none; } }
-@media (prefers-reduced-motion: reduce) { .splash-in, .splash-bar i { animation: none; } }
+@media (max-width: 420px) { .splash-market { bottom: max(10vh, 44px); height: 24vh; } }
+@media (prefers-reduced-motion: reduce) { .splash-in, .splash-bar i, .splash-trend { animation: none; } }
 
 /* =====================================================================
    v2.5.0: responsive cards / grids, branding, hero banner, market cap, returns, heatmaps, FD calculator
@@ -878,7 +918,7 @@ body.layout-grid .dgrid { grid-template-columns: minmax(0, 1fr); }
 /* bottom nav: room for 5 short labels on a 360 px phone */
 .bottom-nav button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
-/* --- branding: "Dugar Portfolio" with "Dugar Family Portfolio" below --- */
+/* --- branding: "Dugar MarketView" with "Dugar Family" below --- */
 .tb-titles { display: flex; flex-direction: column; min-width: 0; }
 .tb-sub { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .3px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb-sub[hidden] { display: none; }
@@ -1975,4 +2015,55 @@ html body .side-panel .sp-edit { min-width: 48px; min-height: 44px; font-size: 1
 @media (prefers-reduced-transparency: reduce) {
   html body .side-panel .sp-tab, html body .side-panel .sp-rail { background: var(--sp-glass-solid) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
   html body .side-panel .sp-slot, html body .side-panel .sp-search { background: color-mix(in srgb, var(--sp-text) 7%, var(--sp-glass-solid)); }
+}
+
+/* Multi-pattern mobile navigation: grid/list drawer, quick overflow, floating tabs and softer sheets. */
+.drawer { width: min(88vw, 360px); border-right: 1px solid var(--line); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 5%, var(--card)), var(--card) 180px); }
+.side-brand { padding: 8px 6px 16px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.drawer-nav button { border-radius: 14px; transition: background .16s, color .16s, transform .16s; }
+.drawer-nav button.active { background: color-mix(in srgb, var(--accent) 12%, var(--card)); color: var(--accent); }
+.drawer-nav button.active svg { fill: var(--accent); }
+.drawer-nav button:hover { background: var(--card2); }
+.drawer-menu-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 8px; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.drawer-menu-head button { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 12px; background: var(--card2); color: var(--text); cursor: pointer; }
+.drawer-menu-head svg { width: 19px; height: 19px; fill: currentColor; }
+.drawer-menu-head .list-icon, .drawer-menu-head button[aria-pressed="true"] .grid-icon { display: none; }
+.drawer-menu-head button[aria-pressed="true"] .list-icon { display: block; }
+.drawer-nav.grid-mode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.drawer-nav.grid-mode > button { position: relative; min-width: 0; min-height: 82px; flex-direction: column; justify-content: center; gap: 6px; padding: 10px 6px; border: 1px solid var(--line); border-radius: 16px; background: var(--card2); text-align: center; }
+.drawer-nav.grid-mode > button svg { width: 24px; height: 24px; }
+.drawer-nav.grid-mode > button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.drawer-nav.grid-mode > button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--card)); color: var(--accent); }
+.drawer-nav.grid-mode > button .nav-new { position: absolute; top: 4px; right: 4px; margin: 0; font-size: 8px; }
+.drawer-nav.grid-mode > .drawer-rp { grid-column: 1 / -1; }
+.tb-right { position: relative; }
+.more-btn { width: 38px; height: 38px; font-size: 25px; line-height: 1; }
+.overflow-menu { position: absolute; top: calc(100% + 10px); right: 0; z-index: 1; display: flex; flex-direction: column; width: min(250px, calc(100vw - 24px)); padding: 8px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--text); box-shadow: 0 16px 42px rgba(8, 12, 24, .24); }
+.overflow-menu[hidden] { display: none !important; }
+.overflow-menu button { display: flex; align-items: center; gap: 11px; min-height: 46px; padding: 8px 10px; border: 0; border-radius: 12px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.overflow-menu button:hover, .overflow-menu button:focus-visible { outline: none; background: var(--card2); }
+.overflow-menu button span { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 30px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 14%, var(--card)); color: var(--accent); font-size: 18px; font-weight: 800; }
+.bottom-nav { left: 12px !important; right: 12px !important; bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important; border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 12px 32px rgba(8, 12, 24, .16); }
+.bottom-nav button { border-radius: 15px; transition: background .16s, color .16s, transform .16s; }
+.bottom-nav button.on { transform: translateY(-2px); }
+.fab { width: 60px; height: 60px; border-radius: 20px; box-shadow: 0 10px 28px color-mix(in srgb, var(--accent) 32%, transparent); }
+.fab-menu { border-radius: 22px; border-color: color-mix(in srgb, var(--accent) 18%, var(--line)); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.fab-menu button { min-height: 54px; border-radius: 15px; }
+.sheet-wrap { backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.sheet { background: var(--card); border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--line)); border-radius: 26px 26px 0 0; }
+.modal-bg { backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.modal { border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--line)); border-bottom: 0; border-radius: 26px 26px 0 0; background: var(--card); box-shadow: 0 -12px 42px rgba(8, 12, 24, .22); }
+.sheet-grab { width: 44px; height: 5px; background: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.sheet-head { background: color-mix(in srgb, var(--card2) 70%, var(--card)); }
+@media (min-width: 700px) {
+  .sheet { border-radius: 24px; }
+  .modal { border-bottom: 1px solid color-mix(in srgb, var(--accent) 14%, var(--line)); border-radius: 24px; }
+  .bottom-nav { left: 50% !important; right: auto !important; width: min(660px, calc(100vw - 32px)); transform: translateX(-50%); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .bottom-nav, .overflow-menu, .sheet-wrap, .modal-bg { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bottom-nav button { transition: none; }
+  .bottom-nav button.on { transform: none; }
 }

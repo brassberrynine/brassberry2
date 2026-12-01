@@ -1,4 +1,4 @@
-/* Dugar Portfolio - UI */
+/* Dugar MarketView - UI */
 (function () {
   'use strict';
   var C = window.Core;
@@ -6,7 +6,8 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.12.2';
+  var APP_VERSION = '2.12.3';
+  var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
   var WEB = !(Bridge && Bridge.httpGet) && !!window.WebNet;
@@ -95,6 +96,7 @@
     if (/\/v[78]\/finance\/(chart|spark)/.test(url)) return /range=1d&/.test(url) ? Math.min(quoteTtl(), 60000) : 30 * 60000;
     if (/\/finance\/search|mfapi\.in\/mf\/search/.test(url)) return 10 * 60000;
     if (/mfapi\.in|amfiindia/.test(url)) return 30 * 60000;
+    if (/screener\.in\/company\//.test(url)) return 30 * 60000;
     if (/nseindia\.com\/api\/(quote|NextApi)|getScripHeaderData/.test(url)) return 60000;
     if (/getQouteSearch/.test(url)) return 24 * 3600000;
     return 0;
@@ -443,6 +445,7 @@
 
   // ---------------- UI shell ----------------
   var tab = 'dashboard';
+  var stockAnalysisTicker = '', stockAnalysisData = null, stockAnalysisFund = null, stockAnalysisLoading = false, stockAnalysisError = '', stockAnalysisRequest = 0, stockAnalysisScores = {};
   var memberFilter = '';   // one folder (account) id, or ''
   var personFilter = '';   // one person id (all of that person's folders), or ''
   function person(id) { return (S.persons || []).filter(function (p) { return p.id === id; })[0]; }
@@ -535,16 +538,24 @@
   function syncBottomNav() {
     $$('#bottomNav [data-bn]').forEach(function (b) { var on = b.getAttribute('data-bn') === tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   }
-  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['themes', '🎨', 'Themes'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['downloads', '⬇️', 'Downloads'], ['news', '📰', 'News'], ['import', '📥', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
+  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['stockanalysis', '📊', 'Stock analysis'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['themes', '🎨', 'Themes'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['downloads', '⬇️', 'Downloads'], ['news', '📰', 'News'], ['import', '📥', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
   function quickTilesHtml() {
     return '<div class="qtiles span2">' + QUICK_TILES.map(function (q) { return '<button type="button" class="qtile" data-qt="' + q[0] + '"><span class="qi">' + q[1] + '</span><span>' + esc(q[2]) + '</span></button>'; }).join('') + '</div>';
   }
-  // ---------------- "Dugar Family" start-up splash (markup in index.html so it paints before the app loads) ----------------
+  // ---------------- rose-gold market start-up splash (markup in index.html so it paints before the app loads) ----------------
   function hideSplash(now) {
     var sp = $('#splash'); if (!sp || sp.classList.contains('out')) return;
     var t0 = window.__splashT0 || Date.now(), wait = now ? 0 : Math.max(0, 1500 - (Date.now() - t0));
     clearTimeout(hideSplash._t);
-    hideSplash._t = setTimeout(function () { sp.classList.add('out'); setTimeout(function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 450); }, wait);
+    hideSplash._t = setTimeout(function () { sp.classList.add('out'); updateThemeColor(); setTimeout(function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 450); }, wait);
+  }
+  function updateThemeColor() {
+    var th = themeInfo(S.settings.theme || 'auto');
+    var sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    var dark = th[2] === null ? sysDark : th[2];
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.appendChild(meta); }
+    meta.setAttribute('content', th[3] || (dark ? '#0d1017' : '#f4f6fb'));
   }
   function applyTheme() {
     applyDataStyle();
@@ -556,9 +567,8 @@
     document.documentElement.classList.toggle('fx3d', FX3D.indexOf(ti[0]) >= 0);
     if (document.body) THEMES.forEach(function (t) { document.body.classList.toggle('theme-' + t[0], t[0] === ti[0]); });
     if (Bridge && Bridge.setStatusBar) try { Bridge.setStatusBar(dark); } catch (e) { }
-    var meta = document.querySelector('meta[name="theme-color"]');
-    if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.appendChild(meta); }
-    meta.setAttribute('content', ti[3] || (dark ? '#0d1017' : '#f4f6fb'));
+    var splash = $('#splash');
+    if (!splash || splash.classList.contains('out')) updateThemeColor();
     if (S) try { localStorage.setItem('fp_ui_hint', JSON.stringify({ dark: dark, theme: document.documentElement.getAttribute('data-theme') || '', layout: layoutName() })); } catch (e) { }
     setTimeout(measureBottomNav, 60); // icon tiles make the bottom bar taller in some themes
   }
@@ -570,11 +580,11 @@
   var CLASS_ICON = { stock: '📈', mf: '🧺', fd: '🏦', ppf: '🛡️', epf: '🏢', nps: '👴', gold: '🪙', bond: '📜', realestate: '🏠', crypto: '₿', other: '💼' };
 
   function updateHeader() {
-    var titles = { dashboard: 'Dugar Portfolio', stocks: 'Stocks', mfs: 'Mutual funds', fds: 'Fixed deposits', holdings: 'Holdings', reports: 'Reports', news: 'News', import: 'Import', settings: 'Settings', family: 'Family', analysis: 'Analysis', profiles: 'Profiles', docs: 'Documents', apikeys: 'API keys & live data', themes: 'Themes', downloads: 'Downloads' };
-    $('#tbTitle').textContent = titles[tab] || 'Dugar Portfolio';
+    var titles = { dashboard: APP_NAME, stocks: 'Stocks', stockanalysis: 'Stock analysis', mfs: 'Mutual funds', fds: 'Fixed deposits', holdings: 'Holdings', reports: 'Reports', news: 'News', import: 'Import', settings: 'Settings', family: 'Family', analysis: 'Analysis', profiles: 'Profiles', docs: 'Documents', apikeys: 'API keys & live data', themes: 'Themes', downloads: 'Downloads' };
+    $('#tbTitle').textContent = titles[tab] || APP_NAME;
     var tbs = $('#tbSub'); if (tbs) tbs.hidden = tab !== 'dashboard';
     document.body.classList.toggle('on-home', tab === 'dashboard');
-    document.title = tab !== 'dashboard' && titles[tab] ? titles[tab] + ' · Dugar Portfolio' : 'Dugar Portfolio · Dugar Family Portfolio';
+    document.title = tab !== 'dashboard' && titles[tab] ? titles[tab] + ' · ' + APP_NAME : APP_NAME + ' · ' + APP_FAMILY;
     $('#memberChipLabel').textContent = (personFilter ? '👤 ' : (memberFilter ? '📁 ' : '')) + scopeName() + (clsApplies() ? ' · ' + viewClsLabel(clsFilter) : '');
     $('#memberChip').style.display = (tab === 'dashboard' || tab === 'holdings' || tab === 'stocks' || tab === 'mfs' || tab === 'fds' || tab === 'reports' || tab === 'news' || tab === 'analysis') ? '' : 'none';
     var open = C.isMarketOpen();
@@ -589,6 +599,7 @@
     if (tab === 'dashboard') renderDashboard(main);
     else if (tab === 'holdings') renderHoldings(main);
     else if (tab === 'stocks') renderStocks(main);
+    else if (tab === 'stockanalysis') renderStockAnalysis(main);
     else if (tab === 'mfs') renderMfs(main);
     else if (tab === 'fds') renderFds(main);
     else if (tab === 'reports') renderReports(main);
@@ -814,7 +825,7 @@
 
     if (!S.holdings.length) {
       h = '<div class="dgrid">' + heroBannerHtml();
-      h += '<section class="card span2 empty-library-intro"><span class="empty-library-mark" aria-hidden="true">👋</span><div><p class="eyebrow">YOUR PORTFOLIO STARTS HERE</p><h2>Welcome to Dugar Portfolio</h2><p>Choose a first step below. Add your family and account details, then enter holdings manually or import a statement. Every option is a direct link into the app.</p></div></section>';
+      h += '<section class="card span2 empty-library-intro"><span class="empty-library-mark" aria-hidden="true">👋</span><div><p class="eyebrow">YOUR PORTFOLIO STARTS HERE</p><h2>Welcome to ' + APP_NAME + '</h2><p>Choose a first step below. Add your family and account details, then enter holdings manually or import a statement. Every option is a direct link into the app.</p></div></section>';
       h += '<div class="empty-journeys span2" aria-label="Getting started journeys">' + EMPTY_JOURNEYS.map(function (j) {
         return '<button type="button" class="empty-journey" data-empty-journey="' + j[0] + '"><span class="ej-icon" aria-hidden="true">' + j[1] + '</span><span class="ej-copy"><b>' + esc(j[2]) + '</b><small>' + esc(j[3]) + '</small></span><span class="ej-arrow" aria-hidden="true">›</span></button>';
       }).join('') + '</div></div>';
@@ -1914,7 +1925,7 @@
   }
   // Called by native back button. Return true when handled.
   // Back button (v2.4.0, enforced): back closes popups / the menu, leaves a person or folder view, returns to the
-  // previous screen, and on the Home dashboard ALWAYS asks "Exit Dugar Portfolio?" with Yes / No.
+  // previous screen, and on the Home dashboard ALWAYS asks "Exit Dugar MarketView?" with Yes / No.
   // The older 2.1–2.3 choices (exit from Home without asking, press twice, always exit) are retired: every saved
   // backMode is treated as 'ask'. The same dialog is used by Menu › Exit app.
   function backMode() { return 'ask'; }
@@ -1939,7 +1950,7 @@
   }
   function askExit() {
     if (exitAsking) return; exitAsking = true;
-    yesNo('Exit Dugar Portfolio?', '', 'Yes, exit', 'No, stay', function (yes) {
+    yesNo('Exit ' + APP_NAME + '?', '', 'Yes, exit', 'No, stay', function (yes) {
       exitAsking = false;
       if (yes) doExit(); else syncBackGuardSoon();
     });
@@ -1960,7 +1971,7 @@
     setTimeout(function () {
       if (document.hidden) return;
       var o = document.createElement('div'); o.className = 'exit-screen';
-      o.innerHTML = '<div><img src="icons/icon-192.png" alt="" width="72" height="72"><h2>Dugar Portfolio closed</h2><p>Dugar Family Portfolio · you can close this tab or window now.</p><button type="button" class="btn">Open again</button></div>';
+      o.innerHTML = '<div><img src="icons/icon-192.png" alt="" width="72" height="72"><h2>' + APP_NAME + ' closed</h2><p>' + APP_FAMILY + ' · you can close this tab or window now.</p><button type="button" class="btn">Open again</button></div>';
       document.body.appendChild(o);
       $('button', o).onclick = function () { o.remove(); allowUnload = false; exitArmedUntil = 0; syncBackGuard(); };
     }, 700);
@@ -1972,6 +1983,7 @@
   function canGoBack() { return true; }
   window.__onBack = function () {
     if (appLocked) return true; // the lock screen cannot be dismissed with back
+    if ($('#overflowMenu') && !$('#overflowMenu').hidden) { closeOverflowMenu(true); return true; }
     if (document.body.classList.contains('fab-open')) { fabOpen(false); return true; }
     if (sheetStack.length) { closeTop(); return true; }
     if (document.body.classList.contains('drawer-open')) { closeDrawer(); return true; }
@@ -3048,7 +3060,7 @@
       ['update', '🔄', 'Check for updates', updateInfo ? 'Version ' + updateInfo.version + ' available · tap to update' : 'Installed ' + APP_VERSION],
       ['backup', '💾', 'Privacy, backup & restore', 'Encrypted backup file · Dropbox (your own app folder)' + (dbxConnected() ? ' · connected' : '')],
       ['install', '⬇', 'Install app', isStandalone() ? 'Installed' : 'Phone home screen or PC app'],
-      ['about', 'ℹ️', 'About', 'Dugar Portfolio ' + APP_VERSION]
+      ['about', 'ℹ️', 'About', APP_NAME + ' ' + APP_VERSION]
     ];
     var x = '<div class="card set-themes"><div class="row between"><h3 style="margin:0">🎨 Themes</h3><button type="button" class="btn sm ghost" id="setThMore">All themes ›</button></div><div class="mt">' + themesPickerHtml() + '</div></div>';
     x += '<div class="card menu-list">' + rows.map(function (r) {
@@ -3104,7 +3116,7 @@
           var sw = t[4];
           return '<button type="button" data-v="' + t[0] + '" class="theme-opt' + (cur === t[0] ? ' on' : '') + '"><span class="th-prev" style="background:' + sw[0] + '"><i style="background:linear-gradient(135deg,' + sw[1] + ',' + sw[2] + ')"></i></span><span>' + esc(t[1]) + '</span></button>';
         }).join('') + '</div><div class="hint"><b>New in 2.12.0:</b> Aurora Glass (deep glass navy), Carbon Lime (dark geometric), Blossom (soft pink) and Cobalt Paper (clean blue). <b>2.8.0:</b> Atom and Gadget. 2.7.9: Mint and Midnight. 2.7: Neon 3D Dark, Dial Glow and Lavender 3D. “Classic” follows your phone’s light or dark appearance. Saved on this device.</div></div>';
-        x += '<div class="field"><label>Back button</label><div class="card soft yn-note">🚪 Back closes popups and returns to the previous screen. On the Home dashboard it always asks <b>“Exit Dugar Portfolio?”</b> with <b>Yes</b> / <b>No</b> (also in the installed app). Menu › Exit app asks the same.</div></div>';
+        x += '<div class="field"><label>Back button</label><div class="card soft yn-note">🚪 Back closes popups and returns to the previous screen. On the Home dashboard it always asks <b>“Exit ' + APP_NAME + '?”</b> with <b>Yes</b> / <b>No</b> (also in the installed app). Menu › Exit app asks the same.</div></div>';
         var ds = S.settings.dataStyle === 'column' ? 'column' : 'heat';
         x += '<div class="field"><label>Data style (whole app)</label><div class="style-pick" id="dsSeg"><button type="button" data-v="heat" class="opt-card ds-opt' + (ds === 'heat' ? ' on' : '') + '"><span class="ds-prev ds-heat"><i></i><i></i><i></i><i></i><i></i></span><b>🔥 Heat</b><small>Heatmap tiles and cells coloured by % change</small></button><button type="button" data-v="column" class="opt-card ds-opt' + (ds === 'column' ? ' on' : '') + '"><span class="ds-prev ds-col"><i></i><i></i><i></i><i></i><i></i></span><b>📊 Column</b><small>Column / bar charts and plain columnar tables</small></button></div><div class="hint">Every screen follows this: dashboard, holdings, stocks, sectors, indices, advances / declines, family, and single person or folder views. A toggle on a screen changes only that screen until you reopen the app.</div></div>';
         x += '<div class="row between toggle-row"><div><b>Show side panel</b><div class="hint">5 shortcuts on the right edge (Menu › Side panel to fill the slots)</div></div><label class="switch"><input type="checkbox" id="spOn2"' + (S.settings.sidePanel ? ' checked' : '') + '><span></span></label></div>';
@@ -3180,7 +3192,7 @@
         if (on) {
           x += '<div class="section-title">Fingerprint / Face ID</div>';
           x += '<div class="row between toggle-row"><div><b>Unlock with fingerprint / Face ID</b><div class="hint" id="bioHint">Uses this device\'s own fingerprint, face or screen lock (WebAuthn, nothing leaves the device). The PIN always keeps working, so you can never be locked out.</div></div><label class="switch"><input type="checkbox" id="bioTg"' + (bioOn ? ' checked' : '') + '><span></span></label></div>';
-          x += '<div class="row between toggle-row"><div><b>Ask when the app opens</b><div class="hint">PIN or fingerprint when Dugar Portfolio starts and after 5 minutes in the background.</div></div><label class="switch"><input type="checkbox" id="lockOpen"' + (S.settings.lockOnOpen ? ' checked' : '') + '><span></span></label></div>';
+          x += '<div class="row between toggle-row"><div><b>Ask when the app opens</b><div class="hint">PIN or fingerprint when ' + APP_NAME + ' starts and after 5 minutes in the background.</div></div><label class="switch"><input type="checkbox" id="lockOpen"' + (S.settings.lockOnOpen ? ' checked' : '') + '><span></span></label></div>';
           if (bioOn && window.Secure && Secure.vault.exists()) x += '<button class="btn ghost block mt" id="bioVault">' + (Secure.vault.hasBio() ? '🔑 Fingerprint also unlocks API keys ✓ (tap to unlink)' : '🔑 Also unlock API keys with fingerprint') + '</button>';
         } else x += '<div class="card soft hint mt">Set a PIN first to turn on fingerprint / Face ID unlock (the PIN stays as the fallback).</div>';
         x += '<p class="hint mt">The PIN is stored only as a salted PBKDF2 hash on this device. It is a privacy lock for the app screen: it does not encrypt the browser storage, so keep the device itself locked. API keys and encrypted backups use their own passphrase (AES-256-GCM). If you forget the PIN, delete this site\'s data in the browser and restore a backup. Masked numbers (PAN, Aadhaar, accounts) are shown in full only when tapped and hide again after 20 seconds.</p>';
@@ -3196,7 +3208,7 @@
             var want = tg.checked; draw();
             if (!want) return confirmBox('Remove fingerprint / Face ID unlock from this device? The PIN keeps working.', function () { Secure.bio.remove(); toast('Fingerprint unlock removed'); draw(); });
             requirePinFresh(function () {
-              Secure.bio.enrol({ displayName: 'Dugar Portfolio (this device)' }).then(function (rec) {
+              Secure.bio.enrol({ displayName: APP_NAME + ' (this device)' }).then(function (rec) {
                 toast('Fingerprint / Face ID unlock is on');
                 draw();
                 if (rec.prf && Secure.vault.isUnlocked()) confirmBox('Also unlock your API keys with the fingerprint?', function () { Secure.vault.linkBio().then(function () { toast('API keys: fingerprint unlock on'); draw(); }, function (e) { toast(e.message); }); });
@@ -3313,8 +3325,8 @@
         buildBackup().then(function (b) {
           var f = null;
           try { f = new File([b.text], b.name.replace(/\.json$/, '.txt'), { type: 'text/plain' }); } catch (e) { }
-          if (f && navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: 'Dugar Portfolio backup' });
-          if (navigator.share) return navigator.share({ title: 'Dugar Portfolio backup', text: b.text });
+          if (f && navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: APP_NAME + ' backup' });
+          if (navigator.share) return navigator.share({ title: APP_NAME + ' backup', text: b.text });
           saveFile(b.name, 'application/json', b.text);
         }).catch(function (e) { if (e && e.name !== 'AbortError') toast('Share failed: ' + e.message + '. Try Copy.'); });
       };
@@ -3346,7 +3358,7 @@
       $('#encShare', body).onclick = function () {
         encBuild(function (text, name) {
           var f = null; try { f = new File([text], name, { type: 'application/octet-stream' }); } catch (e) { }
-          if (f && navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: 'Dugar Portfolio encrypted backup' }).catch(function () { });
+          if (f && navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: APP_NAME + ' encrypted backup' }).catch(function () { });
           saveFile(name, 'application/octet-stream', text);
         });
       };
@@ -3407,7 +3419,7 @@
   function openAbout() {
     openSheet('About', function (body) {
       setTimeout(function () { var hb = document.createElement('button'); hb.className = 'btn block mt'; hb.type = 'button'; hb.textContent = updateInfo ? '⬇ Update to ' + updateInfo.version : '🔄 Check for updates'; hb.onclick = function () { closeTop(); if (updateInfo) openUpdateSheet(); else checkForUpdate(true); }; body.appendChild(hb); }, 0);
-      body.innerHTML = '<div class="install-hero"><img src="icons/icon-192.png" alt=""><div><b>Dugar Portfolio ' + APP_VERSION + '</b><div class="hint">' + (WEB ? 'Web app (PWA)' : 'Android') + '</div></div></div><p class="hint">Prices: NSE India / BSE India where reachable, otherwise Yahoo Finance (unofficial, ~15 min delayed). MF NAV: mfapi.in / AMFI. Events: NSE. News: Google News. For information only, not investment advice.</p><p class="hint">All data stays on this device. Nothing is uploaded to any server; network requests only fetch public prices, NAVs and news. API keys you add are encrypted here and sent only to the provider / relay you set for them; Dropbox backup and the account’s Google Drive sync (both optional) upload a file encrypted on this device to your own app folder.</p>';
+      body.innerHTML = '<div class="install-hero"><img src="icons/icon-192.png" alt=""><div><b>' + APP_NAME + ' ' + APP_VERSION + '</b><div class="hint">' + (WEB ? 'Web app (PWA)' : 'Android') + '</div></div></div><p class="hint">Prices: NSE India / BSE India where reachable, otherwise Yahoo Finance (unofficial, ~15 min delayed). MF NAV: mfapi.in / AMFI. Events: NSE. News: Google News. For information only, not investment advice.</p><p class="hint">All data stays on this device. Nothing is uploaded to any server; network requests only fetch public prices, NAVs and news. API keys you add are encrypted here and sent only to the provider / relay you set for them; Dropbox backup and the account’s Google Drive sync (both optional) upload a file encrypted on this device to your own app folder.</p>';
     }, '', { size: 'form' });
   }
 
@@ -3692,7 +3704,18 @@
   }
 
   // ---------------- drawer (hamburger menu) + scope ----------------
-  function openDrawer() { document.body.classList.add('drawer-open'); $('#menuBtn').setAttribute('aria-expanded', 'true'); renderDrawerScope(); }
+  var drawerGridMode = false;
+  function setDrawerMenuMode(grid) {
+    drawerGridMode = !!grid;
+    var nav = $('#tabbar'), button = $('#drawerMenuMode');
+    if (nav) nav.classList.toggle('grid-mode', drawerGridMode);
+    if (button) {
+      button.setAttribute('aria-pressed', String(drawerGridMode));
+      button.setAttribute('aria-label', drawerGridMode ? 'Switch to list menu' : 'Switch to grid menu');
+      button.title = drawerGridMode ? 'Switch to list menu' : 'Switch to grid menu';
+    }
+  }
+  function openDrawer() { closeOverflowMenu(false); setDrawerMenuMode(drawerGridMode); document.body.classList.add('drawer-open'); $('#menuBtn').setAttribute('aria-expanded', 'true'); renderDrawerScope(); }
   function closeDrawer() { document.body.classList.remove('drawer-open'); $('#menuBtn').setAttribute('aria-expanded', 'false'); }
   function drawerIsOverlay() { return !isWide() || isGridLayout(); }
   // 2.7: "Viewing" is organised by asset type (Stocks, Mutual funds, FDs, Other) in serial order. Under each section
@@ -4169,7 +4192,7 @@
     if (appLocked || ACC || !(S.settings.lockOnOpen && S.settings.pin && S.settings.pin.hash)) return; // 2.9.0: the account sign-in replaces the PIN lock
     appLocked = true; document.body.classList.add('app-locked');
     var unlock = function () { appLocked = false; document.body.classList.remove('app-locked'); unlockedUntil = Date.now() + 5 * 60000; };
-    pinPrompt('Dugar Portfolio is locked', bioAvailable() ? 'Use your fingerprint / Face ID or enter the app PIN' : 'Enter your app PIN', function (pin, done) {
+    pinPrompt(APP_NAME + ' is locked', bioAvailable() ? 'Use your fingerprint / Face ID or enter the app PIN' : 'Enter your app PIN', function (pin, done) {
       Vault.checkPin(pin, S.settings.pin).then(function (good) { if (!good) return done('Wrong PIN'); done(); unlock(); }).catch(function (e) { done(e.message); });
     }, { bio: bioAvailable() ? function () { return Secure.bio.verify(); } : null, autoBio: true, bioDone: unlock, lockScreen: true });
   }
@@ -4393,20 +4416,20 @@
   // ---------------- install (Android / iOS / desktop) ----------------
   function isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
   function doInstall() {
-    if (isStandalone()) return toast('Dugar Portfolio is already installed');
+    if (isStandalone()) return toast(APP_NAME + ' is already installed');
     if (installEvt) {
       var ev = installEvt; installEvt = null;
       ev.prompt();
-      (ev.userChoice || Promise.resolve()).then(function (c) { if (c && c.outcome === 'accepted') toast('Installing Dugar Portfolio…'); renderInstall(); });
+      (ev.userChoice || Promise.resolve()).then(function (c) { if (c && c.outcome === 'accepted') toast('Installing ' + APP_NAME + '…'); renderInstall(); });
       return;
     }
     showInstallHelp();
   }
   function showInstallHelp() {
     var ua = navigator.userAgent, ios = isIOS(), android = /android/i.test(ua), edge = /Edg\//.test(ua), firefox = /firefox|fxios/i.test(ua), safariMac = !ios && /Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome|Chromium|Edg/.test(ua);
-    openSheet('Install Dugar Portfolio', function (body) {
-      var x = '<div class="install-hero"><img src="icons/icon-192.png" alt=""><div><b>Dugar Portfolio</b><div class="hint">Opens full-screen like an app, works offline for viewing. Data stays on this device.</div></div></div>';
-      if (ios) x += '<div class="card"><h3>iPhone / iPad</h3><ol class="steps"><li>Open this page in <b>Safari</b>' + (/CriOS|FxiOS|EdgiOS/.test(ua) ? ' (on iOS 16.4+ Chrome/Edge also work via their Share menu)' : '') + '.</li><li>Tap the <b>Share</b> button <span class="kbd">⬆︎</span> (bottom bar, or top on iPad).</li><li>Scroll and tap <b>Add to Home Screen</b> <span class="kbd">＋</span>.</li><li>Keep the name <b>Dugar Portfolio</b> and tap <b>Add</b>.</li></ol></div>';
+    openSheet('Install ' + APP_NAME, function (body) {
+      var x = '<div class="install-hero"><img src="icons/icon-192.png" alt=""><div><b>' + APP_NAME + '</b><div class="hint">Opens full-screen like an app, works offline for viewing. Data stays on this device.</div></div></div>';
+      if (ios) x += '<div class="card"><h3>iPhone / iPad</h3><ol class="steps"><li>Open this page in <b>Safari</b>' + (/CriOS|FxiOS|EdgiOS/.test(ua) ? ' (on iOS 16.4+ Chrome/Edge also work via their Share menu)' : '') + '.</li><li>Tap the <b>Share</b> button <span class="kbd">⬆︎</span> (bottom bar, or top on iPad).</li><li>Scroll and tap <b>Add to Home Screen</b> <span class="kbd">＋</span>.</li><li>Keep the name <b>' + APP_NAME + '</b> and tap <b>Add</b>.</li></ol></div>';
       else if (android) x += '<div class="card"><h3>Android</h3><ol class="steps"><li>Open in <b>Chrome</b> (or Edge / Samsung Internet).</li><li>Tap the menu <span class="kbd">⋮</span>.</li><li>Tap <b>Install app</b> (or <b>Add to Home screen</b> → Install).</li></ol><p class="hint">If the option is missing, reload the page once and wait a few seconds.</p></div>';
       else if (safariMac) x += '<div class="card"><h3>Mac · Safari</h3><ol class="steps"><li>Menu <b>File → Add to Dock…</b> (Safari 17+).</li><li>Or use Chrome / Edge for the Install button.</li></ol></div>';
       else if (firefox) x += '<div class="card"><h3>Firefox</h3><p class="hint">Firefox on desktop cannot install web apps. Open this page in <b>Chrome</b> or <b>Edge</b> and use Install.</p></div>';
@@ -4829,10 +4852,10 @@
     var f = C.fdValue(h); if (!f.maturityDate) return '';
     var d = f.maturityDate, d2 = new Date(+d + DAYMS), m = member(h.memberId);
     return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent('FD maturity: ' + (h.bank || 'FD') + (h.fdNo ? ' ' + h.fdNo : '')) +
-      '&dates=' + compactDay(d) + '/' + compactDay(d2) + '&details=' + encodeURIComponent((m ? m.name + '\n' : '') + 'Principal ' + C.fmtINR(+h.principal || 0, 0) + ' @ ' + (+h.rate || 0) + '%\nMaturity value ' + C.fmtINR(h.maturityAmount || f.maturity, 0) + '\n(Dugar Portfolio)');
+      '&dates=' + compactDay(d) + '/' + compactDay(d2) + '&details=' + encodeURIComponent((m ? m.name + '\n' : '') + 'Principal ' + C.fmtINR(+h.principal || 0, 0) + ' @ ' + (+h.rate || 0) + '%\nMaturity value ' + C.fmtINR(h.maturityAmount || f.maturity, 0) + '\n(' + APP_NAME + ')');
   }
   function exportFdIcs(list) {
-    var cfg = remCfg(), lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Dugar Portfolio//FD reminders//EN', 'CALSCALE:GREGORIAN'], n = 0;
+    var cfg = remCfg(), lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Dugar MarketView//FD reminders//EN', 'CALSCALE:GREGORIAN'], n = 0;
     var esc2 = function (t) { return String(t).replace(/[\\;,]/g, function (c) { return '\\' + c; }).replace(/\n/g, '\\n'); };
     list.forEach(function (h) {
       var f = C.fdValue(h); if (!f.maturityDate) return; n++;
@@ -5522,6 +5545,124 @@
     drawTreemap(box, items, heatMode === 'day' ? 2 : 40);
   }
 
+  // ---------------- Stock Analysis: daily technicals + source-linked fundamentals ----------------
+  function stockAnalysisHoldings() {
+    var by = {};
+    S.holdings.filter(function (h) { return h.type === 'stock' && h.symbol; }).forEach(function (h) {
+      var symbol = C.yahooSymbol(h.symbol, h.exchange || 'NSE');
+      if (symbol && !by[symbol]) by[symbol] = { symbol: symbol, name: h.name || h.symbol };
+    });
+    return Object.keys(by).sort().map(function (k) { return by[k]; });
+  }
+  function stockAnalysisRsiText(n) {
+    if (!isFinite(n)) return 'Not enough history';
+    return n > 70 ? 'Overbought zone' : (n < 30 ? 'Oversold zone' : 'Neutral range');
+  }
+  function stockAnalysisVerdict(d, f, score) {
+    var short = d.price > d.ma20 && d.ma20 > d.ma50 ? 'Positive short-term alignment (price above the 20 and 50 DMA).' :
+      (d.price < d.ma20 && d.ma20 < d.ma50 ? 'Negative short-term alignment (price below the 20 and 50 DMA).' : 'Mixed short-term alignment around the 20 and 50 DMA.');
+    var medium = d.alignment === 'Bullish' ? 'Positive long-term alignment (price > 20 > 50 > 200 DMA).' :
+      (d.alignment === 'Bearish' ? 'Negative long-term alignment (price < 20 < 50 < 200 DMA).' : 'Mixed long-term moving-average alignment.');
+    var rsi = 'Daily RSI is ' + (isFinite(d.dailyRsi) ? d.dailyRsi.toFixed(1) : 'unavailable') + ' (' + stockAnalysisRsiText(d.dailyRsi).toLowerCase() + ').';
+    var pe = f && isFinite(f.peHistory && f.peHistory.average) && isFinite(f.pe) ? 'Current P/E is ' + C.fmtNum(f.pe, 1) + ' vs a calculated 5-year fiscal-year-end average of ' + C.fmtNum(f.peHistory.average, 1) + '.' : '';
+    var p = score === '' || score === undefined ? '' : 'Entered Piotroski score: ' + score + '/9 (' + StockAnalysis.scoreLabel(+score).toLowerCase() + ').';
+    return [short, medium, rsi, d.cross, pe, p].filter(Boolean).join(' ');
+  }
+  function stockAnalysisResultHtml() {
+    if (stockAnalysisLoading) return '<div class="card span2 sa-status" role="status">Loading daily candles and Screener fundamentals for <b>' + esc(stockAnalysisTicker) + '</b>…</div>';
+    if (stockAnalysisError) return '<div class="card span2 sa-status warn-t" role="alert">' + esc(stockAnalysisError) + '</div>';
+    var d = stockAnalysisData, f = stockAnalysisFund;
+    if (!d) return '<div class="card span2 sa-status muted">Select a share from your saved Stocks list, then choose <b>Analyze stock</b>.</div>';
+    var score = stockAnalysisScores[d.symbol] === undefined ? '' : stockAnalysisScores[d.symbol];
+    var sourceSymbol = d.symbol.replace(/\.(NS|BO)$/, '');
+    var exchange = /\.BO$/.test(d.symbol) ? 'BSE' : 'NSE';
+    var screenerUrl = 'https://www.screener.in/company/' + encodeURIComponent(sourceSymbol) + '/';
+    var tvUrl = 'https://www.tradingview.com/symbols/' + exchange + '-' + encodeURIComponent(sourceSymbol) + '/';
+    var fscore = score === '' ? 'Enter a verified score' : esc(score) + '/9 · ' + esc(StockAnalysis.scoreLabel(+score));
+    var peCmp = f && f.peHistory && isFinite(f.pe) ? (f.pe <= f.peHistory.average * .9 ? 'Below' : (f.pe >= f.peHistory.average * 1.1 ? 'Above' : 'Near')) + ' the historical average' : 'Historical comparison unavailable';
+    var patterns = d.patterns.length ? '<ul class="sa-list">' + d.patterns.map(function (p) { return '<li><b>' + esc(p.name) + '</b> · ' + esc(p.side) + (p.level ? ' · near recent ' + esc(p.level) : ' · not confirmed at a recent support / resistance level') + '</li>'; }).join('') + '</ul>' : '<p class="muted">No named reversal pattern was detected in the latest candles.</p>';
+    var fetched = new Date(d.time).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+    var fundamentals = f && isFinite(f.pe) ?
+      '<div class="sa-metrics"><div><small>Current P/E · Screener</small><b>' + C.fmtNum(f.pe, 1) + '</b></div><div><small>5-year fiscal-year-end average</small><b>' + (f.peHistory ? C.fmtNum(f.peHistory.average, 1) : 'Not enough history') + '</b></div><div><small>Relative to average</small><b>' + esc(peCmp) + '</b></div></div>' :
+      '<p class="muted">' + (f && f.error ? 'Screener data could not be loaded: ' + esc(f.error) + '. ' : 'Current P/E could not be read from the public Screener page. ') + 'Open the source to verify it.</p>';
+    return '<div class="dgrid sa-results">' +
+      '<section class="card span2 sa-result-head"><div><p class="eyebrow">LIVE MARKET DATA · YAHOO FINANCE</p><h2>' + esc(d.name || d.symbol) + '</h2><p class="muted">' + esc(d.symbol) + ' · ' + esc(d.currency || 'currency unavailable') + ' · data time ' + esc(fetched) + '</p></div><b class="sa-price">' + esc(C.fmtNum(d.price, 2)) + ' ' + esc(d.currency) + '</b></section>' +
+      '<section class="card span2"><h3>Trend · daily moving averages</h3><div class="sa-metrics"><div><small>20 DMA</small><b>' + esc(C.fmtNum(d.ma20, 2)) + '</b></div><div><small>50 DMA</small><b>' + esc(C.fmtNum(d.ma50, 2)) + '</b></div><div><small>200 DMA</small><b>' + esc(C.fmtNum(d.ma200, 2)) + '</b></div><div><small>Alignment</small><b>' + esc(d.alignment) + '</b></div></div><p class="hint">' + esc(d.cross || 'No 50 / 200 DMA cross detected in the last 20 trading sessions.') + '</p></section>' +
+      '<section class="card"><h3>Momentum · RSI</h3><div class="sa-metrics"><div><small>Daily RSI (14)</small><b>' + esc(isFinite(d.dailyRsi) ? d.dailyRsi.toFixed(1) : '—') + '</b><small>' + esc(stockAnalysisRsiText(d.dailyRsi)) + '</small></div><div><small>Weekly RSI (14)</small><b>' + esc(isFinite(d.weeklyRsi) ? d.weeklyRsi.toFixed(1) : '—') + '</b><small>' + esc(stockAnalysisRsiText(d.weeklyRsi)) + '</small></div></div><p class="hint">RSI is a momentum measure, not a promise of a reversal.</p></section>' +
+      '<section class="card"><h3>Recent candles &amp; levels</h3>' + patterns + '<p class="hint">Recent 20-session range: support area ' + esc(C.fmtNum(d.support, 2)) + ' · resistance area ' + esc(C.fmtNum(d.resistance, 2)) + '. These are approximate, not fixed levels.</p></section>' +
+      '<section class="card span2"><h3>Fundamentals</h3>' + fundamentals + '<div class="sa-actions"><a class="btn sm ghost" href="' + esc(screenerUrl) + '" target="_blank" rel="noopener noreferrer">Open Screener · fundamentals &amp; peers ↗</a><a class="btn sm ghost" href="' + esc(tvUrl) + '" target="_blank" rel="noopener noreferrer">Open TradingView chart ↗</a></div><div class="sa-score"><label for="saFScore">Piotroski F-score (verified manually)</label><input id="saFScore" type="number" min="0" max="9" step="1" value="' + esc(score) + '" placeholder="0–9"><span id="saScoreLabel">' + fscore + '</span></div><p class="hint">The public data feed does not provide a verified Piotroski score or peer median. Enter a score after checking the source; it is not saved. Historical P/E uses annual EPS and the nearest available daily close around each March fiscal year-end.</p></section>' +
+      '<section class="card span2"><h3>Signal summary · not investment advice</h3><p id="saVerdict">' + esc(stockAnalysisVerdict(d, f, score)) + '</p><p class="hint">Signals describe historical price data only. They do not predict returns or account for your risk, taxes or investment goals.</p></section></div>';
+  }
+  function runStockAnalysis(raw) {
+    var ticker = String(raw || '').trim();
+    if (!stockAnalysisHoldings().some(function (h) { return h.symbol === ticker; })) {
+      toast('Choose a share from your saved Stocks list.');
+      return;
+    }
+    stockAnalysisTicker = ticker; stockAnalysisData = null; stockAnalysisFund = null; stockAnalysisError = ''; stockAnalysisLoading = true;
+    var request = ++stockAnalysisRequest, result = $('#saResult');
+    if (result) result.innerHTML = stockAnalysisResultHtml();
+    var chart = yahoo('/v8/finance/chart/' + encodeURIComponent(ticker) + '?range=5y&interval=1d').then(function (text) { return StockAnalysis.analyzeChart(text); });
+    var code = ticker.replace(/\.(NS|BO)$/, '');
+    var fundamentals = httpGet('https://www.screener.in/company/' + encodeURIComponent(code) + '/').then(function (text) {
+      return StockAnalysis.parseFundamentals(text);
+    }).catch(function (e) { return { pe: NaN, eps: [], error: e.message }; });
+    chart.then(function (data) {
+      if (request !== stockAnalysisRequest) return;
+      stockAnalysisData = data;
+      return fundamentals.then(function (f) {
+        if (request !== stockAnalysisRequest) return;
+        f.peHistory = StockAnalysis.historicalPeAverage(f, data.bars, Date.now());
+        stockAnalysisFund = f; stockAnalysisLoading = false;
+        var out = $('#saResult'); if (out) out.innerHTML = stockAnalysisResultHtml();
+        bindStockAnalysisScore();
+      });
+    }).catch(function (e) {
+      if (request !== stockAnalysisRequest) return;
+      stockAnalysisLoading = false; stockAnalysisError = 'Could not load chart data for ' + ticker + ': ' + e.message + '. Check the ticker and network, then try again.';
+      var out = $('#saResult'); if (out) out.innerHTML = stockAnalysisResultHtml();
+    });
+  }
+  function bindStockAnalysisScore() {
+    var input = $('#saFScore'), label = $('#saScoreLabel');
+    if (!input || !label) return;
+    input.oninput = function () {
+      var v = input.value.trim(), n = v === '' ? NaN : +v;
+      if (v !== '' && (!isFinite(n) || n < 0 || n > 9 || Math.floor(n) !== n)) { label.textContent = 'Enter a whole number from 0 to 9'; return; }
+      if (v === '') delete stockAnalysisScores[stockAnalysisTicker];
+      else stockAnalysisScores[stockAnalysisTicker] = v;
+      label.textContent = v === '' ? 'Enter a verified score' : v + '/9 · ' + StockAnalysis.scoreLabel(n);
+      var verdict = $('#saVerdict');
+      if (verdict && stockAnalysisData) verdict.textContent = stockAnalysisVerdict(stockAnalysisData, stockAnalysisFund, v);
+    };
+  }
+  function renderStockAnalysis(el) {
+    var holdings = stockAnalysisHoldings();
+    if (stockAnalysisTicker && !holdings.some(function (h) { return h.symbol === stockAnalysisTicker; })) {
+      stockAnalysisTicker = ''; stockAnalysisData = null; stockAnalysisFund = null; stockAnalysisError = ''; stockAnalysisLoading = false;
+      stockAnalysisRequest++;
+    }
+    var options = holdings.map(function (h) { return '<option value="' + esc(h.symbol) + '">' + esc(h.name) + ' · ' + esc(h.symbol) + '</option>'; }).join('');
+    var stockPicker = holdings.length ?
+      '<form class="card span2 sa-form" id="saForm"><label for="saTicker">Choose from your shares</label><div class="sa-form-row"><select id="saTicker" required><option value="" disabled' + (stockAnalysisTicker ? '' : ' selected') + '>Select a saved share</option>' + options + '</select><button class="btn" type="submit">Analyze stock</button></div><small>Only stocks already saved in your Stocks list appear here.</small></form>' :
+      '<section class="card span2 sa-form"><h3>No saved shares yet</h3><p class="muted">Add a stock from the Stocks menu first. Stock analysis only uses shares in your saved list.</p></section>';
+    el.innerHTML = '<div class="dgrid">' +
+      '<section class="card span2 sa-intro"><p class="eyebrow">TECHNICALS + FUNDAMENTALS</p><h2>Stock analysis</h2><p class="muted">Explore daily and weekly momentum, moving averages, recent candlestick patterns and source-linked valuation data.</p></section>' +
+      stockPicker +
+      '<div id="saResult" class="span2">' + stockAnalysisResultHtml() + '</div>' +
+      '<section class="card"><h3>Candlestick patterns</h3><p>Engulfing patterns compare two candles; hammers and shooting stars show rejection of lower or higher prices. Morning and evening stars use three candles. A doji signals indecision. Patterns are more notable near support or resistance, but none guarantees a reversal.</p></section>' +
+      '<section class="card"><h3>Moving averages</h3><p>The 20, 50 and 200 daily moving averages smooth price over short, medium and long periods. Price above a rising average can support an uptrend reading. A 50-day cross above or below the 200-day average is often called a Golden or Death Cross.</p></section>' +
+      '<section class="card"><h3>Momentum &amp; valuation</h3><p>RSI ranges from 0–100; above 70 or below 30 can indicate stretched momentum, not an automatic sell or buy. Compare a stock’s P/E with its own history and peers; a lower P/E alone does not establish value.</p></section>' +
+      '<section class="card"><h3>Piotroski F-score</h3><p>The 0–9 score assesses profitability, leverage / liquidity and operating efficiency. In the guide you shared, 7–9 is strong, 4–6 average and 0–3 weak. Verify the score from financial statements before entering it above; the app does not currently calculate or fetch it.</p></section>' +
+      '<p class="hint span2">Market data is provided by Yahoo Finance; company P/E is read from Screener.in when available. Figures can be delayed or incomplete. This page is for information only, not financial advice.</p></div>';
+    var form = $('#saForm', el);
+    if (form) form.onsubmit = function (e) {
+      e.preventDefault();
+      runStockAnalysis($('#saTicker', el).value);
+    };
+    if (stockAnalysisData) bindStockAnalysisScore();
+  }
+
   // ---------------- Stocks / Mutual funds menus (own list + totals + charts) ----------------
   var stockFilter = { cls: 'stock', q: '', pnl: '', position: '', cap: 'all' };
   var mfFilter = { cls: 'mf', q: '', pnl: '', position: '', plat: '' };
@@ -5754,7 +5895,7 @@
   function heroBannerHtml() {
     var d = new Date(), open = C.isMarketOpen();
     return '<div class="mkt-hero span2" role="img" aria-label="Stock market chart illustration"><img src="img/market-hero.svg" alt="" class="mkt-hero-img" width="1200" height="360">' +
-      '<div class="mkt-hero-txt"><div class="mh-name">Dugar Portfolio</div><div class="mh-sub">Dugar Family Portfolio</div><div class="mh-meta"><span class="mh-dot' + (open ? ' on' : '') + '"></span>' + (open ? 'Market open' : 'Market closed') + ' · ' + esc(d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })) + '</div></div></div>';
+      '<div class="mkt-hero-txt"><div class="mh-name">' + APP_NAME + '</div><div class="mh-sub">' + APP_FAMILY + '</div><div class="mh-meta"><span class="mh-dot' + (open ? ' on' : '') + '"></span>' + (open ? 'Market open' : 'Market closed') + ' · ' + esc(d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })) + '</div></div></div>';
   }
 
   // ---------------- PAN / Aadhaar: extract, review and edit before saving ----------------
@@ -5910,6 +6051,56 @@
     var m = $('#fabMenu'); if (m) m.onclick = function (e) { var b = e.target.closest('[data-fab]'); if (b) fabPick(b.getAttribute('data-fab')); };
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.body.classList.contains('fab-open')) fabOpen(false); });
     window.addEventListener('resize', function () { clearTimeout(bindFab._t); bindFab._t = setTimeout(measureBottomNav, 150); });
+  }
+  function closeOverflowMenu(restoreFocus) {
+    var menu = $('#overflowMenu'), button = $('#moreBtn');
+    if (!menu || menu.hidden) return;
+    menu.hidden = true;
+    if (button) {
+      button.setAttribute('aria-expanded', 'false');
+      if (restoreFocus) button.focus();
+    }
+  }
+  function openOverflowMenu(on) {
+    var menu = $('#overflowMenu'), button = $('#moreBtn');
+    if (!menu || !button) return;
+    on = on === undefined ? menu.hidden : !!on;
+    if (on) { fabOpen(false); closeDrawer(); }
+    menu.hidden = !on;
+    button.setAttribute('aria-expanded', String(on));
+    if (on) {
+      var first = $('[role="menuitem"]', menu);
+      if (first) first.focus();
+    }
+  }
+  function pickOverflowAction(action) {
+    closeOverflowMenu(false);
+    if (action === 'search') return openGlobalSearch();
+    if (action === 'stockanalysis' || action === 'reports' || action === 'settings') return setTab(action);
+    if (action === 'add') return fabOpen(true);
+    if (action === 'refresh') {
+      if (tab === 'news') { CACHE.news = {}; renderNews($('#main')); }
+      return refreshAll({ force: true });
+    }
+  }
+  function bindOverflowMenu() {
+    var button = $('#moreBtn'), menu = $('#overflowMenu');
+    if (!button || !menu) return;
+    button.onclick = function () { openOverflowMenu(); };
+    menu.onclick = function (e) {
+      var item = e.target.closest('[data-overflow]');
+      if (item) pickOverflowAction(item.getAttribute('data-overflow'));
+    };
+    menu.onkeydown = function (e) {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      var items = $$('[role="menuitem"]', menu), current = items.indexOf(document.activeElement);
+      if (!items.length) return;
+      e.preventDefault();
+      items[(current + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+    };
+    document.addEventListener('click', function (e) {
+      if (!menu.hidden && !e.target.closest('#overflowMenu') && !e.target.closest('#moreBtn')) closeOverflowMenu(false);
+    });
   }
 
   // ================= 2.7.9: side panel ("Shortcuts"): 5 slots on the right edge =================
@@ -6113,7 +6304,7 @@
   function notSetUpHtml() { return '<div class="card soft warn-t">⚠️ <b>Google sign-in not set up yet.</b> The app keeps working on this device only (local mode). Add the OAuth client ID in <code>js/config.js</code> (see README).</div>'; }
   function fmtAgo(t) { if (!t) return 'never'; var m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : (m < 60 ? m + ' min ago' : (m < 1440 ? Math.round(m / 60) + ' h ago' : fmtLocal(new Date(t)))); }
   function acctStatus() { if (!ACC) return 'Off · data only on this device'; return ACC.userId + ' · ' + (DEK ? (syncMsg || ('synced ' + fmtAgo(ACC.lastSync))) : 'signed out'); }
-  function setSyncMsg(m) { syncMsg = m || ''; var d = $('#drawerVer'); if (d) d.textContent = 'Dugar Portfolio ' + APP_VERSION + (WEB ? ' · web' : '') + (ACC ? ' · ☁ ' + (DEK ? (syncMsg || 'synced ' + fmtAgo(ACC.lastSync)) : 'signed out') : ''); if (acctRefresh) acctRefresh(); }
+  function setSyncMsg(m) { syncMsg = m || ''; var d = $('#drawerVer'); if (d) d.textContent = APP_NAME + ' ' + APP_VERSION + (WEB ? ' · web' : '') + (ACC ? ' · ☁ ' + (DEK ? (syncMsg || 'synced ' + fmtAgo(ACC.lastSync)) : 'signed out') : ''); if (acctRefresh) acctRefresh(); }
   // every save() marks the state changed; a quiet upload follows 8 s later while signed in to Google
   function acctChanged() { if (!ACC) return; ACC.localStamp = Date.now(); acctSave(); if (DEK) { clearTimeout(syncT); syncT = setTimeout(function () { syncNow({ auto: true }); }, 8000); } }
   function syncPayload() {
@@ -6198,7 +6389,7 @@
     DEK = null; document.body.classList.add('app-locked');
     var bg = document.createElement('div'); bg.className = 'modal-bg lock-screen'; bg.id = 'acctLogin';
     var bio = !!(ACC.bio && Secure.bio.enrolled());
-    bg.innerHTML = '<div class="modal text-modal acct-login" role="dialog" aria-modal="true"><img src="icons/icon-192.png" alt="" width="64" height="64"><h3>Dugar Portfolio</h3><div class="hint">Sign in to open your portfolio</div>' +
+    bg.innerHTML = '<div class="modal text-modal acct-login" role="dialog" aria-modal="true"><img src="icons/icon-192.png" alt="" width="64" height="64"><h3>' + APP_NAME + '</h3><div class="hint">Sign in to open your portfolio</div>' +
       '<form id="alForm" autocomplete="on"><input id="alUser" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="User ID" aria-label="User ID">' +
       '<input id="alPass" name="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password">' +
       '<div class="pin-err" id="alErr">' + esc(msg || '') + '</div><button class="btn block" id="alGo" type="submit">Sign in</button></form>' +
@@ -6270,7 +6461,7 @@
             st.email = Account.normEmail(u.email);
             return readProfile();
           }).then(function (p) {
-            if (p) throw new Error('This Google account already has a Dugar Portfolio account (User ID “' + p.userId + '”). Use “I already have an account”.');
+            if (p) throw new Error('This Google account already has a ' + APP_NAME + ' account (User ID “' + p.userId + '”). Use “I already have an account”.');
             step2();
           }).catch(function (er) { step1(er.message); });
         };
@@ -6293,7 +6484,7 @@
         $('#rkOk', body).onchange = function () { $('#su_c', body).disabled = !this.checked; };
         $('#rkCopy', body).onclick = function () { copyText(st.rk, 'Recovery Key copied'); };
         $('#rkDl', body).onclick = function () { downloadBlob(new Blob([recoveryText(st)], { type: 'text/plain' }), 'dugar-portfolio-recovery-key-' + st.userId + '.txt'); };
-        $('#rkMail', body).onclick = function () { var o = $('#rkOut', body); o.textContent = 'Waiting for Google…'; mailSelf(st.email, 'Your Dugar Portfolio Recovery Key', recoveryText(st)).then(function () { o.textContent = '✅ Sent to ' + st.email; }, function (e) { o.textContent = '⚠️ ' + e.message; }); };
+        $('#rkMail', body).onclick = function () { var o = $('#rkOut', body); o.textContent = 'Waiting for Google…'; mailSelf(st.email, 'Your ' + APP_NAME + ' Recovery Key', recoveryText(st)).then(function () { o.textContent = '✅ Sent to ' + st.email; }, function (e) { o.textContent = '⚠️ ' + e.message; }); };
         $('#su_c', body).onclick = function () {
           var b = this; busy(b, true, 'Saving to your Drive…');
           ACC = { userId: st.userId, email: st.email, created: new Date().toISOString(), keyring: st.keyring, localStamp: Date.now(), syncedStamp: 0, withDocs: false };
@@ -6312,7 +6503,7 @@
       step1();
     }, '', { size: 'form' });
   }
-  function recoveryText(st) { return 'Dugar Portfolio Recovery Key\n\nUser ID: ' + st.userId + '\nGmail: ' + st.email + '\nRecovery Key: ' + st.rk + '\n\nUse it in the app: sign-in screen › Forgot password? It unlocks your encrypted data so you can set a new password.\nKeep it private. Anyone with this key and access to your Google account can open your portfolio.\n'; }
+  function recoveryText(st) { return APP_NAME + ' Recovery Key\n\nUser ID: ' + st.userId + '\nGmail: ' + st.email + '\nRecovery Key: ' + st.rk + '\n\nUse it in the app: sign-in screen › Forgot password? It unlocks your encrypted data so you can set a new password.\nKeep it private. Anyone with this key and access to your Google account can open your portfolio.\n'; }
   function copyText(t, ok) { (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast(ok || 'Copied'); }, function () { toast('Copy not allowed here: select and copy it by hand'); }); }
   // gmail.send is asked for only here, on its own tap (incremental consent)
   function mailSelf(to, subject, text) {
@@ -6332,14 +6523,14 @@
     openSheet('Sign in on this device', function (body) {
       var st = {};
       function step1(errMsg) {
-        body.innerHTML = '<p class="hint">Sign in with the Gmail of your Dugar Portfolio account, then enter your password. Your encrypted data comes from your Google Drive.</p><div class="pin-err" id="rs_err">' + esc(errMsg || '') + '</div><button class="btn block" id="rs_g" type="button">Sign in with Google</button>';
+        body.innerHTML = '<p class="hint">Sign in with the Gmail of your ' + APP_NAME + ' account, then enter your password. Your encrypted data comes from your Google Drive.</p><div class="pin-err" id="rs_err">' + esc(errMsg || '') + '</div><button class="btn block" id="rs_g" type="button">Sign in with Google</button>';
         $('#rs_g', body).onclick = function () {
           var b = this; busy(b, true, 'Waiting for Google…');
           googleIdentity('').then(function (u) { st.email = Account.normEmail(u.email); return Promise.all([readProfile(), GDrive.findFile(GCFG.DRIVE_FILE)]); }).then(function (r) {
-            if (!r[1]) throw new Error('No Dugar Portfolio data in the Drive of ' + st.email + '. Create an account instead.');
+            if (!r[1]) throw new Error('No ' + APP_NAME + ' data in the Drive of ' + st.email + '. Create an account instead.');
             st.profile = r[0] || {}; st.file = r[1];
             return GDrive.download(r[1].id);
-          }).then(function (t) { st.env = JSON.parse(t); if (!Account.isSyncEnvelope(st.env)) throw new Error('The Drive file is not a Dugar Portfolio sync file'); step2(); }).catch(function (e) { step1(e.message); });
+          }).then(function (t) { st.env = JSON.parse(t); if (!Account.isSyncEnvelope(st.env)) throw new Error('The Drive file is not a ' + APP_NAME + ' sync file'); step2(); }).catch(function (e) { step1(e.message); });
         };
       }
       function step2(errMsg) {
@@ -6371,16 +6562,16 @@
     if (!googleReady()) { toast('Google sign-in not set up yet'); return; }
     openSheet('Forgot User ID', function (body) {
       function draw(errMsg) {
-        body.innerHTML = '<p class="hint">Sign in with the Gmail you used for Dugar Portfolio. Your User ID is read from your Drive and shown here.</p><div class="pin-err" id="fi_err">' + esc(errMsg || '') + '</div><button class="btn block" id="fi_g" type="button">Sign in with Google</button>';
+        body.innerHTML = '<p class="hint">Sign in with the Gmail you used for ' + APP_NAME + '. Your User ID is read from your Drive and shown here.</p><div class="pin-err" id="fi_err">' + esc(errMsg || '') + '</div><button class="btn block" id="fi_g" type="button">Sign in with Google</button>';
         $('#fi_g', body).onclick = function () {
           var b = this; busy(b, true, 'Waiting for Google…');
           googleIdentity(ACC ? ACC.email : '').then(function (u) { return readProfile().then(function (p) { return { u: u, p: p }; }); }).then(function (r) {
-            if (!r.p || !r.p.userId) return draw('No Dugar Portfolio account for ' + r.u.email + '.');
+            if (!r.p || !r.p.userId) return draw('No ' + APP_NAME + ' account for ' + r.u.email + '.');
             var to = Account.normEmail(r.u.email);
             body.innerHTML = '<div class="card soft">Your User ID<div class="rk-key">' + esc(r.p.userId) + '</div><div class="hint">' + esc(to) + '</div></div><button class="btn block mt" id="fi_m" type="button">📧 Email it to ' + esc(to) + '</button><div class="hint" id="fi_o"></div>';
             $('#fi_m', body).onclick = function () {
               var o = $('#fi_o', body); o.textContent = 'Waiting for Google…';
-              mailSelf(to, 'Your Dugar Portfolio User ID', 'Your Dugar Portfolio User ID is: ' + r.p.userId + '\n\nGmail: ' + to + '\nSign in with this User ID and your password. Forgot the password? Use “Forgot password?” with your Recovery Key.\n').then(function () { o.textContent = '✅ Sent to ' + to; }, function (e) { o.textContent = '⚠️ ' + e.message; });
+              mailSelf(to, 'Your ' + APP_NAME + ' User ID', 'Your ' + APP_NAME + ' User ID is: ' + r.p.userId + '\n\nGmail: ' + to + '\nSign in with this User ID and your password. Forgot the password? Use “Forgot password?” with your Recovery Key.\n').then(function () { o.textContent = '✅ Sent to ' + to; }, function (e) { o.textContent = '⚠️ ' + e.message; });
             };
           }).catch(function (e) { draw(e.message); });
         };
@@ -6401,7 +6592,7 @@
             st.email = Account.normEmail(u.email);
             if (ACC && !Account.sameGoogleEmail(st.email, ACC.email)) throw new Error('This device’s account uses ' + ACC.email + '. Sign in with that Gmail.');
             return Promise.all([readProfile(), GDrive.findFile(GCFG.DRIVE_FILE)]);
-          }).then(function (r) { if (!r[1]) throw new Error('No Dugar Portfolio data in this Google Drive'); st.profile = r[0] || {}; st.file = r[1]; return GDrive.download(r[1].id); })
+          }).then(function (r) { if (!r[1]) throw new Error('No ' + APP_NAME + ' data in this Google Drive'); st.profile = r[0] || {}; st.file = r[1]; return GDrive.download(r[1].id); })
             .then(function (t) { st.env = JSON.parse(t); step2(); }).catch(function (e) { step1(e.message); });
         };
       }
@@ -6483,7 +6674,7 @@
   var acctHiddenAt = 0;
 
   function boot() {
-    load(); applyTheme(); applyLayout(); bindFab(); setTimeout(purgeTrash, 5000); setTimeout(function () { ensureMfCodes(); }, 2500);
+    load(); applyTheme(); applyLayout(); bindFab(); bindOverflowMenu(); setTimeout(purgeTrash, 5000); setTimeout(function () { ensureMfCodes(); }, 2500);
     document.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('[data-mspick]'); if (b) { e.preventDefault(); chooseMfScheme(b.getAttribute('data-mspick')); return; } var u = e.target && e.target.closest && e.target.closest('[data-msuse]'); if (u) { e.preventDefault(); var k = u.getAttribute('data-msuse'), sg = ((CACHE.msTry || {})[k] || {}).suggest; if (sg) { rememberMfCode(k, sg.code, sg.name, 'user'); save(); toast('Saved: ' + sg.name); render(true); refreshAll(); } } });
     var sp = $('#splash'); if (sp) { sp.onclick = function () { hideSplash(true); }; }
     $$('#bottomNav [data-bn]').forEach(function (b) { b.onclick = function () { var t = b.getAttribute('data-bn'); while (sheetStack.length) closeTop(); if (t === 'menu') { if (document.body.classList.contains('drawer-open')) closeDrawer(); else openDrawer(); return; } closeDrawer(); setTab(t); }; });
@@ -6494,9 +6685,10 @@
     $$('#tabbar button').forEach(function (b) { b.onclick = function () { while (sheetStack.length) closeTop(); if (drawerIsOverlay()) closeDrawer(); setTab(b.getAttribute('data-tab')); }; });
     initSidePanel();
     $('#menuBtn').onclick = function () { if (document.body.classList.contains('drawer-open')) closeDrawer(); else openDrawer(); };
+    $('#drawerMenuMode').onclick = function () { setDrawerMenuMode(!drawerGridMode); };
     $('#drawerClose').onclick = closeDrawer;
     $('#scrim').onclick = closeDrawer;
-    $('#drawerVer').textContent = 'Dugar Portfolio ' + APP_VERSION + (WEB ? ' · web' : '');
+    $('#drawerVer').textContent = APP_NAME + ' ' + APP_VERSION + (WEB ? ' · web' : '');
     // swipe the drawer closed
     var dx0 = null, drw = $('#drawer');
     drw.addEventListener('touchstart', function (e) { dx0 = e.touches[0].clientX; }, { passive: true });
@@ -6510,9 +6702,9 @@
     setupPTR();
     var wasWide = isWide(), rzT;
     window.addEventListener('resize', function () { clearTimeout(rzT); rzT = setTimeout(function () { var w = isWide(); if (w !== wasWide) { wasWide = w; closeDrawer(); render(true); } else if (tab === 'dashboard' || tab === 'reports') render(true); }, 200); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (sheetStack.length || $('.modal-bg') || document.body.classList.contains('drawer-open'))) window.__onBack(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (sheetStack.length || $('.modal-bg') || document.body.classList.contains('drawer-open') || ($('#overflowMenu') && !$('#overflowMenu').hidden))) window.__onBack(); });
     var qt = (location.search.match(/[?&]tab=(\w+)/) || [])[1];
-    if (qt && /^(dashboard|holdings|stocks|mfs|fds|reports|news|import|settings|family|analysis|profiles|docs|apikeys|downloads)$/.test(qt)) tab = qt;
+    if (qt && /^(dashboard|holdings|stocks|stockanalysis|mfs|fds|reports|news|import|settings|family|analysis|profiles|docs|apikeys|downloads)$/.test(qt)) tab = qt;
     setTab(tab); renderDrawerScope(); renderInstallTop();
     acctBoot(); // 2.9.0: account sign-in screen when this device has an account
     showAppLock(); // 2.6: optional lock when the app opens (PIN always works, fingerprint optional)
