@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.12.0';
+  var APP_VERSION = '2.12.2';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
   var WEB = !(Bridge && Bridge.httpGet) && !!window.WebNet;
@@ -799,10 +799,13 @@
     var sc = scopeColor();
     var h = '<div class="dgrid">' + heroBannerHtml();
     h += '<div class="card hero span2" style="' + (sc ? 'background:linear-gradient(135deg,' + esc(sc) + ',var(--accent2))' : '') + '"><div class="lbl">' + esc(isScoped() ? scopeName() + ' · net worth' : 'Family net worth') + (clsApplies() ? ' · ' + esc(viewClsLabel(clsFilter)) + ' only' : '') + (personFilter ? ' · ' + personFolders(personFilter).length + ' folders' : '') + '</div>';
-    h += '<div class="big">' + C.fmtINR(t.value, 0) + '</div>';
-    h += '<div class="grid3"><div><small>Invested</small><b>' + C.fmtShort(t.invested) + '</b></div>';
-    h += '<div><small>Total P&amp;L</small><b>' + sgn(t.pnl, C.fmtShort) + '</b><small>' + C.fmtPct(t.pnlPct) + '</small></div>';
-    h += '<div><small>Today</small><b>' + sgn(t.dayChange, C.fmtShort) + '</b><small>' + C.fmtPct(t.dayChangePct) + '</small>' + (t.dayFlagged ? '<small class="day-flag" title="' + esc('Left out of today: ' + t.dayFlags.slice(0, 8).join(', ') + ' (day move over 25% of value: price data looks wrong)') + '">⚠ ' + t.dayFlagged + ' left out</small>' : '') + '</div></div>';
+    if (!personFilter) h += '<div class="big">' + C.fmtINR(t.value, 0) + '</div>';
+    if (personFilter) h += personMetricsBlockHtml(t);
+    else {
+      h += '<div class="grid3"><div><small>Invested</small><b>' + C.fmtShort(t.invested) + '</b></div>';
+      h += '<div><small>Total P&amp;L</small><b>' + sgn(t.pnl, C.fmtShort) + '</b><small>' + C.fmtPct(t.pnlPct) + '</small></div>';
+      h += '<div><small>Today</small><b>' + sgn(t.dayChange, C.fmtShort) + '</b><small>' + C.fmtPct(t.dayChangePct) + '</small>' + (t.dayFlagged ? '<small class="day-flag" title="' + esc('Left out of today: ' + t.dayFlags.slice(0, 8).join(', ') + ' (day move over 25% of value: price data looks wrong)') + '">⚠ ' + t.dayFlagged + ' left out</small>' : '') + '</div></div>';
+    }
     (function () { var sp = classSplit(t), parts = [['stock', 'Stocks'], ['mf', 'MF'], ['fd', 'FD'], ['other', 'Other']].filter(function (k) { return Math.abs(sp[k[0]]) >= 1; }); if (parts.length > 1) h += '<div class="nw-split">' + parts.map(function (k) { return '<div><small>' + k[1] + '</small><b>' + C.fmtShort(sp[k[0]]) + '</b></div>'; }).join('') + '</div>'; })();
     if (S.holdings.length) h += '<div class="ret-lbl">Returns · ' + esc(isScoped() ? scopeName() : 'whole family') + '</div>' + heroReturnsHtml(t.rows);
     h += '<div class="hero-status">' + priceStatusHtml(t) + '</div></div>';
@@ -810,8 +813,11 @@
     h += mfPickHtml();
 
     if (!S.holdings.length) {
-      h += '<div class="card empty span2"><div class="em">👋</div><b>Welcome to Dugar Portfolio</b><p>Set up persons and their folders (Angel One, Zerodha, MF, FD…) in Family, then import statements or add holdings manually.</p>';
-      h += '<button class="btn" data-act="add">+ Add investment</button> <button class="btn ghost" data-act="goimport">Import</button></div></div>';
+      h = '<div class="dgrid">' + heroBannerHtml();
+      h += '<section class="card span2 empty-library-intro"><span class="empty-library-mark" aria-hidden="true">👋</span><div><p class="eyebrow">YOUR PORTFOLIO STARTS HERE</p><h2>Welcome to Dugar Portfolio</h2><p>Choose a first step below. Add your family and account details, then enter holdings manually or import a statement. Every option is a direct link into the app.</p></div></section>';
+      h += '<div class="empty-journeys span2" aria-label="Getting started journeys">' + EMPTY_JOURNEYS.map(function (j) {
+        return '<button type="button" class="empty-journey" data-empty-journey="' + j[0] + '"><span class="ej-icon" aria-hidden="true">' + j[1] + '</span><span class="ej-copy"><b>' + esc(j[2]) + '</b><small>' + esc(j[3]) + '</small></span><span class="ej-arrow" aria-hidden="true">›</span></button>';
+      }).join('') + '</div></div>';
       el.innerHTML = h; bindCommon(el); return;
     }
     // KPI tiles
@@ -1686,6 +1692,43 @@
     $$('[data-act="add"]', el).forEach(function (n) { n.onclick = chooseAddType; });
     bindFdActs(el);
     $$('[data-act="goimport"]', el).forEach(function (n) { n.onclick = function () { setTab('import'); }; });
+    $$('[data-empty-journey]', el).forEach(function (n) { n.onclick = function () { startEmptyJourney(n.getAttribute('data-empty-journey')); }; });
+  }
+
+  var EMPTY_JOURNEYS = [
+    ['setup', '👥', 'Set up people & accounts', 'Create a family profile and at least one broker, fund or FD account.'],
+    ['add', '➕', 'Add holdings manually', 'Enter a stock, mutual fund, fixed deposit or other investment.'],
+    ['import', '📥', 'Import a statement', 'Load a broker export, CAS, FD receipt, PDF, spreadsheet or CSV.'],
+    ['mf', '🧺', 'Add a mutual fund & folio', 'Choose a scheme and enter units, invested amount and folio number.'],
+    ['fd', '🏦', 'Add or scan a fixed deposit', 'Enter FD details or scan a receipt to calculate today’s value.'],
+    ['search', '🔎', 'Search everything', 'Find screens and reports now; holdings appear here after you add them.'],
+    ['downloads', '📄', 'Download PDFs', 'Open family profiles, statements and reports for PDF or ZIP export.'],
+    ['backup', '🔐', 'Back up or restore', 'Create an encrypted backup or restore a file from another device.'],
+    ['sync', '☁️', 'Set up Google Drive sync', 'Optionally sync an encrypted copy through your own Google Drive.']
+  ];
+  function startEmptySetup(after) {
+    function addFolder(pid) { memberForm(null, function () { if (after) after(); else setTab('family'); }, pid); }
+    if (S.members.length) { if (after) after(); else setTab('family'); return; }
+    if (S.persons.length) {
+      return picker('Choose a person for the first account', S.persons.map(function (p) { return { label: p.name, sub: p.entity || 'Individual', value: p.id }; }), addFolder);
+    }
+    addProfileForm(function (p) {
+      if (personFolders(p.id).length) { if (after) after(); else setTab('family'); }
+      else addFolder(p.id);
+    });
+  }
+  function startEmptyJourney(id) {
+    if (id === 'setup') return startEmptySetup();
+    if (id === 'add') return S.members.length ? chooseAddType() : startEmptySetup(chooseAddType);
+    if (id === 'import') return setTab('import');
+    if (id === 'mf' || id === 'fd') {
+      var type = id;
+      return S.members.length ? openForm(type, null) : startEmptySetup(function () { openForm(type, null); });
+    }
+    if (id === 'search') return openGlobalSearch();
+    if (id === 'downloads') return setTab('downloads');
+    if (id === 'backup') return openBackup();
+    if (id === 'sync') return openAccount();
   }
 
   // ---------------- holdings ----------------
@@ -3934,16 +3977,28 @@
 
   // ---------------- family: persons and their folders ----------------
   function personTotals(pid) { var ids = personFolders(pid).map(function (m) { return m.id; }); return C.summarize(S, ctx(), { memberIds: ids }); }
+  function personHeatPct(t) {
+    if (heatMode !== 'day') return t.pnlPct;
+    var prev = t.value - t.dayChange;
+    return prev ? t.dayChange / prev * 100 : NaN;
+  }
+  function personStatsHtml(t) {
+    return '<div class="li-right three-lines"><span class="metric-line"><small>Total amount</small><b>' + C.fmtShort(t.value) + '</b></span><span class="metric-line"><small>Today\'s profit</small><b class="' + cls(t.dayChange) + '">' + sgn(t.dayChange, C.fmtShort) + '</b></span><span class="metric-line"><small>Total profit</small><b class="' + cls(t.pnl) + '">' + sgn(t.pnl, C.fmtShort) + '</b></span></div>';
+  }
+  function personMetricsBlockHtml(t) {
+    return '<div class="person-metrics"><div><small>Total amount</small><b>' + C.fmtShort(t.value) + '</b></div><div><small>Today\'s profit</small><b class="' + cls(t.dayChange) + '">' + sgn(t.dayChange, C.fmtShort) + '</b><small>' + C.fmtPct(t.dayChangePct) + '</small></div><div><small>Total profit</small><b class="' + cls(t.pnl) + '">' + sgn(t.pnl, C.fmtShort) + '</b><small>' + C.fmtPct(t.pnlPct) + '</small></div></div>';
+  }
   function personsCardHtml(t) {
     var ps = (S.persons || []).filter(function (p) { return personFolders(p.id).length; });
     if (!ps.length) return '';
     var h = '<div class="card"><h3>By person <span class="muted small">tap for combined view</span></h3>';
     ps.map(function (p) { return { p: p, t: personTotals(p.id) }; }).sort(function (a, b) { return b.t.value - a.t.value; }).forEach(function (x) {
       var p = x.p, pt = x.t, n = personFolders(p.id).length;
-      h += '<div class="list-item' + tintCls(pt.pnlPct) + '" data-person="' + esc(p.id) + '"' + retTint(pt.pnlPct) + '><div class="avatar" style="background:' + esc(p.color || '#999') + '">' + esc(initials(p.name)) + '</div>';
-      h += '<div class="grow"><div class="li-title">' + esc(p.name) + entityBadge(p) + '</div><div class="li-sub">' + n + ' folder' + (n > 1 ? 's' : '') + ' · ' + pt.rows.length + ' holdings · <span class="' + cls(pt.dayChange) + '">' + sgn(pt.dayChange, C.fmtShort) + ' today</span></div>';
+      var heatPct = personHeatPct(pt);
+      h += '<div class="list-item' + tintCls(heatPct) + '" data-person="' + esc(p.id) + '"' + retTint(heatPct) + '><div class="avatar" style="background:' + esc(p.color || '#999') + '">' + esc(initials(p.name)) + '</div>';
+      h += '<div class="grow"><div class="li-title">' + esc(p.name) + entityBadge(p) + '</div><div class="li-sub">' + n + ' folder' + (n > 1 ? 's' : '') + ' · ' + pt.rows.length + ' holdings</div>';
       h += '<div class="mini-bar"><i style="width:' + (pt.value / (t.value || 1) * 100).toFixed(1) + '%;background:' + esc(p.color || '#999') + '"></i></div></div>';
-      h += '<div class="li-right"><b>' + C.fmtShort(pt.value) + '</b><span class="' + cls(pt.pnl) + '">' + sgn(pt.pnl, C.fmtShort) + ' (' + C.fmtPct(pt.pnlPct) + ')</span></div></div>';
+      h += personStatsHtml(pt) + '</div>';
     });
     return h + '</div>';
   }
@@ -3956,7 +4011,7 @@
     x += '<div class="card hero span2"><div class="lbl">Family · ' + (S.persons || []).length + ' persons · ' + S.members.length + ' folders</div><div class="big">' + C.fmtINR(all.value, 0) + '</div><div class="grid3"><div><small>Invested</small><b>' + C.fmtShort(all.invested) + '</b></div><div><small>P&amp;L</small><b>' + sgn(all.pnl, C.fmtShort) + '</b><small>' + C.fmtPct(all.pnlPct) + '</small></div><div><small>Today</small><b>' + sgn(all.dayChange, C.fmtShort) + '</b></div></div></div>';
     (S.persons || []).forEach(function (p) {
       var fs = personFolders(p.id), pt = personTotals(p.id);
-      x += '<div class="card pcard"><div class="pc-head" data-open-person="' + esc(p.id) + '"><div class="avatar lg" style="background:' + esc(p.color || '#999') + '">' + esc(initials(p.name)) + '</div><div class="grow"><div class="li-title">' + esc(p.name) + entityBadge(p) + (p.suggested ? ' <span class="badge">suggested</span>' : '') + '</div><div class="li-sub">' + esc(p.relation || p.entity || '') + ' · ' + fs.length + ' folder' + (fs.length === 1 ? '' : 's') + '</div></div><div class="li-right"><b>' + C.fmtShort(pt.value) + '</b><span class="' + cls(pt.pnl) + '">' + C.fmtPct(pt.pnlPct) + '</span></div></div>';
+      x += '<div class="card pcard"' + retTint(personHeatPct(pt)) + '><div class="pc-head" data-open-person="' + esc(p.id) + '"><div class="avatar lg" style="background:' + esc(p.color || '#999') + '">' + esc(initials(p.name)) + '</div><div class="grow"><div class="li-title">' + esc(p.name) + entityBadge(p) + (p.suggested ? ' <span class="badge">suggested</span>' : '') + '</div><div class="li-sub">' + esc(p.relation || p.entity || '') + ' · ' + fs.length + ' folder' + (fs.length === 1 ? '' : 's') + '</div></div>' + personStatsHtml(pt) + '</div>';
       if (fs.length) {
         x += '<div class="pc-folders">' + fs.map(function (m) {
           var mt = C.summarize(S, ctx(), { memberId: m.id });
@@ -3998,8 +4053,8 @@
       function draw() {
         p = person(pid); if (!p) { closeTop(); return; }
         var fs = personFolders(pid), pt = personTotals(pid);
-        var x = '<div class="card hero" style="background:linear-gradient(135deg,' + esc(p.color || '#3d6bff') + ',var(--accent2))"><div class="lbl">' + esc(p.name) + (p.entity ? ' · ' + esc(p.entity) : '') + ' · ' + fs.length + ' folders · ' + pt.rows.length + ' holdings</div><div class="big">' + C.fmtINR(pt.value, 0) + '</div>';
-        x += '<div class="grid3"><div><small>Invested</small><b>' + C.fmtShort(pt.invested) + '</b></div><div><small>P&amp;L</small><b>' + sgn(pt.pnl, C.fmtShort) + '</b><small>' + C.fmtPct(pt.pnlPct) + '</small></div><div><small>Today</small><b>' + sgn(pt.dayChange, C.fmtShort) + '</b><small>' + C.fmtPct(pt.dayChangePct) + '</small></div></div></div>';
+        var x = '<div class="card hero" style="background:linear-gradient(135deg,' + esc(p.color || '#3d6bff') + ',var(--accent2))"><div class="lbl">' + esc(p.name) + (p.entity ? ' · ' + esc(p.entity) : '') + ' · ' + fs.length + ' folders · ' + pt.rows.length + ' holdings</div>';
+        x += personMetricsBlockHtml(pt) + '</div>';
         x += '<div class="card"><h3>Folders · breakdown</h3>';
         if (!fs.length) x += '<div class="muted small">No folders yet.</div>';
         fs.map(function (m) { return { m: m, t: C.summarize(S, ctx(), { memberId: m.id }) }; }).sort(function (a, b) { return b.t.value - a.t.value; }).forEach(function (o) {
@@ -5399,21 +5454,21 @@
     var cols = ['stock', 'mf', 'fd'].concat(showOther ? ['other'] : []);
     var splitTds = function (sp, bold) { return cols.map(function (k) { var v = sp[k]; return '<td class="num">' + (Math.abs(v) >= 1 ? (bold ? '<b>' + C.fmtShort(v) + '</b>' : C.fmtShort(v)) : '<span class="muted">—</span>') + '</td>'; }).join(''); };
     var retTds = function (R) { return ['ytd', 'qtd'].map(function (k) { return '<td class="num ' + cls(R[k].pct) + '" style="' + heatBg(R[k].pct, 15) + '">' + (isFinite(R[k].pct) ? C.fmtPct(R[k].pct) : '—') + '</td>'; }).join('') + '<td class="num ' + cls(R.yr.pct) + '">' + (isFinite(R.yr.pct) ? C.fmtPct(R.yr.pct) : '—') + '<small>' + esc(R.yr.label) + '</small></td>'; };
-    var rowsH = '<tr class="fam-row"><td><b>👪 Whole family</b></td><td class="num"><b>' + C.fmtShort(all.value) + '</b></td>' + splitTds(A0, true) + retTds(R0) + '</tr>';
+    var rowsH = '<tr class="fam-row"><td><b>👪 Whole family</b></td><td class="num"><b>' + C.fmtShort(all.value) + '</b></td><td class="num ' + cls(all.dayChange) + '">' + sgn(all.dayChange, C.fmtShort) + '</td><td class="num ' + cls(all.pnl) + '">' + sgn(all.pnl, C.fmtShort) + ' (' + C.fmtPct(all.pnlPct) + ')</td>' + splitTds(A0, true) + retTds(R0) + '</tr>';
     var inPerson = {};
     ps.forEach(function (p) {
       personFolders(p.id).forEach(function (m) { inPerson[m.id] = 1; });
       var t = personTotals(p.id); if (!t.rows.length) return; var R = returnsSet(t.rows);
-      rowsH += '<tr data-person="' + esc(p.id) + '"><td><i class="dot" style="background:' + esc(p.color || '#999') + '"></i>' + esc(p.name) + '</td><td class="num">' + C.fmtShort(t.value) + '</td>' + splitTds(classSplit(t)) + retTds(R) + '</tr>';
+      rowsH += '<tr data-person="' + esc(p.id) + '"><td><i class="dot" style="background:' + esc(p.color || '#999') + '"></i>' + esc(p.name) + '</td><td class="num">' + C.fmtShort(t.value) + '</td><td class="num ' + cls(t.dayChange) + '">' + sgn(t.dayChange, C.fmtShort) + '</td><td class="num ' + cls(t.pnl) + '">' + sgn(t.pnl, C.fmtShort) + ' (' + C.fmtPct(t.pnlPct) + ')</td>' + splitTds(classSplit(t)) + retTds(R) + '</tr>';
     });
     // holdings in no person's folder (no folder, or a folder not under a main name) still count in the family total: show them so the rows add up
     var loose = all.rows.filter(function (r) { return !inPerson[r.memberId]; });
     if (loose.length) {
-      var lt = { rows: loose, value: loose.reduce(function (s, r) { return s + (r.value || 0); }, 0) };
-      if (Math.abs(lt.value) >= 1) rowsH += '<tr><td><i class="dot" style="background:#999"></i>Not under a name <small>' + loose.length + ' holding' + (loose.length > 1 ? 's' : '') + ' · Menu › Check accounts</small></td><td class="num">' + C.fmtShort(lt.value) + '</td>' + splitTds(classSplit(lt)) + retTds(returnsSet(loose)) + '</tr>';
+      var lt = { rows: loose, value: loose.reduce(function (s, r) { return s + (r.value || 0); }, 0), invested: loose.reduce(function (s, r) { return s + (r.invested || 0); }, 0), pnl: loose.reduce(function (s, r) { return s + (r.pnl || 0); }, 0), dayChange: loose.reduce(function (s, r) { return s + (r.dayChange || 0); }, 0) };
+      if (Math.abs(lt.value) >= 1) rowsH += '<tr><td><i class="dot" style="background:#999"></i>Not under a name <small>' + loose.length + ' holding' + (loose.length > 1 ? 's' : '') + ' · Menu › Check accounts</small></td><td class="num">' + C.fmtShort(lt.value) + '</td><td class="num ' + cls(lt.dayChange) + '">' + sgn(lt.dayChange, C.fmtShort) + '</td><td class="num ' + cls(lt.pnl) + '">' + sgn(lt.pnl, C.fmtShort) + ' (' + C.fmtPct(lt.invested ? lt.pnl / lt.invested * 100 : 0) + ')</td>' + splitTds(classSplit(lt)) + retTds(returnsSet(loose)) + '</tr>';
     }
     var ref = A.periodRefs();
-    var head = '<th>Person</th><th class="num">Net worth</th><th class="num">Stocks</th><th class="num">MF</th><th class="num">FD</th>' + (showOther ? '<th class="num">Other</th>' : '') + '<th class="num">This year</th><th class="num">Q' + ref.quarter + '</th><th class="num">Yearly</th>';
+    var head = '<th>Person</th><th class="num">Total amount</th><th class="num">Today\'s profit</th><th class="num">Total profit</th><th class="num">Stocks</th><th class="num">MF</th><th class="num">FD</th>' + (showOther ? '<th class="num">Other</th>' : '') + '<th class="num">This year</th><th class="num">Q' + ref.quarter + '</th><th class="num">Yearly</th>';
     return '<div class="card span2"><h3>Net worth &amp; returns <span class="muted small">family and each person</span></h3><div class="tbl-wrap"><table class="tbl ret-tbl"><thead><tr>' + head + '</tr></thead><tbody>' + rowsH + '</tbody></table></div>' +
       '<p class="hint">Net worth = Stocks + MF + FD' + (showOther ? ' + Other (PPF, EPF, NPS, gold, bonds, property…)' : '') + '. FDs count at today\'s value with interest accrued so far. This year = since 1 Jan ' + ref.year + ', this quarter = since the start of Q' + ref.quarter + ' (calendar). Start values: stock month-end closes, fund NAVs and FD accrual on that day; holdings bought later start at cost; PPF / EPF and other assets without history are left out. Yearly = XIRR when buy dates exist, else CAGR / simple return.</p></div>';
   }
@@ -5462,8 +5517,7 @@
     var box = $('#famTm', el); if (!box) return;
     var items = (S.persons || []).map(function (p) {
       var t = personTotals(p.id); if (!(t.value > 0)) return null;
-      var prev = t.value - t.dayChange;
-      return { pid: p.id, label: p.name, value: t.value, pct: heatMode === 'day' ? (prev ? t.dayChange / prev * 100 : NaN) : t.pnlPct };
+      return { pid: p.id, label: p.name, value: t.value, pct: personHeatPct(t) };
     }).filter(Boolean);
     drawTreemap(box, items, heatMode === 'day' ? 2 : 40);
   }

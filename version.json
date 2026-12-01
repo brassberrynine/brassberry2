@@ -1,9 +1,24 @@
 {
-  "version": "2.12.0",
+  "version": "2.12.2",
   "notes": [
-    "Four modern theme kits: Aurora Glass, Carbon Lime, Blossom and Cobalt Paper, with distinct colours, typography, cards, buttons and menu styles."
+    "Empty-library onboarding presents nine working journeys with responsive hover and touch feedback."
   ],
   "history": [
+    {
+      "version": "2.12.2",
+      "notes": [
+        "The empty-library screen now has nine clickable journeys for family setup, manual holdings, statement imports, MF folios, FDs, search, PDF downloads, backup / restore and Google Drive sync.",
+        "Add-holdings, mutual-fund and FD journeys first guide users through creating a person and account when none exist.",
+        "Journey cards have pointer hover zoom, touch feedback, keyboard focus styling and reduced-motion support."
+      ]
+    },
+    {
+      "version": "2.12.1",
+      "notes": [
+        "Person summaries now show total amount, today's profit and total profit in the same order on the dashboard, Family screen, person view and returns table.",
+        "Person heatmap tiles and heat-tinted person cards use today's P&L when Today is selected, and overall P&L when that mode is selected."
+      ]
+    },
     {
       "version": "2.12.0",
       "notes": [

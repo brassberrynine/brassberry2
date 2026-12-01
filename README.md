@@ -15,6 +15,12 @@ Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all dat
 - **New in 2.7.9:** *Not trading* virtual folder (Reports, Menu, side menu): stocks with no price found, no trade for 90 days or zero volume for 3 months, with the reason; optional move into a real "Not trading" sub-folder (Undo kept) and a manual value per share.
 - **New in 2.7.9:** *Themes* section (Menu › Themes, top of Settings) with *Mint* and *Midnight* theme kits; optional 5-slot *Side panel* of shortcuts (Menu › Side panel); folder and person rows on Home tinted green / red by overall return (Heat data style).
 
+## New in 2.12.2
+- **Empty-library onboarding:** nine clickable journeys cover family setup, manual holdings, statement imports, mutual-fund folios, fixed deposits, search, PDF downloads, backup / restore and Google Drive sync. Add-holding, MF and FD journeys guide users through creating a person and account first. Cards respond to mouse hover, touch and keyboard focus, with reduced-motion support.
+
+## New in 2.12.1
+- **Person summaries:** dashboard, Family screen, person view and net-worth table consistently show total amount, today's profit and total profit in that order. Person heatmap tiles and heat-tinted rows follow the selected Today / Overall P&L colour mode.
+
 ## New in 2.12.0
 - **Four modern theme kits:** *Aurora Glass* (deep navy glass surfaces with cyan-violet accents), *Carbon Lime* (dark geometric style with lime controls), *Blossom* (soft pink Poppins theme), and *Cobalt Paper* (clean blue Montserrat theme). Each kit changes the cards, buttons, top bar, side menu, bottom navigation, sheets, quick-action tiles and menu presentation. Choose them in **Menu › Themes** or **Settings › Appearance & behaviour**.
 
