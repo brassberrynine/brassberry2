@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.13.1';
+  var APP_VERSION = '2.13.2';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -573,7 +573,7 @@
   }
   var RAIL_SHORT = { dashboard: 'Home', stockanalysis: 'Analysis', mfs: 'Funds', fds: 'FDs', holdings: 'Holdings', analysis: 'Sectors', family: 'Family', docs: 'Docs', downloads: 'Export', import: 'Import', apikeys: 'API keys' };
   function railLabel(r) { return RAIL_SHORT[r.tab] || r.label; }
-  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['stockanalysis', '📊', 'Stock analysis'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['downloads', '⬇️', 'Downloads'], ['news', '📰', 'News'], ['import', '📥', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
+  var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['stockanalysis', '📊', 'Stock analysis'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['downloads', '⬇️', 'Downloads'], ['reminders', '⏰', 'Reminders'], ['news', '📰', 'News'], ['import', '📥', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
   function quickTilesHtml() {
     return '<div class="qtiles span2">' + QUICK_TILES.map(function (q) { return '<button type="button" class="qtile" data-qt="' + q[0] + '"><span class="qi">' + q[1] + '</span><span>' + esc(q[2]) + '</span></button>'; }).join('') + '</div>';
   }
@@ -600,6 +600,7 @@
     document.documentElement.classList.toggle('dark', dark);
     document.documentElement.setAttribute('data-theme', ti[2] === null ? (dark ? 'dark' : 'light') : ti[0]);
     document.documentElement.classList.toggle('fx3d', FX3D.indexOf(ti[0]) >= 0);
+    document.documentElement.classList.toggle('menu-dark', S.settings.menuColor === 'dark');
     if (document.body) THEMES.forEach(function (t) { document.body.classList.toggle('theme-' + t[0], t[0] === ti[0]); });
     if (Bridge && Bridge.setStatusBar) try { Bridge.setStatusBar(dark); } catch (e) { }
     var splash = $('#splash');
@@ -624,7 +625,7 @@
   function writeUiHint() {
     if (!S) return;
     var d = document.documentElement, a = window.ThemeOpts ? ThemeOpts.appearance(S.settings) : {};
-    try { localStorage.setItem('fp_ui_hint', JSON.stringify({ dark: d.classList.contains('dark'), theme: d.getAttribute('data-theme') || '', layout: layoutName(), font: a.font || '', pattern: a.pattern || '', cstyle: a.cardStyle || '', corners: a.corners || '', side: a.sideTone || '', rail: a.sidebar === 'rail' })); } catch (e) { }
+    try { localStorage.setItem('fp_ui_hint', JSON.stringify({ dark: d.classList.contains('dark'), theme: d.getAttribute('data-theme') || '', layout: layoutName(), font: a.font || '', pattern: a.pattern || '', cstyle: a.cardStyle || '', corners: a.corners || '', side: a.sideTone || '', rail: a.sidebar === 'rail', menuDark: S.settings.menuColor === 'dark' })); } catch (e) { }
   }
   // 2.13.0: appearance taps are saved on this device only, coalesced (one write for a burst of taps). They do not
   // mark the portfolio as changed, so no encrypted Google Drive upload of the whole portfolio runs per tap; the
@@ -646,7 +647,7 @@
   var CLASS_ICON = { stock: '📈', mf: '🧺', fd: '🏦', ppf: '🛡️', epf: '🏢', nps: '👴', gold: '🪙', bond: '📜', realestate: '🏠', crypto: '₿', other: '💼' };
 
   function updateHeader() {
-    var titles = { dashboard: APP_NAME, stocks: 'Stocks', stockanalysis: 'Stock analysis', mfs: 'Mutual funds', fds: 'Fixed deposits', holdings: 'Holdings', reports: 'Reports', news: 'News', import: 'Import', settings: 'Settings', family: 'Family', analysis: 'Analysis', profiles: 'Profiles', docs: 'Documents', apikeys: 'API keys & live data', themes: 'Theme', downloads: 'Downloads' };
+    var titles = { dashboard: APP_NAME, stocks: 'Stocks', stockanalysis: 'Stock analysis', mfs: 'Mutual funds', fds: 'Fixed deposits', holdings: 'Holdings', reports: 'Reports', news: 'News', import: 'Import', settings: 'Settings', family: 'Family', analysis: 'Analysis', profiles: 'Profiles', docs: 'Documents', apikeys: 'API keys & live data', themes: 'Theme', downloads: 'Downloads', reminders: 'Reminders' };
     $('#tbTitle').textContent = titles[tab] || APP_NAME;
     var tbs = $('#tbSub'); if (tbs) tbs.hidden = tab !== 'dashboard';
     document.body.classList.toggle('on-home', tab === 'dashboard');
@@ -678,6 +679,7 @@
     else if (tab === 'apikeys') renderApiKeys(main);
     else if (tab === 'themes') renderThemesTab(main);
     else if (tab === 'downloads') renderDownloads(main);
+    else if (tab === 'reminders') renderReminders(main);
     else renderSettings(main);
     syncFab();
     if (keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
@@ -995,7 +997,6 @@
     $$('[data-topid]', el).forEach(function (n) { n.onclick = function () { openHolding(n.getAttribute('data-topid')); }; });
     $$('[data-act="unpriced"]', el).forEach(function (n) { n.onclick = showUnpriced; });
     $$('[data-act="reports"]', el).forEach(function (n) { n.onclick = function () { setTab('reports'); }; });
-    $$('[data-act="remset"]', el).forEach(function (n) { n.onclick = openReminderSettings; });
     $$('[data-qt]', el).forEach(function (n) { n.onclick = function () { setTab(n.getAttribute('data-qt')); }; });
     $$('[data-kpi]', el).forEach(function (n) {
       var go = function () {
@@ -1768,6 +1769,9 @@
     $$('[data-member]', el).forEach(function (n) { n.onclick = function () { setScope('folder', n.getAttribute('data-member')); }; });
     $$('[data-act="add"]', el).forEach(function (n) { n.onclick = chooseAddType; });
     bindFdActs(el);
+    $$('[data-act="remset"]', el).forEach(function (n) { n.onclick = openReminderSettings; });
+    $$('[data-act="openreminders"]', el).forEach(function (n) { n.onclick = function () { setTab('reminders'); }; });
+    bindDpReminderActions(el);
     $$('[data-act="goimport"]', el).forEach(function (n) { n.onclick = function () { setTab('import'); }; });
     $$('[data-empty-journey]', el).forEach(function (n) { n.onclick = function () { startEmptyJourney(n.getAttribute('data-empty-journey')); }; });
   }
@@ -2327,7 +2331,7 @@
     x += '<div><small>Today\'s P&amp;L</small><b class="' + cls(g.day) + '">' + sgn(g.day, function (v) { return C.fmtINR(v, 0); }) + '</b></div>';
     x += '<div><small>Avg cost (weighted)</small><b>' + (isFinite(g.avg) ? C.fmtINR(g.avg, isMf ? 4 : 2) : '—') + '</b></div>';
     x += '<div><small>' + (g.shortQty ? 'Avg sell price (short)' : 'Holders') + '</small><b>' + (g.shortQty ? C.fmtINR(g.shortAvg) : holdersText(g)) + '</b></div>';
-    x += '</div>';
+    x += menuColorPickerHtml() + '</div>';
     // per-person split bar (long quantity)
     var byP = {}, order = [];
     g.rows.forEach(function (r) {
@@ -4938,12 +4942,51 @@
     return allFdRows().filter(function (r) { var f = r.m.fd; return (!f.matured && f.daysLeft <= maxD) || (f.matured && now - f.maturityDate < 10 * DAYMS); })
       .sort(function (a, b) { return a.m.fd.maturityDate - b.m.fd.maturityDate; });
   }
+  function dpPendingFolders() {
+    var hasStocks = {};
+    S.holdings.forEach(function (h) { if (h.type === 'stock') hasStocks[h.memberId] = true; });
+    return S.members.filter(function (m) { return needsDemat(m) && !m.dpId && (hasStocks[m.id] || m.kind === 'demat'); });
+  }
+  function dpReminderRowsHtml(folders) {
+    return folders.map(function (m) {
+      var p = person(m.personId);
+      return '<div class="list-item"><div class="avatar">🆔</div><div class="grow"><div class="li-title">' + esc(folderLabel(m, p)) + '</div><div class="li-sub">' + esc(p ? p.name : 'Unassigned') + (m.broker ? ' · ' + esc(brokerShort(m.broker)) : '') + ' · DP ID not added</div></div><button type="button" class="btn sm ghost" data-dpremind-edit="' + esc(m.id) + '">Add DP ID</button></div>';
+    }).join('');
+  }
+  function bindDpReminderActions(root) {
+    $$('[data-dpremind-edit]', root).forEach(function (b) { b.onclick = function () { editSubFolder(b.getAttribute('data-dpremind-edit')); }; });
+  }
   function reminderCardHtml() {
-    var due = dueFds(); if (!due.length) return '';
-    return '<div class="card span2 rem-card"><h3>⏰ FD maturity reminders <span class="muted small">next ' + Math.max.apply(null, remCfg().days) + ' days</span></h3>' + due.map(function (r) {
+    var due = dueFds(), pending = dpPendingFolders(); if (!due.length && !pending.length) return '';
+    var x = '<div class="card span2 rem-card reminder-glass"><h3>⏰ Reminders</h3>';
+    if (due.length) x += '<div class="section-title">FD maturity · next ' + Math.max.apply(null, remCfg().days.concat([0])) + ' days</div>' + due.map(function (r) {
       var f = r.m.fd, p = person((member(r.memberId) || {}).personId);
       return '<div class="list-item" data-id="' + esc(r.id) + '"><div class="rem-d ' + (f.matured ? 'past' : (f.daysLeft <= 7 ? 'soon' : '')) + '"><b>' + (f.matured ? '✓' : f.daysLeft) + '</b><span>' + (f.matured ? 'matured' : (f.daysLeft === 1 ? 'day' : 'days')) + '</span></div><div class="grow"><div class="li-title">' + esc(r.name) + (r.h.fdNo ? ' · ' + esc(r.h.fdNo) : '') + '</div><div class="li-sub">' + esc(p ? p.name : r.member) + ' · ' + C.fmtDate(f.maturityDate) + '</div></div><div class="li-right"><b>' + C.fmtINR(r.h.maturityAmount || f.maturity, 0) + '</b><span class="muted">' + (+r.h.rate || 0) + '%</span></div></div>';
-    }).join('') + '<button type="button" class="btn ghost sm" data-act="remset">Reminder settings ›</button></div>';
+    }).join('');
+    if (pending.length) x += '<div class="section-title">DP ID pending · ' + pending.length + '</div>' + dpReminderRowsHtml(pending);
+    x += '<div class="row gap wrap mt"><button type="button" class="btn ghost sm" data-act="openreminders">All reminders ›</button>' + (due.length ? '<button type="button" class="btn ghost sm" data-act="remset">FD reminder settings ›</button>' : '') + '</div></div>';
+    return x;
+  }
+  function renderReminders(el) {
+    var due = dueFds(), pending = dpPendingFolders();
+    var dueIds = {}; due.forEach(function (r) { dueIds[r.id] = true; });
+    var upcoming = allFdRows().filter(function (r) { return !r.m.fd.matured && !dueIds[r.id]; }).sort(function (a, b) { return a.m.fd.maturityDate - b.m.fd.maturityDate; }).slice(0, 20);
+    var x = '<div class="card reminder-glass"><div class="row between"><div><h2 style="margin:0">⏰ Reminders</h2><div class="hint">FD maturities and demat details that still need attention.</div></div><button type="button" class="btn sm ghost" data-rem-settings>FD settings</button></div></div>';
+    x += '<details class="card rem-group reminder-glass" open><summary><span>FD maturity</span><b>' + due.length + ' due</b></summary>';
+    if (due.length) x += due.map(function (r) {
+      var f = r.m.fd, p = person((member(r.memberId) || {}).personId);
+      return '<div class="list-item" data-id="' + esc(r.id) + '"><div class="rem-d ' + (f.matured ? 'past' : (f.daysLeft <= 7 ? 'soon' : '')) + '"><b>' + (f.matured ? '✓' : f.daysLeft) + '</b><span>' + (f.matured ? 'matured' : (f.daysLeft === 1 ? 'day' : 'days')) + '</span></div><div class="grow"><div class="li-title">' + esc(r.name) + (r.h.fdNo ? ' · ' + esc(r.h.fdNo) : '') + '</div><div class="li-sub">' + esc(p ? p.name : r.member) + ' · ' + C.fmtDate(f.maturityDate) + '</div></div><div class="li-right"><b>' + C.fmtINR(r.h.maturityAmount || f.maturity, 0) + '</b></div></div>';
+    }).join('');
+    else x += '<p class="muted small">No FD maturities currently due.</p>';
+    x += '<div class="section-title">Upcoming maturities</div>' + (upcoming.length ? upcoming.map(function (r) {
+      return '<div class="list-item" data-id="' + esc(r.id) + '"><div class="grow"><div class="li-title">' + esc(r.name) + '</div><div class="li-sub">' + esc(r.member) + ' · ' + C.fmtDate(r.m.fd.maturityDate) + '</div></div><div class="li-right"><b>' + r.m.fd.daysLeft + ' days</b></div></div>';
+    }).join('') : '<div class="muted small">No upcoming FD maturities with reminders enabled.</div>') + '</details>';
+    x += '<details class="card rem-group reminder-glass" open><summary><span>DP ID pending</span><b>' + pending.length + '</b></summary>' +
+      (pending.length ? dpReminderRowsHtml(pending) : '<p class="muted small">No demat accounts are missing a DP ID.</p>') + '</details>';
+    el.innerHTML = x;
+    $$('[data-rem-settings]', el).forEach(function (b) { b.onclick = openReminderSettings; });
+    $$('[data-id]', el).forEach(function (b) { b.onclick = function () { openHolding(b.getAttribute('data-id')); }; });
+    bindDpReminderActions(el);
   }
   function notifyDueFds() {
     var cfg = remCfg(); if (!cfg.on || !cfg.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
@@ -6188,6 +6231,13 @@
   function bindThemesPicker(root) {
     $$('[data-thk]', root).forEach(function (b) { b.onclick = function () { setThemeChoice(b.getAttribute('data-thk'), root); }; });
   }
+  function menuColorPickerHtml() {
+    var cur = S.settings.menuColor === 'dark' ? 'dark' : 'default';
+    return '<div class="section-title">Menu colour</div><div class="tp-row">' +
+      tpOpt('menuColor', 'default', cur, '<span class="tp-side"><i></i></span><b>Default</b><small>Follow the selected theme</small>') +
+      tpOpt('menuColor', 'dark', cur, '<span class="tp-side t-dark"><i></i></span><b>Dark</b><small>Menus, sidebar and tab bar only</small>') +
+      '</div>';
+  }
   function renderThemesTab(el) {
     el.innerHTML = themesPageHtml();
     bindThemesPicker(el);
@@ -6199,6 +6249,7 @@
         S.settings[k] = v; saveUi(); tpMark(el, k, v);
         if (k === 'layout') { applyLayout(); toast(layoutInfo(v)[1] + ' layout'); }
         else if (k === 'menuLayout') { applyMenuLayout(); toast(menuLayoutInfo(v)[1] + ' navigation'); }
+        else if (k === 'menuColor') { applyTheme(); writeUiHint(); toast(v === 'dark' ? 'Dark menu colour' : 'Menu colour follows theme'); }
         else if (k === 'dataStyle') { styleOverride = {}; applyDataStyle(); toast((v === 'column' ? 'Column' : 'Heat') + ' style everywhere'); }
         else { applyAppearance(); writeUiHint(); if (k === 'sidebar') setTimeout(measureBottomNav, 60); }
       };

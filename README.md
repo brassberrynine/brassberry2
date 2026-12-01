@@ -1,4 +1,4 @@
-# Dugar MarketView (web app) v2.13.1
+# Dugar MarketView (web app) v2.13.2
 
 **Dugar MarketView** · Dugar Family
 
@@ -14,6 +14,11 @@ Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all dat
 - **New in 2.7.9:** Reports › *New listings* (stocks you hold that listed in the last 12 months: listing date, approx. listing price = first month close, 1-month return, return since listing, your return).
 - **New in 2.7.9:** *Not trading* virtual folder (Reports, Menu, side menu): stocks with no price found, no trade for 90 days or zero volume for 3 months, with the reason; optional move into a real "Not trading" sub-folder (Undo kept) and a manual value per share.
 - **New in 2.7.9:** *Themes* section and colour kits, managed from Settings › Appearance & behaviour; optional 5-slot *Side panel* of shortcuts (Menu › Side panel); folder and person rows on Home tinted green / red by overall return (Heat data style).
+
+## New in 2.13.2
+- **Independent menu colour:** Settings › Theme offers Default (follows the selected app theme) or Dark (darkens navigation menus, the sidebar and tab bar without changing the rest of the app).
+- **Reminders:** a Reminders screen in the main menu and dashboard card group FD maturity reminders and demat accounts missing DP IDs, with links to edit the account and a frosted-glass responsive style.
+- **PDF chart choice:** Downloads keeps charts enabled by default; uncheck the option to omit charts from supported PDFs.
 
 ## New in 2.13.1
 - **Fonts:** Settings › Theme › Font adds Roboto, IBM Plex Sans, Plus Jakarta Sans, Source Sans 3 (tabular / even-width figures for tables) and the Hindi-capable Mukta and Noto Sans Devanagari (Devanagari + Latin woff2 subsets with `unicode-range`, so Hindi names and ₹ render from the bundled font). Inter is marked *Recommended*. 19 font choices, all self-hosted in `css/fonts/` (OFL, see `FONTS-LICENSE.txt`) and precached in `sw.js`. Stored as `S.settings.font` ids `roboto`, `plex`, `jakarta`, `sourcesans`, `mukta`, `notodeva`.

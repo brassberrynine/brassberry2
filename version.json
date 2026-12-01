@@ -1,10 +1,21 @@
 {
-  "version": "2.13.1",
+  "version": "2.13.2",
   "notes": [
+    "Menu colour can follow the selected theme or be forced dark independently.",
+    "The Reminders screen and dashboard card cover FD maturities and demat accounts missing DP IDs.",
+    "Downloads keeps PDF charts enabled by default and supports data-only PDFs.",
     "Six more fonts in Settings › Theme › Font, all working offline: Roboto, IBM Plex Sans, Plus Jakarta Sans and Source Sans 3 (numbers line up neatly in tables), plus Mukta and Noto Sans Devanagari, which also show Hindi names properly. Inter is marked Recommended.",
     "Mutual fund statement PDF: the Folio summary now lists folios person by person in the same order as the scheme table, and schemes without a folio number from different fund houses are no longer merged into one row."
   ],
   "history": [
+    {
+      "version": "2.13.2",
+      "notes": [
+        "Adds Settings > Theme > Menu colour: Default follows the app theme; Dark makes navigation menus, sidebar and tab bar dark independently.",
+        "Adds a Reminders destination and dashboard card for FD maturities and demat accounts missing DP IDs.",
+        "Keeps PDF charts enabled by default and allows them to be omitted from supported PDFs."
+      ]
+    },
     {
       "version": "2.13.1",
       "notes": [

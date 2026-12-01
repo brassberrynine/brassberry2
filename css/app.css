@@ -2366,3 +2366,44 @@ body.nav-style-rudder .toast { bottom: calc(92px + env(safe-area-inset-bottom, 0
   html.side-rail body.side-scope-open .drawer-scope { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { .drawer, .topbar, .main { transition: none !important; } }
+
+/* 2.13.2: independent menu colour and reminder surfaces */
+html.menu-dark {
+  --menu-bg: #171d29; --menu-card: #1d2533; --menu-text: #eef2f8; --menu-muted: #a4aec1; --menu-line: rgba(255,255,255,.12);
+}
+html.menu-dark .drawer,
+html.menu-dark .bottom-nav,
+html.menu-dark .fab-menu,
+html.menu-dark .overflow-menu,
+html.menu-dark .nav-fab,
+html.menu-dark .nav-fab-menu,
+html.menu-dark .nav-rail,
+html.menu-dark .nav-rudder { background: var(--menu-bg); color: var(--menu-text); border-color: var(--menu-line); }
+html.menu-dark .drawer { --card: var(--menu-bg); --card2: var(--menu-card); --text: var(--menu-text); --muted: var(--menu-muted); --line: var(--menu-line); }
+html.menu-dark .drawer-nav button,
+html.menu-dark .bottom-nav button,
+html.menu-dark .fab-menu button,
+html.menu-dark .nav-fab-menu .nav-route,
+html.menu-dark .nav-rail button,
+html.menu-dark .nav-rudder button { color: var(--menu-text); }
+html.menu-dark .drawer-nav button.active,
+html.menu-dark .bottom-nav button.on,
+html.menu-dark .nav-rail button.on,
+html.menu-dark .nav-rudder button.on { color: #fff; background: color-mix(in srgb, var(--accent) 28%, var(--menu-bg)); }
+html.menu-dark .topbar .hamburger,
+html.menu-dark .topbar .more-btn { background: var(--menu-bg); color: var(--menu-text); box-shadow: none; }
+.reminder-glass { background: color-mix(in srgb, var(--card) 78%, transparent); border: 1px solid color-mix(in srgb, var(--line) 75%, transparent); }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .reminder-glass { -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%); }
+}
+.rem-group { padding: 14px 16px; }
+.rem-group summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; font-weight: 750; list-style: none; }
+.rem-group summary::-webkit-details-marker { display: none; }
+.rem-group summary::after { content: "⌄"; color: var(--muted); }
+.rem-group[open] summary { margin-bottom: 12px; }
+.rem-group[open] summary::after { content: "⌃"; }
+.rem-group summary b { color: var(--muted); font-size: 12px; }
+.rem-group .list-item:last-child { border-bottom: 0; }
+@media (prefers-reduced-transparency: reduce) {
+  .reminder-glass { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
