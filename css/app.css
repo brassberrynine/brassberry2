@@ -777,6 +777,45 @@ body.layout-grid .toast { bottom: calc(86px + env(safe-area-inset-bottom, 0px));
 body.layout-grid .fab { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
 
 /* ---------- Cards / grid layout: big tile dashboard ---------- */
+.menu-tile-click,
+.qtile.menu-tile-click,
+.nav-route.menu-tile-click,
+.drawer-nav button.menu-tile-click,
+.fund-sections button.menu-tile-click,
+.candle-types button.menu-tile-click,
+.menu-row.menu-tile-click,
+.bottom-nav button.menu-tile-click,
+.nav-rail button.menu-tile-click,
+.nav-rudder button.menu-tile-click {
+  animation: menuTileZoom 260ms cubic-bezier(.2, .75, .25, 1);
+}
+@keyframes menuTileZoom {
+  0% { transform: scale(1); }
+  38% { transform: scale(1.07); filter: brightness(1.06); }
+  72% { transform: scale(.98); }
+  100% { transform: scale(1); }
+}
+.qtile,
+.nav-route,
+.drawer-nav button,
+.fund-sections button,
+.candle-types button,
+.menu-row,
+.bottom-nav button,
+.nav-rail button,
+.nav-rudder button { transform-origin: center; will-change: transform; }
+.qtile:focus-visible,
+.nav-route:focus-visible,
+.drawer-nav button:focus-visible,
+.fund-sections button:focus-visible,
+.candle-types button:focus-visible,
+.menu-row:focus-visible,
+.bottom-nav button:focus-visible,
+.nav-rail button:focus-visible,
+.nav-rudder button:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 58%, transparent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .menu-tile-click { animation: none !important; }
+}
 .qtiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
 .qtile { border: 0; background: var(--card); box-shadow: var(--shadow); border-radius: 20px; padding: 14px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--text); cursor: pointer; min-height: 88px; justify-content: center; }
 .qtile .qi { font-size: 28px; line-height: 1; }

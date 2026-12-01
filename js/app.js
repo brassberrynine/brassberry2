@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.13.5';
+  var APP_VERSION = '2.13.6';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -7117,6 +7117,15 @@
   function boot() {
     load(); applyTheme(); applyLayout(); bindFab(); bindOverflowMenu();
     window.addEventListener('pagehide', flushUi); document.addEventListener('visibilitychange', function () { if (document.hidden) flushUi(); }); setTimeout(purgeTrash, 5000); setTimeout(function () { ensureMfCodes(); }, 2500);
+    document.addEventListener('click', function (e) {
+      var tile = e.target && e.target.closest && e.target.closest('.qtile, [data-tab], [data-navroute], .nav-route, .drawer-nav button, .fund-sections button, .candle-types button, .menu-row, .bottom-nav button, .nav-rail button, .nav-rudder button');
+      if (!tile || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      tile.classList.remove('menu-tile-click');
+      void tile.offsetWidth;
+      tile.classList.add('menu-tile-click');
+      tile.addEventListener('animationend', function () { tile.classList.remove('menu-tile-click'); }, { once: true });
+      setTimeout(function () { tile.classList.remove('menu-tile-click'); }, 320);
+    });
     document.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('[data-mspick]'); if (b) { e.preventDefault(); chooseMfScheme(b.getAttribute('data-mspick')); return; } var u = e.target && e.target.closest && e.target.closest('[data-msuse]'); if (u) { e.preventDefault(); var k = u.getAttribute('data-msuse'), sg = ((CACHE.msTry || {})[k] || {}).suggest; if (sg) { rememberMfCode(k, sg.code, sg.name, 'user'); save(); toast('Saved: ' + sg.name); render(true); refreshAll(); } } });
     var sp = $('#splash'); if (sp) { sp.onclick = function () { hideSplash(true); }; }
     $$('#bottomNav [data-bn]').forEach(function (b) { b.onclick = function () { var t = b.getAttribute('data-bn'); if (t === 'menu') { openNavSheet(); return; } closeDrawer(); setTab(t); }; });

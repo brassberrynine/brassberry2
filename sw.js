@@ -15,8 +15,9 @@
  * 2.13.3: animated startup splash with staged logo reveal, ripples, orbit and market-line entrance.
  * 2.13.4: family candlestick pattern menu scans latest daily candles and explains bullish, bearish and neutral matches.
  * 2.13.5: separate fundamental analysis menu for company, valuation, performance, metrics, historical P/E and shareholding fields.
+ * 2.13.6: clicked menu tiles receive a short zoom animation across drawer, grid, bottom and popup navigation.
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'fp-web-v2.13.5';
+var VERSION = 'fp-web-v2.13.6';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css',

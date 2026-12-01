@@ -1,6 +1,7 @@
 {
-  "version": "2.13.5",
+  "version": "2.13.6",
   "notes": [
+    "Clicked menu tiles and navigation destinations now get a brief zoom pulse, including Stock Analysis, Candlesticks and Fundamental fields.",
     "Adds a separate Fundamental analysis destination with secondary menus for company, valuation, returns, financial metrics, historical P/E and shareholding fields.",
     "Shows source-read values clearly and never invents unavailable figures.",
     "A Candlestick patterns menu scans every saved family stock for the latest Hammer, Shooting Star, Doji, Engulfing and Star patterns.",
@@ -13,6 +14,13 @@
     "Mutual fund statement PDF: the Folio summary now lists folios person by person in the same order as the scheme table, and schemes without a folio number from different fund houses are no longer merged into one row."
   ],
   "history": [
+    {
+      "version": "2.13.6",
+      "notes": [
+        "Adds a 260 ms clicked-tile zoom animation for quick tiles, drawer routes, popup menus and secondary pattern / field tiles.",
+        "Respects reduced-motion settings and keeps the existing keyboard focus and navigation behavior."
+      ]
+    },
     {
       "version": "2.13.5",
       "notes": [
