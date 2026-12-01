@@ -2,6 +2,7 @@
   "version": "2.13.0",
   "notes": [
     "On a laptop or desktop the app now uses the full screen width: a permanent left sidebar with icons and labels (Settings and your account at the bottom) that collapses to a slim icon rail, in light, dark or theme colours. Dashboard cards, Settings and other screens spread across several columns.",
+    "Eight navigation styles for phones and tablets, chosen in Settings › Theme with previews: Side menu, Grid menu, Tab bar, FAB menu, Bottom sheet, Three dots, and new Side rail (slim rectangular icon rail) and Rudder (big centre button with screens either side). The Tab bar now stays fixed at the bottom in every layout.",
     "Settings › Theme now holds every look option on one page: colour theme kits and all colour themes, grid / layout, navigation menu, font, background pattern, card style, corners and data style, each with a small preview. All existing themes are kept.",
     "13 font choices, all working offline: theme default, System, Poppins, Montserrat and new Inter, Nunito, DM Sans, Outfit, Manrope, Lora, JetBrains Mono, Classic serif and Rounded system.",
     "The Harbor theme (green and blue, rounded cards, Poppins text) is back.",
@@ -12,6 +13,7 @@
       "version": "2.13.0",
       "notes": [
         "On a laptop or desktop the app now uses the full screen width: a permanent left sidebar with icons and labels (Settings and your account at the bottom) that collapses to a slim icon rail, in light, dark or theme colours. Dashboard cards, Settings and other screens spread across several columns.",
+        "Eight navigation styles for phones and tablets, chosen in Settings › Theme with previews: Side menu, Grid menu, Tab bar, FAB menu, Bottom sheet, Three dots, and new Side rail (slim rectangular icon rail) and Rudder (big centre button with screens either side). The Tab bar now stays fixed at the bottom in every layout.",
         "Settings › Theme now holds every look option on one page: colour theme kits and all colour themes, grid / layout, navigation menu, font, background pattern, card style, corners and data style, each with a small preview. All existing themes are kept.",
         "13 font choices, all working offline: theme default, System, Poppins, Montserrat and new Inter, Nunito, DM Sans, Outfit, Manrope, Lora, JetBrains Mono, Classic serif and Rounded system.",
         "The Harbor theme (green and blue, rounded cards, Poppins text) is back.",

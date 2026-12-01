@@ -529,13 +529,17 @@
   function layoutInfo(v) { return LAYOUTS.filter(function (l) { return l[0] === v; })[0] || LAYOUTS[0]; }
   function layoutName() { return layoutInfo(S && S.settings && S.settings.layout)[0]; }
   function isGridLayout() { return layoutName() === 'grid'; }
+  // 2.13.0: eight styles like the reference sheet (grid menu, side menu, tab bar, FAB menu, bottom sheet,
+  // three dots, rectangular side rail, rudder). Phones / tablets only: a wide window always shows the sidebar.
   var MENU_LAYOUTS = [
-    ['side', 'Side drawer', 'A familiar full-height side menu'],
-    ['grid', 'Icon grid', 'A tile-style menu with clear icons'],
-    ['tabs', 'Bottom tabs', 'Keep key destinations at the bottom'],
-    ['fab', 'Floating menu', 'Open destinations from a floating button'],
-    ['sheet', 'Bottom sheet', 'Swipe-up navigation menu'],
-    ['overflow', 'Three dots', 'Open destinations from the top menu']
+    ['side', 'Side menu', 'Drawer that slides in from the left'],
+    ['grid', 'Grid menu', 'Drawer with big icon tiles'],
+    ['tabs', 'Tab bar', 'Key screens in a bottom bar'],
+    ['fab', 'FAB menu', 'A floating button opens the menu'],
+    ['sheet', 'Bottom sheet', 'Menu slides up from the bottom'],
+    ['overflow', 'Three dots', 'Menu under ⋮ at the top'],
+    ['rail', 'Side rail', 'Slim rectangular icon rail, always on'],
+    ['rudder', 'Rudder', 'Centre button with screens either side']
   ];
   function menuLayoutInfo(v) { return MENU_LAYOUTS.filter(function (x) { return x[0] === v; })[0] || MENU_LAYOUTS[0]; }
   function menuLayout() {
@@ -549,6 +553,8 @@
     setDrawerMenuMode(style === 'grid');
     var bn = $('#bottomNav'); if (bn) bn.hidden = style !== 'tabs';
     var navFab = $('#navFab'); if (navFab) navFab.hidden = style !== 'fab';
+    var rail = $('#navRail'); if (rail) { rail.hidden = style !== 'rail'; if (style === 'rail' && !rail.innerHTML) rail.innerHTML = navigationRoutes().map(function (r) { return '<button type="button" data-navroute="' + esc(r.tab) + '" title="' + esc(r.label) + '">' + r.icon + '<span>' + esc(railLabel(r)) + '</span></button>'; }).join(''); }
+    var rud = $('#navRudder'); if (rud) rud.hidden = style !== 'rudder';
     closeNavFabMenu();
     closeOverflowMenu(false);
     syncBottomNav();
@@ -563,8 +569,10 @@
     setTimeout(measureBottomNav, 60);
   }
   function syncBottomNav() {
-    $$('#bottomNav [data-bn]').forEach(function (b) { var on = b.getAttribute('data-bn') === tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    $$('#bottomNav [data-bn], #navRudder [data-rd], #navRail [data-navroute]').forEach(function (b) { var on = (b.getAttribute('data-bn') || b.getAttribute('data-rd') || b.getAttribute('data-navroute')) === tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   }
+  var RAIL_SHORT = { dashboard: 'Home', stockanalysis: 'Analysis', mfs: 'Funds', fds: 'FDs', holdings: 'Holdings', analysis: 'Sectors', family: 'Family', docs: 'Docs', downloads: 'Export', import: 'Import', apikeys: 'API keys' };
+  function railLabel(r) { return RAIL_SHORT[r.tab] || r.label; }
   var QUICK_TILES = [['stocks', '📈', 'Stocks'], ['stockanalysis', '📊', 'Stock analysis'], ['mfs', '🧺', 'Mutual funds'], ['fds', '🏦', 'FDs'], ['holdings', '🗂️', 'All holdings'], ['reports', '📊', 'Reports'], ['analysis', '🧭', 'Analysis'], ['family', '👪', 'Family'], ['profiles', '🪪', 'Profiles'], ['docs', '📁', 'Documents'], ['downloads', '⬇️', 'Downloads'], ['news', '📰', 'News'], ['import', '📥', 'Import'], ['apikeys', '🔑', 'API keys'], ['settings', '⚙️', 'Settings']];
   function quickTilesHtml() {
     return '<div class="qtiles span2">' + QUICK_TILES.map(function (q) { return '<button type="button" class="qtile" data-qt="' + q[0] + '"><span class="qi">' + q[1] + '</span><span>' + esc(q[2]) + '</span></button>'; }).join('') + '</div>';
@@ -3820,7 +3828,7 @@
     if (style === 'side' || style === 'grid') return openDrawer();
     if (style === 'tabs') return openNavSheet();
     if (style === 'fab') return openNavFabMenu();
-    if (style === 'sheet') return openNavSheet();
+    if (style === 'sheet' || style === 'rail' || style === 'rudder') return openNavSheet();
     openOverflowMenu();
   }
   // 2.7: "Viewing" is organised by asset type (Stocks, Mutual funds, FDs, Other) in serial order. Under each section
@@ -6867,6 +6875,8 @@
     document.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('[data-mspick]'); if (b) { e.preventDefault(); chooseMfScheme(b.getAttribute('data-mspick')); return; } var u = e.target && e.target.closest && e.target.closest('[data-msuse]'); if (u) { e.preventDefault(); var k = u.getAttribute('data-msuse'), sg = ((CACHE.msTry || {})[k] || {}).suggest; if (sg) { rememberMfCode(k, sg.code, sg.name, 'user'); save(); toast('Saved: ' + sg.name); render(true); refreshAll(); } } });
     var sp = $('#splash'); if (sp) { sp.onclick = function () { hideSplash(true); }; }
     $$('#bottomNav [data-bn]').forEach(function (b) { b.onclick = function () { var t = b.getAttribute('data-bn'); if (t === 'menu') { openNavSheet(); return; } closeDrawer(); setTab(t); }; });
+    $$('#navRudder [data-rd]').forEach(function (b) { b.onclick = function () { var t = b.getAttribute('data-rd'); if (t === 'menu') { openNavSheet(); return; } while (sheetStack.length) closeTop(); setTab(t); }; });
+    var nrl = $('#navRail'); if (nrl) nrl.onclick = function (e) { var b = e.target.closest('[data-navroute]'); if (!b) return; while (sheetStack.length) closeTop(); setTab(b.getAttribute('data-navroute')); };
     var dx = $('#drawerExit'); if (dx) dx.onclick = function () { closeDrawer(); askExit(); };
     if (S.settings.dashAlloc) dashAlloc = S.settings.dashAlloc;
     if (S.settings.heatMode === 'pnl') heatMode = 'pnl';
