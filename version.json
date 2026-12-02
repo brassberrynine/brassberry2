@@ -1,6 +1,9 @@
 {
-  "version": "2.13.16",
+  "version": "2.13.17",
   "notes": [
+    "Recurring MF SIPs support weekly or monthly installments with an optional duration; due installments accrue from historical NAV when the app opens, preserving the initial investment as a separate base.",
+    "FD renewal advice applies its rate to the new FD while the prior FD retains its rate; each renewal-chain term displays its rate.",
+    "Navigation menus offer a quick Light/Dark menu-colour toggle.",
     "Dashboard and family views reuse portfolio summaries during a render, avoiding repeated calculations for the same person or folder.",
     "Avoids rebuilding the full screen after refreshes that produce no new exchange prices.",
     "Mutual fund SIP installments can calculate units from the entered amount and date using the latest available historical NAV on or before that date.",
@@ -25,6 +28,14 @@
     "Mutual fund statement PDF: the Folio summary now lists folios person by person in the same order as the scheme table, and schemes without a folio number from different fund houses are no longer merged into one row."
   ],
   "history": [
+    {
+      "version": "2.13.17",
+      "notes": [
+        "Adds recurring weekly or monthly MF SIP installments, optional duration and automatic historical-NAV accrual when the app opens.",
+        "Keeps the original MF investment as a separate base and applies renewal-advice rates to the new FD only.",
+        "Adds a Light/Dark menu-colour shortcut to navigation."
+      ]
+    },
     {
       "version": "2.13.16",
       "notes": [

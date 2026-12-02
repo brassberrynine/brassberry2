@@ -26,8 +26,9 @@
  * 2.13.14: fixes startup theme initialization and avoids candlestick rerendering with no saved stocks.
  * 2.13.15: calculates MF SIP installment units from historical NAV for the entered amount and date.
  * 2.13.16: reuses portfolio summaries during each render and avoids redundant post-refresh renders.
+ * 2.13.17: auto-accrues scheduled MF SIP installments, shows renewal FD rates in the renewal chain, and adds a navigation menu-colour toggle.
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'fp-web-v2.13.16';
+var VERSION = 'fp-web-v2.13.17';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css',

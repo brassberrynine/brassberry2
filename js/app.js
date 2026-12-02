@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.13.16';
+  var APP_VERSION = '2.13.17';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -186,6 +186,38 @@
     return httpGet('https://api.mfapi.in/mf/' + encodeURIComponent(code) + '/latest').then(function (t) {
       var n = C.parseMfLatest(t); n.ts = Date.now(); CACHE.navs[code] = n; return n;
     });
+  }
+  var sipUpdatePromise = null;
+  var sipLastCheckAt = 0;
+  function processMfSips(notify) {
+    if (sipUpdatePromise) return sipUpdatePromise;
+    if (!notify && Date.now() - sipLastCheckAt < 3600000) return Promise.resolve();
+    var active = S.holdings.filter(function (h) { return h.type === 'mf' && h.sipActive && h.schemeCode; });
+    var codes = active.map(function (h) { return String(h.schemeCode); }).filter(function (code, i, all) { return all.indexOf(code) === i; });
+    if (!codes.length) return Promise.resolve();
+    sipLastCheckAt = Date.now();
+    var added = 0, failed = [];
+    sipUpdatePromise = codes.reduce(function (chain, code) {
+      return chain.then(function () {
+        return httpGet('https://api.mfapi.in/mf/' + encodeURIComponent(code)).then(function (text) {
+          var response = JSON.parse(text), history = response && response.data;
+          if (!Array.isArray(history)) throw new Error('No historical NAV data returned');
+          active.filter(function (h) { return String(h.schemeCode) === code; }).forEach(function (h) {
+            var result = C.applyMfSipSchedule(h, history, istDayKey());
+            if (result.added) added += result.added;
+          });
+        }).catch(function (error) { failed.push({ code: code, message: error.message || 'NAV lookup failed' }); });
+      });
+    }, Promise.resolve()).then(function () {
+      sipUpdatePromise = null;
+      if (added) {
+        save();
+        if (notify) toast(added + ' SIP installment' + (added === 1 ? '' : 's') + ' added using historical NAV');
+        render(true);
+      }
+      failed.forEach(function (error) { toast('SIP NAV update failed for scheme ' + error.code + ': ' + error.message); });
+    }, function (error) { sipUpdatePromise = null; throw error; });
+    return sipUpdatePromise;
   }
   // 2.8.0: AMFI has no previous NAV; use the cached one only when it is the NAV of the trading day just before (within 5 days)
   function amfiPrevNav(old, cur) {
@@ -655,6 +687,7 @@
     document.documentElement.setAttribute('data-theme', ti[2] === null ? (dark ? 'dark' : 'light') : ti[0]);
     document.documentElement.classList.toggle('fx3d', FX3D.indexOf(ti[0]) >= 0);
     applyMenuColor();
+    refreshNavThemeControls();
     if (document.body) THEMES.forEach(function (t) { document.body.classList.toggle('theme-' + t[0], t[0] === ti[0]); });
     if (Bridge && Bridge.setStatusBar) try { Bridge.setStatusBar(dark); } catch (e) { }
     var splash = $('#splash');
@@ -2659,7 +2692,11 @@
         x += '<div class="grid2">' + fld('Folio number', inp('f_folio', h.folio || '', 'text', 'autocapitalize="characters" autocomplete="off" placeholder="e.g. 12345678/90"')) + fld('Broker / fund code', inp('f_msid', h.msId || '', 'text', 'autocapitalize="characters" placeholder="optional, e.g. 0P0001RK6R"')) + '</div>';
         var defPlat = C.mfPlatform({ source: h.source }, member(h.memberId));
         x += fld('Broker / distributor / platform', inp('f_mfb', h.mfBroker || '', 'text', 'list="mfbList" autocomplete="off" placeholder="' + esc(defPlat ? 'Default: ' + defPlat + ' (from the folder)' : 'e.g. Angel One, Zerodha Coin, IFA Planet, Direct · CAMS') + '"') + '<datalist id="mfbList">' + C.MF_PLATFORMS.map(function (b) { return '<option value="' + esc(b) + '">'; }).join('') + '</datalist><div class="hint">Leave empty to use the sub-folder\'s broker.</div>');
-        x += '<div class="grid2">' + fld('Amount invested / SIP amount (₹)', inp('f_inv', h.invested, 'number', 'inputmode="decimal" step="any"')) + fld('Start / SIP date', inp('f_date', h.buyDate, 'date')) + '</div>';
+        var mfBaseAmount = isFinite(+h.sipBaseInvested) ? +h.sipBaseInvested : h.invested;
+        x += '<div class="grid2">' + fld('Base amount invested (₹)', inp('f_inv', mfBaseAmount, 'number', 'inputmode="decimal" step="any"')) + fld('Initial investment date', inp('f_date', h.buyDate, 'date')) + '</div>';
+        x += '<div class="card soft mf-sip-box"><div class="row between"><div><b>Recurring SIP</b><div class="hint">Your initial investment stays as entered; SIP installments are added separately.</div></div><label class="switch"><input type="checkbox" id="f_sip_active"' + (h.sipActive ? ' checked' : '') + '><span></span></label></div>';
+        x += '<div id="f_sip_fields"' + (h.sipActive ? '' : ' hidden') + '><div class="grid2">' + fld('SIP amount per installment (₹)', inp('f_sip_amount', h.sipAmount, 'number', 'inputmode="decimal" step="any" min="1"')) + fld('First SIP date', inp('f_sip_date', h.sipStartDate, 'date')) + '</div>';
+        x += '<div class="grid2">' + fld('Frequency', '<select id="f_sip_frequency"><option value="weekly"' + (h.sipFrequency === 'weekly' ? ' selected' : '') + '>Weekly</option><option value="monthly"' + (h.sipFrequency !== 'weekly' ? ' selected' : '') + '>Monthly</option></select>') + fld('Duration (months)', inp('f_sip_duration', h.sipDurationMonths || '', 'number', 'inputmode="numeric" min="1" max="1200" step="1" placeholder="Until stopped"')) + '</div><div class="hint">Blank duration means continue until you switch SIP off. Due installments use the latest historical NAV on or before each scheduled date; updates run when the app is opened.</div></div></div>';
         x += '<button type="button" class="btn sm ghost" id="f_sipcalc">Calculate SIP units from historical NAV</button><div class="hint" id="f_sipresult" aria-live="polite">Uses the latest available scheme NAV on or before the date. You can still enter units manually.</div>';
         x += '<div class="preview-box" id="f_prev"></div><br>';
       } else if (type === 'fd') {
@@ -2680,7 +2717,7 @@
             fld('Redeemed / renewed on', inp('f_cdate', h.closedDate || (fdMd ? isoDay(fdMd) : ''), 'date')) + '</div>';
           x += '<p class="hint" style="margin-top:-6px">A matured FD stays in net worth (at its maturity value) until you mark it Redeemed or Renewed. Redeemed and renewed FDs are kept on the FDs screen under “Redeemed / renewed” but no longer count in net worth or any total.</p>';
         }
-        if (h.renewedFrom) x += '<p class="hint">Renewal of an earlier FD: principal = its maturity value, start = its maturity date. Check the new rate and tenure.</p>';
+        if (h.renewedFrom) x += '<p class="hint">Renewal of an earlier FD: principal = its maturity value, start = its maturity date. The new rate is read from the renewal advice or entered here; the earlier FD keeps its original rate.</p>';
         x += '<div class="row between toggle-row"><div><b>Maturity reminder</b><div class="hint">Dashboard alert' + ' and notification before it matures</div></div><label class="switch"><input type="checkbox" id="f_rem"' + (h.remind !== false ? ' checked' : '') + '><span></span></label></div>';
         if (!isNew) x += '<div class="row"><button type="button" class="btn ghost sm grow" id="fd_gcal">📅 Google Calendar</button><button type="button" class="btn ghost sm grow" id="fd_ics">📅 Calendar file (.ics)</button></div>';
         x += '<div class="preview-box" id="f_prev"></div><br>';
@@ -2750,6 +2787,7 @@
         });
       }
       if (type === 'mf') {
+        $('#f_sip_active', body).onchange = function () { $('#f_sip_fields', body).hidden = !this.checked; };
         var clearSipCalc = function (changedId) {
           var hadCalc = !!sipCalc || !!h.sipInstallment;
           if (sipCalc && changedId !== 'f_units' && +g('f_units') === sipCalc.units) $('#f_units', body).value = '';
@@ -2809,9 +2847,31 @@
           h.symbol = C.cleanSymbol(g('f_symbol')); h.exchange = g('f_exch'); h.name = g('f_name') || h.symbol; h.qty = +g('f_qty'); h.avgPrice = +g('f_avg'); h.buyDate = g('f_date'); h.position = pos; h.status = g('f_status') || '';
           if (!h.symbol || !(h.qty > 0)) return toast('Symbol and quantity are required');
         } else if (type === 'mf') {
-          h.schemeCode = g('f_code'); h.name = g('f_name'); h.units = +g('f_units'); h.invested = +g('f_inv'); h.buyDate = g('f_date');
+          var previousBaseInvested = isFinite(+h.sipBaseInvested) ? +h.sipBaseInvested : (+h.invested || 0);
+          var previousUnits = +h.units || 0;
+          var sipEntries = Array.isArray(h.sipContributions) ? h.sipContributions : [];
+          var sipAddedAmount = sipEntries.reduce(function (sum, entry) { return sum + (+entry.amount || 0); }, 0);
+          var sipAddedUnits = sipEntries.reduce(function (sum, entry) { return sum + (+entry.units || 0); }, 0);
+          var enteredBaseAmount = +g('f_inv'), sipEnabled = $('#f_sip_active', body).checked;
+          var hasSipAccounting = sipEnabled || isFinite(+h.sipBaseInvested) || sipEntries.length > 0;
+          h.schemeCode = g('f_code'); h.name = g('f_name'); h.units = +g('f_units'); h.invested = hasSipAccounting ? enteredBaseAmount + sipAddedAmount : enteredBaseAmount; h.buyDate = g('f_date');
           if (sipCalc && sipCalc.schemeCode === h.schemeCode && sipCalc.amount === h.invested && sipCalc.date === h.buyDate && sipCalc.units === h.units) {
             h.sipInstallment = true; h.sipNav = sipCalc.nav; h.sipNavDate = sipCalc.navDate;
+          }
+          h.sipActive = sipEnabled;
+          if (h.sipActive) {
+            if (!h.schemeCode) return toast('Choose the AMFI scheme code to enable automatic SIP units');
+            h.sipAmount = +g('f_sip_amount'); h.sipStartDate = g('f_sip_date'); h.sipFrequency = g('f_sip_frequency');
+            var durationText = g('f_sip_duration'), duration = durationText ? +durationText : 0;
+            if (!(h.sipAmount > 0) || !C.parseDate(h.sipStartDate)) return toast('Enter a valid SIP amount and first SIP date');
+            if (h.sipFrequency !== 'weekly' && h.sipFrequency !== 'monthly') return toast('Choose weekly or monthly SIP frequency');
+            if (durationText && (!(duration >= 1) || duration > 1200 || Math.floor(duration) !== duration)) return toast('SIP duration must be 1–1,200 months, or blank for until stopped');
+            h.sipDurationMonths = duration;
+            if (!isFinite(+h.sipBaseInvested) || enteredBaseAmount !== previousBaseInvested) h.sipBaseInvested = enteredBaseAmount;
+            if (!isFinite(+h.sipBaseUnits) || h.units !== previousUnits) h.sipBaseUnits = h.units - sipAddedUnits;
+          } else if (hasSipAccounting) {
+            h.sipBaseInvested = enteredBaseAmount;
+            h.sipBaseUnits = h.units - sipAddedUnits;
           }
           h.folio = g('f_folio').replace(/\s+/g, ''); if (!h.folio) delete h.folio;
           var mfb = (g('f_mfb') || '').trim(), mfbC = mfb ? (C.canonPlatform(mfb) || mfb) : '';
@@ -2847,6 +2907,7 @@
         while (sheetStack.length) closeTop();
         toast(isNew ? 'Added' : 'Saved');
         render(true);
+        if (type === 'mf' && h.sipActive) processMfSips(true);
         if (type === 'stock' || type === 'mf') refreshAll();
         if (type === 'fd') saveFdDocs(h, scanSt.files).then(function () { notifyDueFds(); });
         if (type === 'fd' && h.renewedFrom) { var oldFd = S.holdings.filter(function (o) { return o.id === h.renewedFrom; })[0]; if (oldFd && isNew) { oldFd.renewedTo = h.id; if (!C.fdInactive(oldFd)) { oldFd.fdStatus = 'renewed'; oldFd.closedDate = h.startDate; } save(); render(true); }
@@ -3913,6 +3974,29 @@
       return { tab: b.getAttribute('data-tab'), label: ($('span', b) || {}).textContent || b.getAttribute('data-tab'), icon: $('svg', b) ? $('svg', b).outerHTML : '' };
     });
   }
+  function navThemeControlHtml() {
+    var mode = menuColorMode(), dark = menuIsDark(mode);
+    var next = dark ? 'light' : 'dark';
+    return '<button type="button" class="nav-theme-control" data-navtheme aria-label="Switch navigation menu to ' + next + '"><span aria-hidden="true">' + (next === 'dark' ? '🌙' : '☀️') + '</span><span>Switch menu to ' + (next === 'dark' ? 'Dark' : 'Light') + '</span></button>';
+  }
+  function menuIsDark(mode) {
+    if (mode === 'dark') return true;
+    if (mode === 'light') return false;
+    if (mode === 'custom') {
+      var hex = menuCustomColor();
+      return (parseInt(hex.slice(1, 3), 16) * 299 + parseInt(hex.slice(3, 5), 16) * 587 + parseInt(hex.slice(5, 7), 16) * 114) / 1000 <= 150;
+    }
+    return document.documentElement.classList.contains('dark');
+  }
+  function refreshNavThemeControls() {
+    $$('[data-navtheme]').forEach(function (b) { var holder = document.createElement('div'); holder.innerHTML = navThemeControlHtml(); b.replaceWith(holder.firstChild); });
+  }
+  function toggleNavTheme() {
+    var dark = menuIsDark(menuColorMode());
+    S.settings.menuColor = dark ? 'light' : 'dark';
+    saveUi(); applyTheme(); writeUiHint(); refreshNavThemeControls();
+    toast(dark ? 'Light navigation menu' : 'Dark navigation menu');
+  }
   function navRouteHtml(route, style) {
     var role = style === 'sheet' ? '' : ' role="menuitem"';
     return '<button type="button"' + role + ' class="nav-route nav-route-' + esc(style) + '" data-navroute="' + esc(route.tab) + '">' + route.icon + '<span>' + esc(route.label) + '</span></button>';
@@ -3920,7 +4004,7 @@
   function openNavSheet() {
     closeDrawer(); closeOverflowMenu(false); closeNavFabMenu();
     openSheet('Navigate', function (body) {
-      body.innerHTML = '<nav aria-label="Main navigation" class="nav-route-list nav-route-sheet">' + navigationRoutes().map(function (r) { return navRouteHtml(r, 'sheet'); }).join('') + '</nav>';
+      body.innerHTML = '<nav aria-label="Main navigation" class="nav-route-list nav-route-sheet">' + navigationRoutes().map(function (r) { return navRouteHtml(r, 'sheet'); }).join('') + '</nav>' + navThemeControlHtml();
       body.onclick = function (e) {
         var b = e.target.closest('[data-navroute]'); if (!b) return;
         var destination = b.getAttribute('data-navroute');
@@ -3934,7 +4018,7 @@
     on = on === undefined ? menu.hidden : !!on;
     if (on) {
       fabOpen(false); closeDrawer(); closeOverflowMenu(false);
-      menu.innerHTML = navigationRoutes().map(function (r) { return navRouteHtml(r, 'fab'); }).join('');
+      menu.innerHTML = navigationRoutes().map(function (r) { return navRouteHtml(r, 'fab'); }).join('') + navThemeControlHtml();
     }
     menu.hidden = !on;
     button.setAttribute('aria-expanded', String(on));
@@ -6218,7 +6302,7 @@
     var ch = fdChain(h); if (ch.length < 2) return '';
     return '<div class="card soft fd-chainbox"><b>↻ Renewal chain</b> <span class="muted small">' + ch.length + ' terms</span>' + ch.map(function (x, i) {
       var f = C.fdValue(x);
-      return '<div class="row between small fd-chain-row' + (x.id === h.id ? ' on' : '') + '"><span>' + (i + 1) + '. ' + esc(fdName(x)) + (f.maturityDate ? ' → ' + C.fmtDate(f.maturityDate) : '') + ' · ' + C.fmtINR(+x.principal || 0, 0) + '</span>' + ((x.renewalDocIds || []).length ? '<button type="button" class="btn sm ghost" data-fdact="viewren" data-fid="' + esc(x.id) + '">View copy</button>' : '') + '</div>';
+      return '<div class="row between small fd-chain-row' + (x.id === h.id ? ' on' : '') + '"><span>' + (i + 1) + '. ' + esc(fdName(x)) + (f.maturityDate ? ' → ' + C.fmtDate(f.maturityDate) : '') + ' · ' + C.fmtINR(+x.principal || 0, 0) + ' · ' + ((+x.rate || 0).toFixed(2)) + '%</span>' + ((x.renewalDocIds || []).length ? '<button type="button" class="btn sm ghost" data-fdact="viewren" data-fid="' + esc(x.id) + '">View copy</button>' : '') + '</div>';
     }).join('') + '</div>';
   }
   function linkRenewalDocs(newId, ids) {
@@ -6664,7 +6748,7 @@
     var button = $('#moreBtn'), menu = $('#overflowMenu');
     if (!button || !menu) return;
     var actions = menu.innerHTML;
-    menu.innerHTML = '<div class="nav-route-list nav-route-overflow">' + navigationRoutes().map(function (r) { return navRouteHtml(r, 'overflow'); }).join('') + '</div><div class="overflow-divider"></div>' + actions;
+    menu.innerHTML = '<div class="nav-route-list nav-route-overflow">' + navigationRoutes().map(function (r) { return navRouteHtml(r, 'overflow'); }).join('') + '</div>' + navThemeControlHtml() + '<div class="overflow-divider"></div>' + actions;
     button.onclick = function () { openOverflowMenu(); };
     menu.onclick = function (e) {
       var route = e.target.closest('[data-navroute]');
@@ -6679,6 +6763,10 @@
       e.preventDefault();
       items[(current + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
     };
+    document.addEventListener('click', function (e) {
+      var themeButton = e.target && e.target.closest && e.target.closest('[data-navtheme]');
+      if (themeButton) { e.preventDefault(); e.stopPropagation(); toggleNavTheme(); return; }
+    });
     document.addEventListener('click', function (e) {
       if (!menu.hidden && !e.target.closest('#overflowMenu') && !e.target.closest('#moreBtn')) closeOverflowMenu(false);
       if (!$('#navFabMenu').hidden && !e.target.closest('#navFabMenu') && !e.target.closest('#navFab')) closeNavFabMenu();
@@ -7319,6 +7407,8 @@
     setupBack();
     setTimeout(notifyDueFds, 2500);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) notifyDueFds(); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) processMfSips(false); });
+    setTimeout(function () { processMfSips(false); }, 3500);
     var du = $('#drawerUpdate'); if (du) du.onclick = function () { if (drawerIsOverlay()) closeDrawer(); if (updateInfo) openUpdateSheet(); else checkForUpdate(true); };
     renderUpdateBadge();
     var lastChk = +(localStorage.getItem('fp_upd_check') || 0);
@@ -7329,6 +7419,7 @@
     setTimeout(function () { resolveStockNames().catch(function () { }); }, 3000);
     setInterval(function () {
       updateHeader();
+      if (Date.now() - sipLastCheckAt >= 3600000) processMfSips(false);
       if (S.settings.autoRefresh && C.isMarketOpen() && !document.hidden) refreshAll();
     }, 60000);
     document.addEventListener('visibilitychange', function () {

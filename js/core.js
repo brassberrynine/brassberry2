@@ -293,7 +293,7 @@
     } else if (h.type === 'mf') {
       m = mfMetrics(h, ctx.navs && ctx.navs[h.schemeCode]);
       name = h.name || (h.schemeCode ? 'Scheme ' + h.schemeCode : (h.msId ? 'Mutual fund ' + h.msId : 'Mutual fund'));
-      sub = (h.folio ? 'Folio ' + h.folio + ' · ' : '') + fmtNum(h.units, 3) + ' units' + (h.sipInstallment ? ' · SIP' : '');
+      sub = (h.folio ? 'Folio ' + h.folio + ' · ' : '') + fmtNum(h.units, 3) + ' units' + (h.sipActive ? ' · SIP · ' + (h.sipFrequency === 'weekly' ? 'weekly' : 'monthly') : (h.sipInstallment ? ' · SIP' : ''));
     } else if (h.type === 'fd') {
       var f = fdValue(h, asOf);
       var fP = pnum(h.principal) || 0;
@@ -448,6 +448,58 @@
       if (day <= targetDay && day > bestDay) { bestDay = day; best = { nav: nav, date: isoDate(d) }; }
     });
     return best;
+  }
+
+  function mfSipDates(schedule, through) {
+    schedule = schedule || {};
+    var start = parseDate(schedule.startDate), end = parseDate(through);
+    var frequency = schedule.frequency || 'monthly', months = +schedule.durationMonths || 0;
+    if (!start || !end || (frequency !== 'weekly' && frequency !== 'monthly') || months < 0 || months > 1200 || Math.floor(months) !== months) return [];
+    var limit = months ? addMonths(start, months) : null, out = [], index = 0, date;
+    while (index < 3000) {
+      date = frequency === 'weekly' ? new Date(start.getTime() + index * 7 * DAY) : addMonths(start, index);
+      if (date > end || (limit && date >= limit)) break;
+      out.push(isoDate(date));
+      index++;
+    }
+    return out;
+  }
+
+  function applyMfSipSchedule(holding, history, through) {
+    if (!holding || holding.type !== 'mf' || !holding.sipActive) return { added: 0, amount: 0, units: 0 };
+    var dates = mfSipDates({ startDate: holding.sipStartDate, frequency: holding.sipFrequency, durationMonths: holding.sipDurationMonths }, through);
+    var amount = +holding.sipAmount;
+    if (!(amount > 0) || !isFinite(amount) || !dates.length) return { added: 0, amount: 0, units: 0 };
+    var entries = Array.isArray(holding.sipContributions) ? holding.sipContributions : [];
+    var existing = Object.create(null);
+    entries.forEach(function (entry) { if (entry && entry.date) existing[entry.date] = 1; });
+    var added = 0, addedAmount = 0, addedUnits = 0;
+    dates.forEach(function (date) {
+      if (existing[date]) return;
+      var nav = parseMfNavOnOrBefore(history, date);
+      if (!nav) return;
+      var today = isoDate(new Date()), todayDate = parseDate(today);
+      if (date === today && todayDate && todayDate.getUTCDay() > 0 && todayDate.getUTCDay() < 6 && nav.date !== date) return;
+      var units = amount / nav.nav;
+      if (!(units > 0) || !isFinite(units)) return;
+      entries.push({ date: date, amount: amount, nav: nav.nav, navDate: nav.date, units: units });
+      existing[date] = 1;
+      added++;
+      addedAmount += amount;
+      addedUnits += units;
+    });
+    if (!isFinite(+holding.sipBaseInvested)) {
+      holding.sipBaseInvested = (+holding.invested || 0) - entries.reduce(function (sum, entry) { return sum + (+entry.amount || 0); }, 0);
+    }
+    if (!isFinite(+holding.sipBaseUnits)) {
+      holding.sipBaseUnits = (+holding.units || 0) - entries.reduce(function (sum, entry) { return sum + (+entry.units || 0); }, 0);
+    }
+    holding.sipContributions = entries;
+    holding.invested = (+holding.sipBaseInvested || 0) + entries.reduce(function (sum, entry) { return sum + (+entry.amount || 0); }, 0);
+    holding.units = (+holding.sipBaseUnits || 0) + entries.reduce(function (sum, entry) { return sum + (+entry.units || 0); }, 0);
+    var duration = +holding.sipDurationMonths || 0, start = parseDate(holding.sipStartDate), end = parseDate(through);
+    if (duration && start && end && end >= addMonths(start, duration) && dates.every(function (date) { return !!existing[date]; })) holding.sipActive = false;
+    return { added: added, amount: addedAmount, units: addedUnits };
   }
 
   function parseAmfiNav(text, codes) {
@@ -1402,7 +1454,7 @@
     yahooSymbol: yahooSymbol, fdValue: fdValue, fdSolveRate: fdSolveRate, fdMaturityDate: fdMaturityDate, fdAmountAt: fdAmountAt,
     stockMetrics: stockMetrics, mfMetrics: mfMetrics, dayMove: dayMove, quoteIsCurrent: quoteIsCurrent, navIsCurrent: navIsCurrent, lastSessionKey: lastSessionKey, navDayKey: navDayKey, otherMetrics: otherMetrics, holdingRow: holdingRow, summarize: summarize, fdInactive: fdInactive,
     sortRows: sortRows, filterRows: filterRows, CLASS_LABEL: CLASS_LABEL, assetClass: assetClass,
-    parseYahooChart: parseYahooChart, parseYahooSearch: parseYahooSearch, parseMfLatest: parseMfLatest, parseMfNavOnOrBefore: parseMfNavOnOrBefore, parseAmfiNav: parseAmfiNav,
+    parseYahooChart: parseYahooChart, parseYahooSearch: parseYahooSearch, parseMfLatest: parseMfLatest, parseMfNavOnOrBefore: parseMfNavOnOrBefore, mfSipDates: mfSipDates, applyMfSipSchedule: applyMfSipSchedule, parseAmfiNav: parseAmfiNav,
     parseRss: parseRss, newsUrl: newsUrl, parseYahooSpark: parseYahooSpark, parseNewsJson: parseNewsJson, groupNewsUrl: groupNewsUrl, matchNewsSymbol: matchNewsSymbol, newsShortName: newsShortName, newsQuery: newsQuery, decodeEntities: decodeEntities,
     detectDelimiter: detectDelimiter, parseCSV: parseCSV, mapHeader: mapHeader, findHeaderRow: findHeaderRow, autoMapping: autoMapping,
     tableToDrafts: tableToDrafts, tableAuto: tableAuto, parsePlainText: parsePlainText, pdfItemsToLines: pdfItemsToLines,

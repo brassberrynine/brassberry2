@@ -1,8 +1,13 @@
-# Dugar MarketView (web app) v2.13.16
+# Dugar MarketView (web app) v2.13.17
 
 **Dugar MarketView** · Dugar Family
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
+
+## New in 2.13.17
+- **Recurring MF SIPs:** choose weekly or monthly installments, an amount and start date, and an optional duration. When the app opens, due installments are added using historical NAV; blank duration continues until SIP is switched off. The initial investment is kept as a separate base.
+- **FD renewal rates:** renewal advice fills the rate for the new FD, the old FD keeps its original rate, and the renewal chain shows each term’s rate.
+- **Navigation theme shortcut:** switch menu colours between Light and Dark directly from navigation.
 
 ## New in 2.13.16
 - **Faster portfolio views:** reuses portfolio summaries during each render and avoids redundant screen rebuilds after refreshes with no new exchange prices.
