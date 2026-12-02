@@ -1,6 +1,10 @@
 {
-  "version": "2.13.14",
+  "version": "2.13.16",
   "notes": [
+    "Dashboard and family views reuse portfolio summaries during a render, avoiding repeated calculations for the same person or folder.",
+    "Avoids rebuilding the full screen after refreshes that produce no new exchange prices.",
+    "Mutual fund SIP installments can calculate units from the entered amount and date using the latest available historical NAV on or before that date.",
+    "Manual mutual-fund unit entry remains available; calculated installments are marked SIP in the holding summary.",
     "Fixes startup: the menu-icon theme helper is now in shared scope, so the app renders and its controls initialize.",
     "Prevents Candlestick Patterns from repeatedly rerendering when there are no saved family stocks.",
     "Stock Analysis, the family candlestick scan and all fundamental sections are grouped under one analysis menu.",
@@ -21,6 +25,20 @@
     "Mutual fund statement PDF: the Folio summary now lists folios person by person in the same order as the scheme table, and schemes without a folio number from different fund houses are no longer merged into one row."
   ],
   "history": [
+    {
+      "version": "2.13.16",
+      "notes": [
+        "Dashboard and family views reuse portfolio summaries during a render, avoiding repeated calculations for the same person or folder.",
+        "Avoids rebuilding the full screen after refreshes that produce no new exchange prices."
+      ]
+    },
+    {
+      "version": "2.13.15",
+      "notes": [
+        "Adds MF SIP installment unit calculation from historical NAV using amount and date.",
+        "Uses the latest available NAV on or before the selected date and keeps manual unit entry available."
+      ]
+    },
     {
       "version": "2.13.14",
       "notes": [

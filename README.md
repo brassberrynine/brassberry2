@@ -1,8 +1,14 @@
-# Dugar MarketView (web app) v2.13.14
+# Dugar MarketView (web app) v2.13.16
 
 **Dugar MarketView** · Dugar Family
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
+
+## New in 2.13.16
+- **Faster portfolio views:** reuses portfolio summaries during each render and avoids redundant screen rebuilds after refreshes with no new exchange prices.
+
+## New in 2.13.15
+- **MF SIP installments:** enter an installment amount and date, then fetch the scheme's historical NAV to calculate units. Non-trading dates use the latest NAV on or before the SIP date; manual unit entry remains available.
 
 ## New in 2.13.14
 - **Startup fix:** corrected the menu-icon theme helper scope that stopped startup before the dashboard and controls initialized.

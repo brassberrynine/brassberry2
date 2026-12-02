@@ -24,8 +24,10 @@
  * 2.13.12: adds menu icon styling choices (current, theme-coloured or distinct colours).
  * 2.13.13: puts Stock Analysis, candlestick scans and all fundamental sections under one analysis menu.
  * 2.13.14: fixes startup theme initialization and avoids candlestick rerendering with no saved stocks.
+ * 2.13.15: calculates MF SIP installment units from historical NAV for the entered amount and date.
+ * 2.13.16: reuses portfolio summaries during each render and avoids redundant post-refresh renders.
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'fp-web-v2.13.14';
+var VERSION = 'fp-web-v2.13.16';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css',

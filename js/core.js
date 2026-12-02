@@ -293,7 +293,7 @@
     } else if (h.type === 'mf') {
       m = mfMetrics(h, ctx.navs && ctx.navs[h.schemeCode]);
       name = h.name || (h.schemeCode ? 'Scheme ' + h.schemeCode : (h.msId ? 'Mutual fund ' + h.msId : 'Mutual fund'));
-      sub = (h.folio ? 'Folio ' + h.folio + ' · ' : '') + fmtNum(h.units, 3) + ' units';
+      sub = (h.folio ? 'Folio ' + h.folio + ' · ' : '') + fmtNum(h.units, 3) + ' units' + (h.sipInstallment ? ' · SIP' : '');
     } else if (h.type === 'fd') {
       var f = fdValue(h, asOf);
       var fP = pnum(h.principal) || 0;
@@ -433,6 +433,21 @@
       prevNav: d[1] ? parseFloat(d[1].nav) : NaN,
       name: j.meta && j.meta.scheme_name, house: j.meta && j.meta.fund_house, category: j.meta && j.meta.scheme_category
     };
+  }
+
+  function parseMfNavOnOrBefore(data, date) {
+    var target = parseDate(date);
+    if (!target || !Array.isArray(data)) return null;
+    var targetDay = Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), target.getUTCDate());
+    var bestDay = -Infinity, best = null;
+    data.forEach(function (row) {
+      if (!row) return;
+      var d = parseDate(row.date), nav = parseFloat(row.nav);
+      if (!d || !(nav > 0) || !isFinite(nav)) return;
+      var day = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+      if (day <= targetDay && day > bestDay) { bestDay = day; best = { nav: nav, date: isoDate(d) }; }
+    });
+    return best;
   }
 
   function parseAmfiNav(text, codes) {
@@ -1387,7 +1402,7 @@
     yahooSymbol: yahooSymbol, fdValue: fdValue, fdSolveRate: fdSolveRate, fdMaturityDate: fdMaturityDate, fdAmountAt: fdAmountAt,
     stockMetrics: stockMetrics, mfMetrics: mfMetrics, dayMove: dayMove, quoteIsCurrent: quoteIsCurrent, navIsCurrent: navIsCurrent, lastSessionKey: lastSessionKey, navDayKey: navDayKey, otherMetrics: otherMetrics, holdingRow: holdingRow, summarize: summarize, fdInactive: fdInactive,
     sortRows: sortRows, filterRows: filterRows, CLASS_LABEL: CLASS_LABEL, assetClass: assetClass,
-    parseYahooChart: parseYahooChart, parseYahooSearch: parseYahooSearch, parseMfLatest: parseMfLatest, parseAmfiNav: parseAmfiNav,
+    parseYahooChart: parseYahooChart, parseYahooSearch: parseYahooSearch, parseMfLatest: parseMfLatest, parseMfNavOnOrBefore: parseMfNavOnOrBefore, parseAmfiNav: parseAmfiNav,
     parseRss: parseRss, newsUrl: newsUrl, parseYahooSpark: parseYahooSpark, parseNewsJson: parseNewsJson, groupNewsUrl: groupNewsUrl, matchNewsSymbol: matchNewsSymbol, newsShortName: newsShortName, newsQuery: newsQuery, decodeEntities: decodeEntities,
     detectDelimiter: detectDelimiter, parseCSV: parseCSV, mapHeader: mapHeader, findHeaderRow: findHeaderRow, autoMapping: autoMapping,
     tableToDrafts: tableToDrafts, tableAuto: tableAuto, parsePlainText: parsePlainText, pdfItemsToLines: pdfItemsToLines,
