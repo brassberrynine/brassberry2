@@ -1,8 +1,11 @@
-# Dugar MarketView (web app) v2.19.8
+# Dugar MarketView (web app) v2.19.9
 
 **Dugar MarketView** · Dugar Family
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
+
+## New in 2.19.9
+- **ISIN-only stocks get prices:** `resolveIsinTickers` (after each refresh) looks up the Yahoo ticker for every stock whose symbol is just an ISIN (NSE first, else BSE), keeps it in `S.isinSym`, and `Core.yahooSymbol` prices the holding through it (`Core.setIsinMap`). Holdings are not rewritten, so statement re-imports still match. Misses are retried after 24 h.
 
 ## New in 2.19.8
 - **Today's change after the close:** `Core.quoteIsCurrent` now counts a stale quote (refresh failed) when it carries the latest session's closing price (quoted at or after 15:25 IST). A stale quote from mid-session still adds nothing.

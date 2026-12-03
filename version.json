@@ -1,10 +1,15 @@
 {
-  "version": "2.19.8",
+  "version": "2.19.9",
   "notes": [
-    "Today's change is back after market close: when a price refresh fails after the close, the last known closing price still counts toward today's change.",
-    "A fresh NSE / BSE price no longer shows as \"old\" when Yahoo Finance could not be reached."
+    "Stocks imported with only an ISIN (no NSE symbol) now get live prices and today's change: the app finds the NSE ticker for each ISIN once and remembers it."
   ],
   "history": [
+    {
+      "version": "2.19.9",
+      "notes": [
+        "Stocks imported with only an ISIN (no NSE symbol) now get live prices and today's change: the app finds the NSE ticker for each ISIN once and remembers it."
+      ]
+    },
     {
       "version": "2.19.8",
       "notes": [

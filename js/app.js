@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.19.8';
+  var APP_VERSION = '2.19.9';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -43,7 +43,7 @@
     S.settings.backMode = 'none';
     C.setCustomBrokers(S.customBrokers || []); C.setExtraHolidays(S.settings && S.settings.extraHolidays);
     if (window.ThemeOpts) ThemeOpts.sanitize(S.settings); // 2.13.0: unknown font / pattern / style values fall back to the theme
-    S.names = S.names || {}; C.setNameMap(S.names);
+    S.names = S.names || {}; C.setNameMap(S.names); S.isinSym = S.isinSym || {}; C.setIsinMap(S.isinSym);
     if (S.settings.breadthView === 'color') S.settings.breadthView = 'table';
     // give every portfolio its own colour (older imports reused an 8-colour palette)
     var usedC = {};
@@ -543,6 +543,7 @@
       else refreshDashboardPriceStatus();
       refreshing = false; $('#btnRefresh').classList.remove('spin');
       resolveStockNames().catch(function () { });
+      resolveIsinTickers().catch(function () { });
       if (opts.force) toast(errs ? ('Updated (' + errs + ' failed' + (WEB ? ', price relay busy – try again in a minute' : '') + ')') : 'Prices updated');
       else if (errs && WEB && !refreshAll._warned) { refreshAll._warned = 1; toast('Some prices could not be loaded (relay busy). Showing last known values.'); }
     });
@@ -564,7 +565,7 @@
     return true;
   }
   function resolveStockNames() {
-    S.names = S.names || {}; C.setNameMap(S.names);
+    S.names = S.names || {}; C.setNameMap(S.names); S.isinSym = S.isinSym || {}; C.setIsinMap(S.isinSym);
     var changed = false, todo = [], seen = {};
     S.holdings.forEach(function (h) {
       if (h.type !== 'stock') return;
@@ -596,6 +597,40 @@
       }).catch(function () { CACHE.nameMiss[key] = Date.now(); });
     }).then(function () { nameJob = null; saveCache(); if (changed) { save(); render(true); } return changed; });
     return nameJob;
+  }
+
+  // 2.19.9: stocks whose symbol is only an ISIN (some broker statements) had no Yahoo price, so they showed
+  // "valued at cost" / no change today. Look up the NSE (else BSE) ticker for each ISIN once and keep it in
+  // S.isinSym; Core.yahooSymbol then prices the holding through that ticker. The holding itself is not changed,
+  // so statement re-imports still match it.
+  var isinJob = null;
+  function resolveIsinTickers() {
+    S.isinSym = S.isinSym || {}; C.setIsinMap(S.isinSym);
+    if (isinJob) return isinJob;
+    CACHE.isinMiss = CACHE.isinMiss || {};
+    var todo = [], seen = {};
+    S.holdings.forEach(function (h) {
+      if (h.type !== 'stock' || C.debtKind(h)) return;
+      var k = C.cleanSymbol(h.symbol || '');
+      if (!C.isIsin(k) || S.isinSym[k] || seen[k]) return;
+      var t = CACHE.isinMiss[k]; if (t && Date.now() - t < 24 * 3600000) return;
+      seen[k] = 1; todo.push(k);
+    });
+    if (!todo.length) return Promise.resolve(0);
+    var found = 0;
+    isinJob = pool(todo.slice(0, 60), 1, function (k) {
+      return yahoo('/v1/finance/search?q=' + encodeURIComponent(k) + '&quotesCount=6&newsCount=0').then(function (t) {
+        var r = C.parseYahooSearch(t).filter(function (x) { return /\.(NS|BO)$/.test(x.yahoo); });
+        var pick = r.filter(function (x) { return /\.NS$/.test(x.yahoo); })[0] || r[0];
+        if (!pick) throw new Error('not found');
+        S.isinSym[k] = String(pick.yahoo).toUpperCase(); found++;
+      }).catch(function () { CACHE.isinMiss[k] = Date.now(); });
+    }).then(function () {
+      isinJob = null; saveCache();
+      if (found) { save(); refreshAll({ force: true }); }
+      return found;
+    }, function () { isinJob = null; return found; });
+    return isinJob;
   }
 
   // ---------------- UI shell ----------------
@@ -8243,7 +8278,7 @@
   function applyRemote(obj, env) {
     try { localStorage.setItem(STATE_KEY + '_pre_sync', JSON.stringify(S)); } catch (e) { }
     var st = obj && obj.state; if (!st || !st.members) throw new Error('The Drive copy has no portfolio data');
-    S = C.migrate(JSON.parse(JSON.stringify(st))); if (window.FdGroup) FdGroup.migrateFds(S); C.setCustomBrokers(S.customBrokers || []); C.setExtraHolidays(S.settings && S.settings.extraHolidays); S.names = S.names || {}; C.setNameMap(S.names);
+    S = C.migrate(JSON.parse(JSON.stringify(st))); if (window.FdGroup) FdGroup.migrateFds(S); C.setCustomBrokers(S.customBrokers || []); C.setExtraHolidays(S.settings && S.settings.extraHolidays); S.names = S.names || {}; C.setNameMap(S.names); S.isinSym = S.isinSym || {}; C.setIsinMap(S.isinSym);
     mfReclassify(null, true); setTimeout(function () { ensureMfCodes(); }, 1500);
     memberFilter = ''; personFilter = ''; clsFilter = '';
     try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (e) { toast('Could not save: device storage is full'); }
