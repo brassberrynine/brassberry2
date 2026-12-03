@@ -27,12 +27,26 @@
  * 2.13.15: calculates MF SIP installment units from historical NAV for the entered amount and date.
  * 2.13.16: reuses portfolio summaries during each render and avoids redundant post-refresh renders.
  * 2.13.17: auto-accrues scheduled MF SIP installments, shows renewal FD rates in the renewal chain, and adds a navigation menu-colour toggle.
+ * 2.14.3: after an update, open windows are reloaded once; cache misses revalidate with the server.
+ * 2.14.4: bull & bear cover opening screen; img/cover-bull-bear.webp precached (the .jpg fallback is cached on first use).
+ * 2.14.5: day change guards (previous NAV from mfapi history, Last session label) and matured FDs kept until marked redeemed.
+ * 2.14.6: Sovereign Gold Bonds and bonds as their own asset classes (screens, forms, detection from demat holdings).
+ * 2.14.8: holdings import reads files by content (xlsx / xls / CSV / UTF-16 text), fuzzy headers; title lower on the cover.
+ * 2.14.7: statement import captures purchase date, identifiers and P&L; realised P&L report; responsive full-screen cover.
+ * 2.14.9: start screen: FACTOR 68 lettering as its own image (img/factor68.*), lettering-free portrait cover, landscape cover for wide screens (all .webp precached).
+ * 2.15.0: ISIN & BSE codes filled from BSE search (Settings › ISIN & BSE codes, auto every 6 h).
+ * 2.16.0: js/commodities.js (gold / silver ₹, NCDEX pepper) precached; NCDEX / IBJA pages stay network-only (cross-origin).
+ * 2.17.0: js/mflist.js + data/mf-schemes.json (every AMFI scheme, ~8.9k) precached for instant offline fund search.
+ * 2.19.3: js/herochart.js (Home hero: real Nifty 50 chart + gold ticker); Yahoo chart requests stay network-only (cross-origin).
+ * 2.19.4: js/datacheck.js (Check accounts: duplicate holdings, stray single-word names, Delete name).
+ * 2.19.5: js/foldtree.js (collapsible folder groups in Holdings); Home hero gold cube replaces the ticker strip.
+ * 2.19.6 (brassberry2): own cache prefix b2-web- (fp-web- was shared with the main app); cached charts and source badges are in app.js.
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'fp-web-v2.13.17';
+var VERSION = 'b2-web-v2.19.6';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
-  'css/app.css',
-  'js/config.js', 'js/mfcodes.js', 'js/core.js', 'js/vault.js', 'js/secure.js', 'js/account.js', 'js/gdrive.js', 'js/sectors.js', 'js/analytics.js', 'js/pdfdocs.js', 'js/net.js', 'js/livedata.js', 'js/charts.js', 'js/fdparse.js', 'js/fdocr.js', 'js/fdgroup.js', 'js/gsearch.js', 'js/stockanalysis.js', 'js/themeopts.js', 'js/app.js',
+  'css/app.css', 'css/themes2.css', 'css/kits-2-18.css', 'js/market.js', 'js/commodities.js', 'js/mflist.js', 'data/mf-schemes.json',
+  'js/config.js', 'js/holidays.js', 'js/mfcodes.js', 'js/core.js', 'js/vault.js', 'js/secure.js', 'js/account.js', 'js/gdrive.js', 'js/sectors.js', 'js/analytics.js', 'js/pdfdocs.js', 'js/net.js', 'js/livedata.js', 'js/charts.js', 'js/fdparse.js', 'js/fdocr.js', 'js/fdgroup.js', 'js/gsearch.js', 'js/stockanalysis.js', 'js/signals.js', 'js/themeopts.js', 'js/herochart.js', 'js/datacheck.js', 'js/foldtree.js', 'js/app.js',
   'css/fonts/poppins-latin-400.woff2', 'css/fonts/poppins-latin-600.woff2', 'css/fonts/poppins-latin-700.woff2',
   'css/fonts/montserrat-latin-500.woff2', 'css/fonts/montserrat-latin-700.woff2', 'css/fonts/montserrat-latin-800.woff2',
   'css/fonts/inter-latin-var.woff2', 'css/fonts/nunito-latin-var.woff2', 'css/fonts/dmsans-latin-var.woff2', 'css/fonts/outfit-latin-var.woff2',
@@ -44,7 +58,7 @@ var SHELL = [
   'lib/xlsx.full.min.js', 'lib/pdf.min.js', 'lib/pdf.worker.min.js',
   'lib/jspdf.umd.min.js', 'lib/jspdf.plugin.autotable.min.js', 'lib/pdf-fonts.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png',
-  'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'img/market-hero.svg'
+  'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'img/market-hero.svg', 'img/cover-bull-bear-2.webp', 'img/cover-bull-bear-wide.webp', 'img/factor68.webp'
 ];
 
 self.addEventListener('install', function (e) {
@@ -55,8 +69,13 @@ self.addEventListener('install', function (e) {
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k.indexOf('fp-web-') === 0 && k !== VERSION; }).map(function (k) { return caches.delete(k); }));
-  }).then(function () { return self.clients.claim(); }));
+    return Promise.all(keys.filter(function (k) { return (k.indexOf('b2-web-') === 0 && k !== VERSION) || k === 'fp-web-v2.13.17'; /* this app's last fp-web- build; never another app's caches */ }).map(function (k) { return caches.delete(k); }));
+  }).then(function () { return self.clients.claim(); }).then(function () {
+    // 2.14.3: open windows still run the old build; reload them once so the new version shows right away
+    return self.clients.matchAll({ type: 'window' }).then(function (cs) {
+      cs.forEach(function (c) { try { if (c.navigate) c.navigate(c.url); } catch (err) { } });
+    });
+  }));
 });
 
 self.addEventListener('fetch', function (e) {
@@ -73,7 +92,7 @@ self.addEventListener('fetch', function (e) {
   }
   e.respondWith(caches.match(req, { cacheName: VERSION, ignoreSearch: true }).then(function (hit) {
     if (hit) return hit;
-    return fetch(req).then(function (res) {
+    return fetch(req, { cache: 'no-cache' }).then(function (res) {
       if (res && res.ok && res.type === 'basic') { var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put(req, copy); }); }
       return res;
     });

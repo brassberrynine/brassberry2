@@ -409,7 +409,7 @@
       if (d.name && normCode(d.name) === code) d.name = '';
       var hit = lookup(code, map);
       if (hit) { if (!d.schemeCode) d.schemeCode = hit.code; if (!d.name || d.name.length < 6) d.name = hit.name; }
-    } else if (isMfIsin(d.isin) && d.type !== 'mf' && (!d.symbol || normCode(d.symbol) === normCode(d.isin))) {
+    } else if (isMfIsin(d.isin) && d.type !== 'mf' && !/\b(etf|bees)\b/i.test(String(d.name || '')) && (!d.symbol || normCode(d.symbol) === normCode(d.isin))) {
       d.type = 'mf';
     }
     return d;
@@ -429,6 +429,8 @@
   function stockIsMf(h, listed) {
     if (!h || h.type !== 'stock' || h.keepStock) return false;
     if (mfCodeOf(h)) return true;
+    // 2.14.1: an ETF / BeES held in demat (INF ISIN, e.g. ICICI Bharat 22 ETF) is an exchange-listed share
+    if (/\b(etf|bees)\b/i.test(String(h.name || '')) && !looksLikeFundName(h.name)) return false;
     var sym = normCode(h.symbol), isListed = listed ? !!listed(h) : false;
     var noTicker = !sym || sym === normCode(h.isin) || isMfIsin(sym) || /\s/.test(String(h.symbol).trim()) || !/^[A-Z0-9&\-]{1,20}$/.test(sym) || looksLikeFundName(h.symbol);
     var fundName = looksLikeFundName(h.name) || looksLikeFundName(h.symbol);
