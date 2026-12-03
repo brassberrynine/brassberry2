@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.19.11';
+  var APP_VERSION = '2.19.12';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -48,6 +48,25 @@
         if (!h.isin) { h.isin = isin; ch = 1; }
         if (h.symbolManual) return;
         if (isIsin(sy) || (/[^A-Z0-9&-]|-EQTY$|-EQ$/.test(sy) && sy !== M[isin])) { h.symbol = M[isin]; h.exchange = 'NSE'; ch = 1; }
+      });
+      if (ch) { try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (e) { } }
+    })();
+    // 2.19.12: fill ISIN + BSE code from the built-in BSE / NSE lists; a stock not on NSE is priced by its BSE code
+    // (Yahoo CODE.BO). Symbols like a BSE ticker or a 6-digit code are resolved too. Typed (manual) symbols are kept.
+    (function () {
+      var ch = 0, isIsin = function (v) { return /^IN[A-Z0-9]{9}\d$/.test(String(v || '').trim().toUpperCase()); };
+      (S.holdings || []).forEach(function (h) {
+        if (h.type !== 'stock') return;
+        var sy = String(h.symbol || '').trim().toUpperCase();
+        var info = C.listedInfo(h.isin) || C.listedInfo(h.bseCode) || C.listedInfo(sy);
+        if (!info) return;
+        if (!isIsin(h.isin)) { h.isin = info.isin; ch = 1; }
+        if (!/^\d{6}$/.test(String(h.bseCode || '')) && info.bseCode) { h.bseCode = info.bseCode; ch = 1; }
+        if (!h.bseSymbol && info.bseTicker) { h.bseSymbol = info.bseTicker; ch = 1; }
+        if (h.symbolManual) return;
+        // NSE: SYMBOL (Yahoo SYMBOL.NS); BSE only: BSE ticker (Yahoo TICKER.BO, e.g. ANDHRAPET.BO), the code stays in h.bseCode
+        var want = info.nse || info.bseTicker || info.bseCode, ex = info.nse ? 'NSE' : 'BSE';
+        if (want && C.yahooSymbol(sy, h.exchange) !== info.yahoo) { h.symbol = want; h.exchange = ex; ch = 1; }
       });
       if (ch) { try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (e) { } }
     })();
@@ -314,6 +333,17 @@
     var sym = encodeURIComponent(exSym(h)), ser = C.isSgb(h) ? 'GB' : (h.nseSeries || 'EQ'); // 2.14.6: SGBs trade in NSE series GB
     return httpGet('https://www.nseindia.com/api/NextApi/apiClient/GetQuoteApi?functionName=getSymbolData&marketType=N&series=' + ser + '&symbol=' + sym).then(function (t) { return C.parseNseQuote(t); })
       .catch(function () { return httpGet('https://www.nseindia.com/api/quote-equity?symbol=' + sym).then(function (t) { return C.parseNseQuote(t); }); });
+  }
+  // 2.19.12: the four codes of a stock: NSE symbol (Yahoo .NS), BSE code (number), BSE symbol (Yahoo .BO), ISIN
+  function stockCodes(h) {
+    var i = C.listedInfo(h.isin) || C.listedInfo(h.bseCode) || C.listedInfo(h.symbol) || {};
+    var sy = C.cleanSymbol(h.symbol || ''), nse = i.nse || ((h.exchange || 'NSE') !== 'BSE' && sy && !/^\d{6}$/.test(sy) && !/^IN[A-Z0-9]{10}$/.test(sy) ? sy : '');
+    var bt = h.bseSymbol || i.bseTicker || ((h.exchange === 'BSE' && sy && !/^\d{6}$/.test(sy)) ? sy : '');
+    return { nse: nse, yNs: nse ? nse + '.NS' : '', bseCode: h.bseCode || i.bseCode || '', bseSym: bt, yBo: bt ? bt + '.BO' : '', isin: h.isin || i.isin || '' };
+  }
+  function stockCodesHtml(h, inline) {
+    var c = stockCodes(h), cell = function (k, v) { return '<div><div class="muted small">' + k + '</div><b>' + esc(v || '—') + '</b></div>'; };
+    return '<div class="' + (inline ? '' : 'card') + '" style="' + (inline ? 'margin:8px 0;padding-top:8px;border-top:1px solid var(--line, rgba(128,128,128,.25))' : '') + '"><div class="muted small" style="margin-bottom:6px">Codes</div><div class="grid2">' + cell('NSE symbol', c.nse) + cell('Yahoo NSE', c.yNs) + cell('BSE code', c.bseCode) + cell('BSE symbol', c.bseSym) + cell('Yahoo BSE', c.yBo) + cell('ISIN', c.isin) + '</div></div>';
   }
   function bseCode(h) {
     CACHE.bse = CACHE.bse || {};
@@ -2975,6 +3005,7 @@
     var isMf = g.type === 'mf', unit = isMf ? 'units' : 'shares', dec = isMf ? 3 : 4;
     var q = g.quote || {};
     var x = '<div class="card gs-head"><div class="muted small">' + (isMf ? 'Scheme ' + esc(g.rep.h.schemeCode || '—') + (g.rep.h.msId ? ' · broker code ' + esc(g.rep.h.msId) : '') : esc(g.label || g.symbol) + ' · ' + esc(g.exchanges.join(' + '))) + (g.isin ? ' · ISIN ' + esc(g.isin) : '') + ' · ' + esc(useScope ? scopeName() : 'Whole family') + '</div>';
+    if (!isMf && g.rep && g.rep.h) x += stockCodesHtml(g.rep.h, true);
     x += '<div class="gs-total"><b>' + C.fmtNum(g.longQty, dec) + '</b> <span>' + unit + (g.shortQty ? ' long' : '') + '</span>';
     if (g.shortQty) x += ' <span class="badge short">SHORT ' + C.fmtNum(g.shortQty, dec) + '</span> <span class="muted small">net ' + C.fmtNum(g.longQty - g.shortQty, dec) + '</span>';
     x += '</div><div class="gs-held"><span class="pdots">' + personDots(g) + '</span>held by ' + holdersText(g) + '</div>';
@@ -3311,7 +3342,7 @@
       if (type === 'stock') {
         x += fld('Search company (NSE/BSE)', inp('f_search', '', 'search', 'placeholder="e.g. Reliance, TCS, HDFC Bank" autocomplete="off"') + '<div id="f_results"></div>');
         x += '<div class="grid2">' + fld('NSE symbol (Yahoo .NS)', inp('f_symbol', h.symbol, 'text', 'autocapitalize="characters" placeholder="RELIANCE"')) + fld('Exchange', '<select id="f_exch"><option' + (h.exchange !== 'BSE' ? ' selected' : '') + '>NSE</option><option' + (h.exchange === 'BSE' ? ' selected' : '') + '>BSE</option></select>') + '</div>';
-        x += '<div class="grid2">' + fld('BSE code (Yahoo .BO)', inp('f_bse', h.bseCode || '', 'text', 'inputmode="numeric" placeholder="500325"')) + fld('ISIN', inp('f_isin2', h.isin || '', 'text', 'autocapitalize="characters" placeholder="INE002A01018"')) + '</div>';
+        x += '<div class="grid2">' + fld('BSE code (number)', inp('f_bse', h.bseCode || '', 'text', 'inputmode="numeric" placeholder="500325"')) + fld('BSE symbol (Yahoo .BO)', inp('f_bsesym', stockCodes(h).bseSym, 'text', 'autocapitalize="characters" placeholder="RELIANCE"')) + '</div><div class="grid2">' + fld('ISIN', inp('f_isin2', h.isin || '', 'text', 'autocapitalize="characters" placeholder="INE002A01018"')) + '</div>';
         x += fld('Company name', inp('f_name', h.name));
         x += fld('Position', '<div class="seg" id="f_pos"><button type="button" data-v="long" class="' + (h.position !== 'short' ? 'on' : '') + '">Long (bought)</button><button type="button" data-v="short" class="short ' + (h.position === 'short' ? 'on' : '') + '">Short (sold)</button></div>');
         x += fld('Listing status', '<select id="f_status">' + [['', 'Auto-detect'], ['listed', 'Listed (always in main list)'], ['unlisted', 'Unlisted'], ['delisted', 'Delisted'], ['suspended', 'Suspended'], ['zero', 'Zero / near-zero value']].map(function (o) { return '<option value="' + o[0] + '"' + ((h.status || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>');
@@ -3408,6 +3439,9 @@
           clearTimeout(lookupT); lookupT = setTimeout(function () { fetchQuote(ys).then(function (q) { saveCache(); if (!g('f_name')) $('#f_name', body).value = q.name || ''; preview(); }).catch(function () { $('#f_prev', body).innerHTML += '<br><span class="loss">Could not find ' + esc(ys) + ' on Yahoo Finance.</span>'; }); }, 200);
         });
         bindSearch(body, function (q) {
+          // 2.19.12: instant search in the built-in BSE / NSE list; Yahoo only when nothing matches there
+          var loc = C.localStockSearch(q, 12);
+          if (loc.length) return Promise.resolve(loc.map(function (x) { return { title: x.name, sub: x.yahoo + (x.bseCode ? ' · BSE ' + x.bseCode : '') + ' · ' + x.isin, data: x }; }));
           return yahoo('/v1/finance/search?q=' + encodeURIComponent(q) + '&quotesCount=12&newsCount=0&lang=en-IN&region=IN').then(function (t) {
             var r = C.parseYahooSearch(t);
             var ind = r.filter(function (x) { return /\.(NS|BO)$/.test(x.yahoo); });
@@ -3415,6 +3449,9 @@
           });
         }, function (x) {
           $('#f_symbol', body).value = x.symbol; $('#f_exch', body).value = /\.BO$/.test(x.yahoo) ? 'BSE' : 'NSE'; $('#f_name', body).value = x.name;
+          if (x.bseCode && $('#f_bse', body)) $('#f_bse', body).value = x.bseCode;
+          if (x.isin && $('#f_isin2', body)) $('#f_isin2', body).value = x.isin;
+          var li = C.listedInfo(x.isin); if (li && $('#f_bsesym', body)) $('#f_bsesym', body).value = li.bseTicker || '';
           fetchQuote(x.yahoo).then(function () { saveCache(); preview(); }).catch(function () { });
           preview();
         });
@@ -3479,7 +3516,7 @@
         if (type === 'stock') {
           var bse2 = String(g('f_bse') || '').trim(), sym2 = C.cleanSymbol(g('f_symbol'));
           if (sym2 !== h.symbol) h.symbolManual = true;
-          h.bseCode = bse2; h.isin = String(g('f_isin2') || '').trim().toUpperCase();
+          h.bseCode = bse2; h.isin = String(g('f_isin2') || '').trim().toUpperCase(); h.bseSymbol = C.cleanSymbol(g('f_bsesym') || '');
           if (!sym2 && /^\d{6}$/.test(bse2)) { sym2 = bse2; }
           h.symbol = sym2; h.exchange = /^\d{6}$/.test(sym2) ? 'BSE' : g('f_exch'); h.name = g('f_name') || h.symbol; h.qty = +g('f_qty'); h.avgPrice = +g('f_avg'); h.buyDate = g('f_date'); h.position = pos; h.status = g('f_status') || '';
           if (!h.symbol || !(h.qty > 0)) return toast('Symbol and quantity are required');

@@ -1,10 +1,19 @@
 {
-  "version": "2.19.11",
+  "version": "2.19.12",
   "notes": [
-    "Stocks imported with an ISIN or a name as their symbol (for example INE002A01018 or TRENT-EQTY) now get their real NSE symbol automatically, so Yahoo finds their price (RELIANCE.NS instead of INE002A01018.NS).",
-    "The stock form has separate fields: NSE symbol (.NS), BSE code (.BO) and ISIN. If only the BSE code is filled, the BSE price is used."
+    "Prices for every share: a stock on NSE is fetched as SYMBOL.NS (e.g. RELIANCE.NS) and a stock listed only on BSE as its BSE symbol .BO (e.g. ANDHRAPET.BO; Yahoo has no data for code.BO such as 500012.BO, so a 6-digit BSE code is turned into its BSE symbol). A built-in BSE list (about 4,600 shares with code, ISIN and name) fills each stock's ISIN and BSE code by itself and fixes symbols that were an ISIN, a BSE ticker or a short name.",
+    "Search company in the stock form is now instant: it looks in the built-in list first (name, NSE symbol, BSE code or ISIN) and only asks Yahoo when nothing matches. Picking a result fills NSE symbol, BSE code and ISIN.",
+    "Every stock now shows its codes together (on its screen and in the stock form): NSE symbol, Yahoo NSE (SYMBOL.NS), BSE code (number, e.g. 500325), BSE symbol, Yahoo BSE (SYMBOL.BO, e.g. RELIANCE.BO) and ISIN."
   ],
   "history": [
+    {
+      "version": "2.19.12",
+      "notes": [
+        "Prices for every share: a stock on NSE is fetched as SYMBOL.NS (e.g. RELIANCE.NS) and a stock listed only on BSE as its BSE symbol .BO (e.g. ANDHRAPET.BO; Yahoo has no data for code.BO such as 500012.BO, so a 6-digit BSE code is turned into its BSE symbol). A built-in BSE list (about 4,600 shares with code, ISIN and name) fills each stock's ISIN and BSE code by itself and fixes symbols that were an ISIN, a BSE ticker or a short name.",
+        "Search company in the stock form is now instant: it looks in the built-in list first (name, NSE symbol, BSE code or ISIN) and only asks Yahoo when nothing matches. Picking a result fills NSE symbol, BSE code and ISIN.",
+        "Every stock now shows its codes together (on its screen and in the stock form): NSE symbol, Yahoo NSE (SYMBOL.NS), BSE code (number, e.g. 500325), BSE symbol, Yahoo BSE (SYMBOL.BO, e.g. RELIANCE.BO) and ISIN."
+      ]
+    },
     {
       "version": "2.19.11",
       "notes": [

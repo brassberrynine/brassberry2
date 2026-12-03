@@ -121,11 +121,61 @@
       var G = typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : {});
       if (G.ISIN_NSE && G.ISIN_NSE[s]) return String(G.ISIN_NSE[s]).toUpperCase() + '.NS';
     }
+    if (/^IN[A-Z0-9]{9}\d$/.test(s)) { var b0 = bseByIsin(s); if (b0 && b0.ticker) return b0.ticker + '.BO'; } // 2.19.12: BSE-only -> TICKER.BO (Yahoo has no CODE.BO)
     if (/\.(NS|BO)$/.test(s) || s.indexOf('^') === 0) return s;
     if (/^(NSE|BSE):/.test(s)) { exchange = s.slice(0, 3); s = s.slice(4); }
     s = s.replace(/-EQ$|-BE$/, '');
-    if (/^\d{6}$/.test(s)) return s + '.BO'; // BSE scrip code
+    if (/^\d{6}$/.test(s)) { var bc = bseIdx().byCode[s]; return (bc && bc.ticker ? bc.ticker : s) + '.BO'; } // BSE scrip code -> Yahoo TICKER.BO (2.19.12)
     return s + ((exchange || 'NSE').toUpperCase() === 'BSE' ? '.BO' : '.NS');
+  }
+
+
+  // ---------- 2.19.12: built-in BSE list (js/bsemap.js) + NSE list (js/isinmap.js) ----------
+  var BSE_IDX = null;
+  function gl() { return typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : {}); }
+  function bseIdx() {
+    if (BSE_IDX) return BSE_IDX;
+    var G = gl(), byIsin = {}, byCode = {}, byTick = {}, all = [];
+    String(G.BSE_LIST || '').split(';').forEach(function (p) {
+      var f = p.split('|'); if (f.length < 4) return;
+      var o = { code: f[0], isin: f[1], ticker: f[2], name: f[3] };
+      byIsin[o.isin] = byIsin[o.isin] || o; byCode[o.code] = o; if (o.ticker) byTick[o.ticker] = byTick[o.ticker] || o; all.push(o);
+    });
+    var nseByIsin = G.ISIN_NSE || {}, nseSym = {};
+    Object.keys(nseByIsin).forEach(function (i) { nseSym[String(nseByIsin[i]).toUpperCase()] = i; });
+    BSE_IDX = { byIsin: byIsin, byCode: byCode, byTick: byTick, all: all, nse: nseByIsin, nseSym: nseSym };
+    return BSE_IDX;
+  }
+  function bseByIsin(isin) { return bseIdx().byIsin[String(isin || '').toUpperCase()] || null; }
+  // Everything the lists know about a stock, from an ISIN, NSE symbol, BSE code or BSE ticker:
+  // { isin, nse, bseCode, name, yahoo } (yahoo = NSE.NS when NSE-listed, else BSECODE.BO), or null
+  function listedInfo(v) {
+    var I = bseIdx(), s = String(v || '').trim().toUpperCase().replace(/\.(NS|BO)$/, '').replace(/^(NSE|BSE):/, '').replace(/-EQ$|-BE$/, '');
+    if (!s) return null;
+    var isin = /^IN[A-Z0-9]{9}\d$/.test(s) ? s : (/^\d{6}$/.test(s) && I.byCode[s] ? I.byCode[s].isin : (I.nseSym[s] || (I.byTick[s] ? I.byTick[s].isin : '')));
+    if (!isin) return null;
+    var b = I.byIsin[isin] || null, n = I.nse[isin] ? String(I.nse[isin]).toUpperCase() : '';
+    if (!b && !n) return null;
+    return { isin: isin, nse: n, bseCode: b ? b.code : '', name: b ? b.name : n, yahoo: n ? n + '.NS' : (b.ticker || b.code) + '.BO', bseTicker: b ? b.ticker : '' };
+  }
+  // instant offline company search over the BSE list (+ NSE symbols): best matches first
+  function localStockSearch(q, max) {
+    var I = bseIdx(), Q = String(q || '').trim().toUpperCase(); if (Q.length < 2) return [];
+    var words = Q.split(/\s+/), res = [];
+    I.all.forEach(function (o) {
+      var n = I.nse[o.isin] ? String(I.nse[o.isin]).toUpperCase() : '', nm = o.name.toUpperCase(), sc = 0;
+      if (n === Q || o.ticker === Q || o.code === Q || o.isin === Q) sc = 100;
+      else if (n.indexOf(Q) === 0 || o.ticker.indexOf(Q) === 0) sc = 60;
+      else if (nm.indexOf(Q) === 0) sc = 50;
+      else if (words.every(function (w) { return nm.indexOf(w) >= 0 || n.indexOf(w) >= 0; })) sc = 30;
+      if (!sc) return;
+      if (n) sc += 5;
+      res.push({ sc: sc, o: o, n: n });
+    });
+    res.sort(function (a, b) { return b.sc - a.sc || a.o.name.length - b.o.name.length; });
+    return res.slice(0, max || 12).map(function (r) {
+      return { symbol: r.n || r.o.ticker || r.o.code, yahoo: r.n ? r.n + '.NS' : (r.o.ticker || r.o.code) + '.BO', name: r.o.name, exchange: r.n ? 'NSE' : 'BSE', isin: r.o.isin, bseCode: r.o.code };
+    });
   }
 
   // ---------- FD ----------
@@ -2259,7 +2309,7 @@
     uid: uid, viewClass: viewClass, emptyState: emptyState, validateBackup: validateBackup, migrate: migrate, STATE_VERSION: STATE_VERSION, suggestOrganise: suggestOrganise, orgBase: orgBase, brokerCanon: brokerCanon, sameSource: sameSource,
     detectSource: detectSource, brokerLabels: brokerLabels, setCustomBrokers: setCustomBrokers, brokerKind: brokerKind, sheetMeta: sheetMeta, textMeta: textMeta, parseHoldingReport: parseHoldingReport, parseClientHoldingReport: parseClientHoldingReport, pickByPrice: pickByPrice, looksLikeClientHoldingReport: looksLikeClientHoldingReport, parseDematStatement: parseDematStatement, looksLikeHoldingStatement: looksLikeHoldingStatement, isinCheck: isinCheck, cleanSecName: cleanSecName, personNameGuess: personNameGuess, folderKindGuess: folderKindGuess, folderBrokerGuess: folderBrokerGuess,
     ENTITIES: ENTITIES, entityGuess: entityGuess, personKey: personKey, holdingKey: holdingKey, mergeDrafts: mergeDrafts, snapshotDiff: snapshotDiff,
-    parseNseQuote: parseNseQuote, parseBseHeader: parseBseHeader, parseBseSearch: parseBseSearch, parseBseSearchFull: parseBseSearchFull, needsCodes: needsCodes, parseIstStamp: parseIstStamp,
+    parseNseQuote: parseNseQuote, parseBseHeader: parseBseHeader, parseBseSearch: parseBseSearch, listedInfo: listedInfo, localStockSearch: localStockSearch, parseBseSearchFull: parseBseSearchFull, needsCodes: needsCodes, parseIstStamp: parseIstStamp,
     isIsin: isIsin, setIsinMap: setIsinMap, isCodeLike: isCodeLike, knownName: knownName, stockName: stockName, stockLabel: stockLabel, needsName: needsName, setNameMap: setNameMap, KNOWN_NAMES: KNOWN_NAMES,
     capOf: capOf, CAP_LARGE_LIST: CAP_LARGE.split(/\s+/).filter(Boolean), CAP_LABEL: CAP_LABEL, CAP_ORDER: CAP_ORDER, CAP_COLOR: CAP_COLOR, setMfMap: setMfMap, normFolio: normFolio,
     parseDemat: parseDemat, dematFields: dematFields, fmtDemat: fmtDemat, dematFromText: dematFromText, dematMeta: dematMeta, migrateDemat: migrateDemat,
