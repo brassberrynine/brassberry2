@@ -1,8 +1,12 @@
-# Dugar MarketView (web app) v2.19.7
+# Dugar MarketView (web app) v2.19.8
 
 **Dugar MarketView** · Dugar Family
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
+
+## New in 2.19.8
+- **Today's change after the close:** `Core.quoteIsCurrent` now counts a stale quote (refresh failed) when it carries the latest session's closing price (quoted at or after 15:25 IST). A stale quote from mid-session still adds nothing.
+- `fetchQuotesWeb` no longer marks a quote stale when NSE / BSE priced it in the last 30 minutes.
 
 ## New in 2.19.6
 - **Charts show at once, then refresh.** The stock chart (`loadChart` in `stockDetailInto`) draws the last copy kept on the device (`CACHE.charts`, key `symbol|range`, newest 24 kept) and fetches fresh data behind it; a fresh copy (intraday: the quote refresh time, longer ranges: 6 h) is not fetched again. Fund NAV history and Stock Analysis keep the last result for the session and show it straight away.

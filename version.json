@@ -1,11 +1,17 @@
 {
-  "version": "2.19.7",
+  "version": "2.19.8",
   "notes": [
-    "Pulling down on any screen now refreshes prices and keeps you on that same screen. Before, on screens like Stocks or Mutual funds the browser reloaded the whole app and you landed back on Home.",
-    "If the app does reload (for example after an update), it reopens the screen you were on instead of Home.",
-    "About (Menu › About) now shows what's new in this version, with earlier updates under \"Earlier updates\"."
+    "Today's change is back after market close: when a price refresh fails after the close, the last known closing price still counts toward today's change.",
+    "A fresh NSE / BSE price no longer shows as \"old\" when Yahoo Finance could not be reached."
   ],
   "history": [
+    {
+      "version": "2.19.8",
+      "notes": [
+        "Today's change is back after market close: when a price refresh fails after the close, the last known closing price still counts toward today's change.",
+        "A fresh NSE / BSE price no longer shows as \"old\" when Yahoo Finance could not be reached."
+      ]
+    },
     {
       "version": "2.19.7",
       "date": "2026-12-03",

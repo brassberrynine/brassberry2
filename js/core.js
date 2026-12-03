@@ -203,10 +203,15 @@
     return prevWeekdayKey(key);
   }
   function quoteIsCurrent(q, now) {
-    if (!q || q.stale) return false;
+    if (!q) return false;
     var t = realNum(+q.time) || realNum(+q.ts);
     if (!(t > 0)) return false;
-    return istDayKey(t) >= lastSessionKey(now);
+    var k = istDayKey(t), last = lastSessionKey(now);
+    if (k < last) return false;
+    if (!q.stale) return true;
+    // 2.19.8: a quote the latest refresh could not update still counts once it carries the session's closing price
+    // (quoted at or after 15:25 IST on the latest session): after the close that price is final, so today's change is real.
+    var m = new Date(t + 5.5 * 3600000); return k > last || m.getUTCHours() * 60 + m.getUTCMinutes() >= 925;
   }
   // NAV dates: mfapi "30-11-2026", AMFI "30-Nov-2026"
   var MON3 = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };

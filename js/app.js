@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.19.7';
+  var APP_VERSION = '2.19.8';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -199,7 +199,9 @@
         return fetchQuote(s).then(function () { got[s] = 1; delete CACHE.quotes[s].stale; tick(); }, function () { errs++; });
       }).then(function () {
         var still = syms.filter(function (s) { return !got[s]; });
-        still.forEach(function (s) { if (CACHE.quotes[s]) CACHE.quotes[s].stale = true; });
+        // 2.19.8: a quote NSE / BSE gave in the last 30 minutes is fresh, even when Yahoo failed for it
+        still.forEach(function (s) { var cq = CACHE.quotes[s]; if (cq && !((cq.src === 'nse' || cq.src === 'bse') && Date.now() - (+cq.ts || 0) < 30 * 60000)) cq.stale = true; });
+        still = still.filter(function (s) { return CACHE.quotes[s] && CACHE.quotes[s].stale || !CACHE.quotes[s]; });
         CACHE.quoteStatus = { t: Date.now(), total: syms.length, ok: syms.length - still.length, failed: still };
         quoteProgress = null;
         return still.length;
