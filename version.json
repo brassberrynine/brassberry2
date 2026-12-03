@@ -1,9 +1,21 @@
 {
-  "version": "2.19.18",
+  "version": "2.20.0",
   "notes": [
-    "FD principal missing: it is now worked out from the maturity amount and the rate and filled into the Principal box straight away (marked as worked out, edit it if your receipt shows another figure). FDs already saved without a principal are calculated the same way in the list, totals and net worth."
+    "New Signals page (📐, in the menu, the More sheet, search and the side panel): Chart patterns and One-day strategies moved out of Reports; old Reports links and side-panel pins open it.",
+    "Faster scans: only the tab you pick is scanned (Nifty 100 no longer waits on every held stock), 4 chart batches at a time, results appear as each batch lands, and each stock's daily candles are kept on the device for the day, so a rescan the same day is almost instant. Nifty 100 tab: about 8 s instead of about 80 s on the public relay.",
+    "Mutual fund star rating: every fund gets ½ to 5 stars against its SEBI category peers (same plan, Growth option) on 1y / 3y / 5y return, rolling 1-year return and worst fall, with a one-line reason. 'Switch?' at 1½ stars or less. No stars when peers cannot load.",
+    "💡 Suggestions (only when you press it): stock trend check (50 / 200-day averages, 52-week position, patterns) as Hold / Watch / Review, and better-rated funds in the same category for funds at 2 stars or less. Rule-based, not investment advice."
   ],
   "history": [
+    {
+      "version": "2.20.0",
+      "notes": [
+        "New Signals page (📐, in the menu, the More sheet, search and the side panel): Chart patterns and One-day strategies moved out of Reports; old Reports links and side-panel pins open it.",
+        "Faster scans: only the tab you pick is scanned (Nifty 100 no longer waits on every held stock), 4 chart batches at a time, results appear as each batch lands, and each stock's daily candles are kept on the device for the day, so a rescan the same day is almost instant. Nifty 100 tab: about 8 s instead of about 80 s on the public relay.",
+        "Mutual fund star rating: every fund gets ½ to 5 stars against its SEBI category peers (same plan, Growth option) on 1y / 3y / 5y return, rolling 1-year return and worst fall, with a one-line reason. 'Switch?' at 1½ stars or less. No stars when peers cannot load.",
+        "💡 Suggestions (only when you press it): stock trend check (50 / 200-day averages, 52-week position, patterns) as Hold / Watch / Review, and better-rated funds in the same category for funds at 2 stars or less. Rule-based, not investment advice."
+      ]
+    },
     {
       "version": "2.19.18",
       "notes": [

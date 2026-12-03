@@ -255,6 +255,45 @@
     return { a: a, b: b, c: c0, r2: ssT ? 1 - ssE / ssT : 0 };
   }
 
+
+  // ---------- 2.20.0: bar cache helpers + trend summary (Suggestions) ----------
+  function cloneBars(b) { if (!b) return null; var o = { ohlc: b.ohlc }; ['t', 'o', 'h', 'l', 'c', 'v', 'real'].forEach(function (k) { o[k] = (b[k] || []).slice(); }); return o; }
+  function lastDay(b) { return b && b.t && b.t.length && b.t[b.t.length - 1] ? istDay(b.t[b.t.length - 1]) : ''; }
+  // can a scan use cached bars (fetched today) instead of the network?
+  // o: { fetchedDay, today, session, live, force, age, fetchedTs, quoteTs, needAfter }
+  // - the bars must be from today's fetch and hold the latest session's candle
+  // - market open (live): today's candle must come from a quote in the last 10 min (held stocks: the price refresh
+  //   logs it) or bars fetched in the last 30 min; a Rescan (force) never takes the 30-min-old bars
+  // - after the close (needAfter = 3:35 pm IST): only bars or a quote from after the close count (the formed candle)
+  function cacheUsable(b, o) {
+    if (!b || !o || !o.fetchedDay || o.fetchedDay !== o.today) return false;
+    var ld = lastDay(b), now = o.now || Date.now();
+    if (!ld || ld < o.session) return false;
+    if (o.live) return (o.quoteTs > 0 && now - o.quoteTs < 10 * 60000) || (!o.force && o.age < 30 * 60000);
+    if (o.needAfter) return o.fetchedTs >= o.needAfter || o.quoteTs >= o.needAfter;
+    return true;
+  }
+  function advice(b) {
+    if (!b || b.c.length < 60) return null;
+    var c = b.c, i = c.length - 1, last = c[i];
+    var d50 = sma(c, 50, i), d200 = sma(c, 200, i), n52 = Math.min(c.length, 250);
+    var hi = maxOf(b.h, i - n52 + 1, i), lo = minOf(b.l, i - n52 + 1, i), pos = hi > lo ? (last - lo) / (hi - lo) : NaN;
+    var pats = patterns(b), strs = strategies(b), pts = [], bull = 0, bear = 0, hardBear = 0, bearName = '';
+    pats.concat(strs).forEach(function (h) { if (h.bias === 'bull') bull++; else if (h.bias === 'bear') { bear++; if (!h.stage || h.stage !== 'forming') { hardBear++; bearName = bearName || h.name || h.label; } } }); // a setup, or a pattern that has broken down
+    var up = fin(d200) && last > d200 && d50 > d200, down = fin(d200) && last < d200 && d50 < d200;
+    if (fin(d200)) pts.push((last >= d200 ? 'Above' : 'Below') + ' 200-day average ' + d200.toFixed(1) + ' (' + ((last / d200 - 1) * 100 >= 0 ? '+' : '') + ((last / d200 - 1) * 100).toFixed(1) + '%)');
+    else pts.push('Less than 200 days of data: no 200-day average');
+    if (fin(d50)) pts.push('50-day average ' + d50.toFixed(1) + (fin(d200) ? (d50 > d200 ? ' above' : ' below') + ' the 200-day' : ''));
+    if (fin(pos)) pts.push('52-week range ' + lo.toFixed(1) + ' – ' + hi.toFixed(1) + ' · at ' + Math.round(pos * 100) + '% of it');
+    pats.forEach(function (p) { pts.push('Pattern: ' + p.name + ' (' + p.stage + ')'); });
+    strs.forEach(function (s) { pts.push('Setup: ' + s.label); });
+    var verdict, why;
+    if ((down && (bear > 0 || pos < 0.35)) || (fin(d200) && last < d200 * 0.9) || (hardBear > 0 && bull === 0 && !up)) { verdict = 'Review'; why = down ? 'downtrend (below falling averages)' : (fin(d200) && last < d200 * 0.9 ? 'more than 10% below the 200-day average' : 'bearish signal: ' + bearName); }
+    else if (up && bear === 0) { verdict = 'Hold'; why = 'uptrend (above rising averages)'; }
+    else { verdict = 'Watch'; why = up ? 'uptrend with a bearish signal' : (down ? 'downtrend, no fresh breakdown' : 'no clear trend'); }
+    return { verdict: verdict, why: why, points: pts, d50: d50, d200: d200, pos52: pos, hi52: hi, lo52: lo, price: last, bull: bull, bear: bear };
+  }
+
   // ---------- FII / DII ----------
   function parseFiiDii(text) {
     var j = typeof text === 'string' ? JSON.parse(text) : text;
@@ -292,6 +331,6 @@
     return out;
   }
 
-  var api = { bars: bars, mergeCandles: mergeCandles, lastCandle: lastCandle, istDay: istDay, strategies: strategies, patterns: patterns, STRATS: STRATS, PATTERNS: PATTERNS, parseFiiDii: parseFiiDii, parseParticipantOI: parseParticipantOI, _ema: emaArr, _rsi: rsiArr };
+  var api = { bars: bars, mergeCandles: mergeCandles, lastCandle: lastCandle, istDay: istDay, strategies: strategies, patterns: patterns, cloneBars: cloneBars, lastDay: lastDay, cacheUsable: cacheUsable, advice: advice, STRATS: STRATS, PATTERNS: PATTERNS, parseFiiDii: parseFiiDii, parseParticipantOI: parseParticipantOI, _ema: emaArr, _rsi: rsiArr };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Signals = api;
 })(typeof window !== 'undefined' ? window : this);

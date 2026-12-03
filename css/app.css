@@ -2819,3 +2819,21 @@ html[data-theme="access"] .fold-chev { transition: none; border: 2px solid curre
 html.dark .fd-card.fd-renew { background: color-mix(in srgb, var(--card2) 90%, #fff) !important; }
 .fd-pair-arrow { text-align: center; padding: 2px 0; background: color-mix(in srgb, var(--card2) 95%, #000); }
 .fd-renewinfo { margin: 6px 0; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--accent, #0a7) 12%, transparent); }
+
+/* 2.20.0: MF star rating (half stars), Suggestions, Signals page */
+.mf-stars { display: inline-flex; gap: 1px; vertical-align: middle; font-size: 17px; line-height: 1; letter-spacing: 0; white-space: nowrap; }
+.mf-stars.sm { font-size: 12.5px; margin-left: 4px; }
+.mf-stars .st { font-style: normal; color: #f2a900; }
+.mf-stars .st.e { color: var(--line); }
+html.dark .mf-stars .st.e { color: rgba(255, 255, 255, .22); }
+.mf-stars .st.h { color: transparent; background: linear-gradient(90deg, #f2a900 50%, var(--line) 50%); -webkit-background-clip: text; background-clip: text; }
+html.dark .mf-stars .st.h { background: linear-gradient(90deg, #f2a900 50%, rgba(255, 255, 255, .22) 50%); -webkit-background-clip: text; background-clip: text; }
+.mf-switch { font-size: 10.5px; margin-left: 4px; vertical-align: middle; }
+.mf-alt, .mf-sug-one { padding: 8px 0; border-top: 1px solid var(--line); }
+.mf-alt small, .mf-sug-one > small { display: block; }
+.mf-alt small { color: var(--muted); }
+.sug-pts { margin: 8px 0; padding-left: 18px; font-size: 13px; }
+.sug-pts li { margin: 2px 0; }
+.sig-top .row.gap .btn { white-space: nowrap; }
+.li-stars { white-space: nowrap; overflow: visible; }
+.li-stars .mf-stars.sm { margin-left: 0; }

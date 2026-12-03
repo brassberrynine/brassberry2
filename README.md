@@ -4,6 +4,14 @@
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
 
+## New in 2.20.0
+
+- New Signals page (📐, in the menu, the More sheet, search and the side panel): Chart patterns and One-day strategies moved out of Reports; old Reports links and side-panel pins open it.
+- Faster scans: only the tab you pick is scanned (Nifty 100 no longer waits on every held stock), 4 chart batches at a time, results appear as each batch lands, and each stock's daily candles are kept on the device for the day, so a rescan the same day is almost instant. Nifty 100 tab: about 8 s instead of about 80 s on the public relay.
+- Mutual fund star rating: every fund gets ½ to 5 stars against its SEBI category peers (same plan, Growth option) on 1y / 3y / 5y return, rolling 1-year return and worst fall, with a one-line reason. 'Switch?' at 1½ stars or less. No stars when peers cannot load.
+- 💡 Suggestions (only when you press it): stock trend check (50 / 200-day averages, 52-week position, patterns) as Hold / Watch / Review, and better-rated funds in the same category for funds at 2 stars or less. Rule-based, not investment advice.
+- How the stars are worked out: `js/mfrating.js` ranks the fund against up to 15 peers of its category (from `data/mf-cats.json`, built by `tools/build_mf_cats.py` from AMFI NAVAll) using mfapi.in NAVs of the last ~5 years; weights 1y 20%, 3y 35%, 5y 20%, median rolling 1-year 15%, 3-year max drawdown 10% (missing measures re-weighted). The percentile maps to stars in half steps (top decile 5, bottom decile ½). An IDCW holding is rated on its Growth option. Own funds re-rated daily, peer measures kept 3 days.
+
 ## New in 2.19.18
 - Principal auto-derived from maturity amount + rate (form fills it; Core.fdValue returns principalDerived/principal; holdingRow uses it).
 
