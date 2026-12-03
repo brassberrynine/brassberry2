@@ -1,10 +1,19 @@
 {
-  "version": "2.19.14",
+  "version": "2.19.15",
   "notes": [
-    "Broker statement names are read better: endings like -EQ, EQUITY, EQ RE.1, RS 2/-, 10/- and (FV are ignored, and short names that are really symbols (BPCL EQUITY, ONGC-EQ-RS.5/-, MRPL-EQUITY) are found too. Checked against the family's Mehta holdings: with ISIN 160 of 190 match (the other 30 are delisted / suspended and not listed on BSE today); by name alone 145 match, all to the same company as their ISIN.",
-    "A cut-off name is only matched when one company clearly fits (e.g. HINDUSTAN CO is left alone, it could be Hindustan Copper or Hindustan Construction)."
+    "FD scan: Union Bank 'Fixed Deposit Details' PDFs (light-blue table) fill again: maturity amount, tenure, maturity date, interest rate, start date and the principal (calculated). The scanner now also reads the page with dark text only, which the tinted table needs.",
+    "FD scan: the holder is the depositor's name, not the branch name (GUWAHATI MAIN); 'Branch Name' / 'Nominee Name' are no longer taken as the holder.",
+    "data/stock-codes.csv: every listed stock with Name, NSE symbol, Yahoo NSE (.NS), BSE code, BSE symbol, Yahoo BSE (.BO) and ISIN (4,768 rows, NSE + BSE lists of 2026-12-03)."
   ],
   "history": [
+    {
+      "version": "2.19.15",
+      "notes": [
+        "FD scan: Union Bank 'Fixed Deposit Details' PDFs (light-blue table) fill again: maturity amount, tenure, maturity date, interest rate, start date and the principal (calculated). The scanner now also reads the page with dark text only, which the tinted table needs.",
+        "FD scan: the holder is the depositor's name, not the branch name (GUWAHATI MAIN); 'Branch Name' / 'Nominee Name' are no longer taken as the holder.",
+        "data/stock-codes.csv: every listed stock with Name, NSE symbol, Yahoo NSE (.NS), BSE code, BSE symbol, Yahoo BSE (.BO) and ISIN (4,768 rows, NSE + BSE lists of 2026-12-03)."
+      ]
+    },
     {
       "version": "2.19.14",
       "notes": [

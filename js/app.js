@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.19.14';
+  var APP_VERSION = '2.19.15';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -5761,6 +5761,15 @@
       if (FO.fieldScore(parseFdText(all)) >= 5) return all;
       // still thin: thresholded full page, then sparse text (cells anywhere on the page)
       onStatus('Reading the page again…');
+      // 2.19.15: dark text only (thr 80) – tables with tinted label cells (Union Bank 'Fixed Deposit Details')
+      // are skipped by the scanner after the contrast stretch turns the tint grey
+      var pd = new Uint8ClampedArray(orig); FO.prep(pd, W, H, { mode: 'binary', thr: 80 });
+      return ocrRead(dataToCanvas(pd, W, H), 3).then(function (d0) {
+        all += '\n' + (d0.text || '');
+        if (FO.fieldScore(parseFdText(all)) >= 6) return all;
+        return more();
+      }, more);
+      function more() {
       var p2 = new Uint8ClampedArray(orig); FO.prep(p2, W, H, { mode: 'binary', thr: 215 });
       var pc = dataToCanvas(p2, W, H);
       return ocrRead(pc, 3).then(function (d5) {
@@ -5768,6 +5777,7 @@
         if (FO.fieldScore(parseFdText(all)) >= 5) return all;
         return ocrRead(pc, 11).then(function (d6) { return all + '\n' + (d6.text || ''); });
       }).catch(function () { return all; });
+      }
     });
   }
   // FD receipt file -> text: PDF text layer first (OCR of the rendered pages only when it has too little),

@@ -156,8 +156,11 @@
     return best;
   }
   function holderOf(s) {
-    var re = /(name\s*of\s*(?:the\s*)?(?:depositor|holder|customer|applicant|investor)s?|depositor'?s?\s*name|customer\s*name\s*(?:\/\s*s|\(s\)|s)?|account\s*holder(?:'?s)?(?:\s*name)?|first\s*holder|\bname)\b[ \t]*[:\-]?[ \t]*(?:\d\s*[).]\s*)?[\/|]?[ \t]*([A-Za-z][A-Za-z .!]{2,45})/i;
-    var m = re.exec(s); if (!m) return '';
+    var re = /(name\s*of\s*(?:the\s*)?(?:depositor|holder|customer|applicant|investor)s?|depositor'?s?\s*name|customer\s*name\s*(?:\/\s*s|\(s\)|s)?|account\s*holder(?:'?s)?(?:\s*name)?|first\s*holder|(?<!(?:branch|nominee|bank|father'?s?|mother'?s?|spouse|scheme|product)\s{0,3})\bname)\b[ \t]*[:\-]?[ \t]*(?:\d\s*[).]\s*)?[\/|]?[ \t]*([A-Za-z][A-Za-z .!]{2,45})/i;
+    var m = re.exec(s);
+    // label column read apart from the values (Union Bank 'FIXED DEPOSIT DETAILS'): first ': NAME ... Mobile No' line
+    if (!m) { var c = /^[ \t]*[:;][ \t]*([A-Z][A-Z .]{3,45}?)[ \t]+(?:mobile|nominee|customer|cif|branch)\b/im.exec(s); if (c) m = [c[0], '', c[1]]; }
+    if (!m) return '';
     var n = m[2].replace(/\s+\d\s*\).*$/, '').replace(/\s{2,}.*$/, '').replace(/\b(mode|cif|scheme|mobile|address|nominee|branch|joint|relation|pan|date|dob|age|customer|id|no)\b.*$/i, '').replace(/!/g, 'I').trim();
     return n.split(' ').length >= 2 || n.length >= 4 ? n : '';
   }

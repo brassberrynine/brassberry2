@@ -128,3 +128,13 @@ check('maturity instruction wordings (2.8.3)', function () {
 });
 console.log(fails ? fails + ' check(s) failed' : 'all checks passed');
 process.exit(fails ? 1 : 0);
+// 2.19.15: Union Bank 'FIXED DEPOSIT DETAILS' with label column read apart from the values
+(function () {
+  var P = require('../js/fdparse.js');
+  var t = "FIXED DEPOSIT DETAILS\n: INDRA DEVI DUGAR Mobile No : 919435541212\n: CO VIMAL SINGH Nominee Name : RAJIV DUGAR\n: Branch Name : GUWAHATI MAIN\n: 781001 FD Account No : 300103030069291\nINR 1085320.00\n456 Days\n07 May 2026\n7.8 %P.A\n05 Feb 2025\nMaturity Amount\nTenure\nMaturity Date\nInterest Rate\nStart Date";
+  var r = P.parseFdText(t);
+  require('assert').strictEqual(r.holder, 'INDRA DEVI DUGAR');
+  require('assert').strictEqual(r.rate, 7.8);
+  require('assert').strictEqual(r.maturityAmount, 1085320);
+  console.log('union bank details ok');
+})();

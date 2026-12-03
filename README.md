@@ -1,8 +1,12 @@
-# Dugar MarketView (web app) v2.19.14
+# Dugar MarketView (web app) v2.19.15
 
 **Dugar MarketView** · Dugar Family
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
+
+## New in 2.19.15
+- FD OCR: extra binary (thr 80) pass for tinted tables; holder regex skips Branch/Nominee Name; `:` NAME ... Mobile No fallback.
+- `data/stock-codes.csv`: merged NSE + BSE code list (Name, NSE symbol, .NS, BSE code, BSE symbol, .BO, ISIN).
 
 ## New in 2.19.14
 - `listedByName` strips broker suffixes (-EQ, EQUITY, RE.1, RS 2/-, (FV), tries the cleaned text as a symbol, and accepts a shortest-name match only between exactly two candidates.
