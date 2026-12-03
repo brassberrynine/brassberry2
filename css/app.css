@@ -10,7 +10,8 @@ html.dark {
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--font, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif); font-size: 15px; }
-body { overscroll-behavior-y: contain; }
+html, body { overscroll-behavior-y: contain; } /* 2.19.7: the browser's own pull-to-refresh no longer reloads the app */
+.about-new h3 { margin: 12px 0 6px; } .about-new h4 { margin: 10px 0 4px; } .about-notes { margin: 0 0 8px; padding-left: 18px; } .about-notes li { margin: 4px 0; line-height: 1.4; } .about-older summary { cursor: pointer; font-weight: 600; margin: 6px 0; }
 button { font: inherit; color: inherit; }
 input, select, textarea { font: inherit; color: var(--text); }
 .tb-left { display: flex; flex-direction: column; min-width: 0; }

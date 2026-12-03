@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.19.6';
+  var APP_VERSION = '2.19.7';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -962,6 +962,7 @@
     if (!fromBack && t !== tab) { tabHist.push(tab); if (tabHist.length > 30) tabHist.shift(); }
     if (t === 'dashboard') tabHist = [];
     tab = t;
+    try { sessionStorage.setItem('b2_tab', t); } catch (e) { } // 2.19.7: a reload comes back to this screen
     $$('#tabbar button').forEach(function (b) { var on = b.getAttribute('data-tab') === t; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     var main = $('#main'); main.classList.remove('fade-in'); void main.offsetWidth; main.classList.add('fade-in');
     syncBottomNav();
@@ -4331,6 +4332,20 @@
   function openAbout() {
     openSheet('About', function (body) {
       setTimeout(function () { var hb = document.createElement('button'); hb.className = 'btn block mt'; hb.type = 'button'; hb.textContent = updateInfo ? '⬇ Update to ' + updateInfo.version : '🔄 Check for updates'; hb.onclick = function () { closeTop(); if (updateInfo) openUpdateSheet(); else checkForUpdate(true); }; body.appendChild(hb); }, 0);
+      // 2.19.7: What's new (this version) and earlier updates, read from version.json
+      setTimeout(function () {
+        var wn = document.createElement('div'); wn.className = 'about-new'; body.insertBefore(wn, body.children[1] || null);
+        wn.innerHTML = '<p class="hint">Loading what\u2019s new\u2026</p>';
+        fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (v) {
+          var list = [{ version: v.version, notes: v.notes || [] }].concat((v.history || []).filter(function (h) { return h.version !== v.version; }));
+          var cur = list.filter(function (h) { return h.version === APP_VERSION; })[0] || list[0];
+          var ul = function (n) { return '<ul class="about-notes">' + (n || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; };
+          var x = '<h3>What\u2019s new in ' + esc(cur.version) + '</h3>' + ul(cur.notes);
+          var older = list.filter(function (h) { return h !== cur; }).slice(0, 6);
+          if (older.length) x += '<details class="about-older"><summary>Earlier updates</summary>' + older.map(function (h) { return '<h4>' + esc(h.version) + '</h4>' + ul(h.notes); }).join('') + '</details>';
+          wn.innerHTML = x;
+        }).catch(function () { wn.innerHTML = '<p class="hint">What\u2019s new could not be loaded (offline?).</p>'; });
+      }, 0);
       body.innerHTML = '<div class="install-hero"><img src="icons/icon-192.png" alt=""><div><b>' + APP_NAME + ' ' + APP_VERSION + '</b><div class="hint">' + (WEB ? 'Web app (PWA)' : 'Android') + '</div></div></div><p class="hint">Prices: NSE India / BSE India where reachable, otherwise Yahoo Finance (unofficial, ~15 min delayed). MF NAV: mfapi.in / AMFI. Events: NSE. News: Google News. For information only, not investment advice.</p><p class="hint">All data stays on this device. Nothing is uploaded to any server; network requests only fetch public prices, NAVs and news. API keys you add are encrypted here and sent only to the provider / relay you set for them; Dropbox backup and the account’s Google Drive sync (both optional) upload a file encrypted on this device to your own app folder.</p>';
     }, '', { size: 'form' });
   }
@@ -5470,7 +5485,7 @@
   // ---------------- pull to refresh ----------------
   function setupPTR() {
     var startY = null, dist = 0, ptr = $('#ptr');
-    document.addEventListener('touchstart', function (e) { if (window.scrollY <= 0 && !sheetStack.length && (tab === 'dashboard' || tab === 'holdings' || tab === 'reports' || tab === 'news')) startY = e.touches[0].clientY; else startY = null; }, { passive: true });
+    document.addEventListener('touchstart', function (e) { if (window.scrollY <= 0 && !sheetStack.length && !document.body.classList.contains('drawer-open')) startY = e.touches[0].clientY; else startY = null; }, { passive: true });
     document.addEventListener('touchmove', function (e) { if (startY === null) return; dist = e.touches[0].clientY - startY; if (dist > 0) ptr.style.height = Math.min(70, dist / 2) + 'px'; }, { passive: true });
     document.addEventListener('touchend', function () {
       if (startY === null) return;
@@ -8665,6 +8680,7 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (sheetStack.length || $('.modal-bg') || document.body.classList.contains('drawer-open') || ($('#overflowMenu') && !$('#overflowMenu').hidden))) window.__onBack(); });
     var qt = (location.search.match(/[?&]tab=(\w+)/) || [])[1];
     if (qt && /^(dashboard|holdings|stocks|fundamentals|stockanalysis|mfs|fds|sgbs|bonds|reports|news|import|settings|family|analysis|profiles|docs|apikeys|downloads|themes|candles|reminders)$/.test(qt)) tab = qt;
+    else { var lt = ''; try { lt = sessionStorage.getItem('b2_tab') || ''; } catch (e) { } if (lt && /^(dashboard|holdings|stocks|fundamentals|stockanalysis|mfs|fds|sgbs|bonds|reports|news|import|settings|family|analysis|profiles|docs|apikeys|downloads|themes|candles|reminders)$/.test(lt)) tab = lt; } // 2.19.7: stay on the same screen after a reload
     setTab(tab); renderDrawerScope(); renderInstallTop();
     acctBoot(); // 2.9.0: account sign-in screen when this device has an account
     hideSplash(false, showAppLock); // show the app PIN / fingerprint prompt only after the opening screen

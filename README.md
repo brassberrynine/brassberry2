@@ -1,4 +1,4 @@
-# Dugar MarketView (web app) v2.19.6
+# Dugar MarketView (web app) v2.19.7
 
 **Dugar MarketView** · Dugar Family
 

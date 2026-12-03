@@ -1,14 +1,20 @@
 {
-  "version": "2.19.6",
+  "version": "2.19.7",
   "notes": [
-    "Charts open faster: a price chart you opened before shows straight away from the copy kept on this device, then quietly updates in the background.",
-    "Under every stock and fund chart there's now a small line saying where the data came from (Yahoo, Cached or mfapi.in) and how recent it is (\"Data as of 3 Dec, 3:29 pm IST\"). Stock Analysis shows the same.",
-    "While a chart is loading you see \"Loading chart…\" instead of a blank box. Holdings with no chart (some SGBs, bonds, unlisted shares, funds without a chosen scheme) say \"No chart data\" instead of an error.",
-    "The same share is no longer fetched twice at once when several screens ask for it, so prices come in quicker and fewer requests fail.",
-    "Real day candles (open, high, low, close, volume) are now kept for 60 days instead of 8, and a later close-only price no longer wipes a day's full candle.",
-    "This copy (brassberry2) keeps its own saved data and its own offline files, separate from MarketView."
+    "Pulling down on any screen now refreshes prices and keeps you on that same screen. Before, on screens like Stocks or Mutual funds the browser reloaded the whole app and you landed back on Home.",
+    "If the app does reload (for example after an update), it reopens the screen you were on instead of Home.",
+    "About (Menu › About) now shows what's new in this version, with earlier updates under \"Earlier updates\"."
   ],
   "history": [
+    {
+      "version": "2.19.7",
+      "date": "2026-12-03",
+      "notes": [
+        "Pulling down on any screen now refreshes prices and keeps you on that same screen. Before, on screens like Stocks or Mutual funds the browser reloaded the whole app and you landed back on Home.",
+        "If the app does reload (for example after an update), it reopens the screen you were on instead of Home.",
+        "About (Menu › About) now shows what's new in this version, with earlier updates under \"Earlier updates\"."
+      ]
+    },
     {
       "version": "2.19.6",
       "date": "2026-12-03",
