@@ -1,10 +1,15 @@
 {
-  "version": "2.19.17",
+  "version": "2.19.18",
   "notes": [
-    "FD renewal shown as a pair: the earlier FD on top with its renewal (auto-renewed on, new rate, new principal, new maturity amount and date), and the renewed FD right below it on a 10% darker background, so the two are easy to tell apart.",
-    "Stronger FD scan: the scanner keeps making more passes (dark-text-only, thresholded, sparse text) until the rate, dates and the principal or maturity amount are all found, instead of stopping once any five fields are found. A rate worked out from the amounts is set to the bank's 0.05 step (6.69 -> 6.7)."
+    "FD principal missing: it is now worked out from the maturity amount and the rate and filled into the Principal box straight away (marked as worked out, edit it if your receipt shows another figure). FDs already saved without a principal are calculated the same way in the list, totals and net worth."
   ],
   "history": [
+    {
+      "version": "2.19.18",
+      "notes": [
+        "FD principal missing: it is now worked out from the maturity amount and the rate and filled into the Principal box straight away (marked as worked out, edit it if your receipt shows another figure). FDs already saved without a principal are calculated the same way in the list, totals and net worth."
+      ]
+    },
     {
       "version": "2.19.17",
       "notes": [

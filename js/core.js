@@ -242,10 +242,14 @@
     var span = mat - start;
     var elapsedYears = span > 0 ? totalYears * Math.max(0, Math.min(now, mat) - start) / span : 0;
     var rate = +fd.rate || 0, derived = false;
+    // 2.19.18: principal missing -> worked out from the receipt's maturity amount and the rate
+    var pDerived = false;
+    if (!(P > 0) && rate > 0 && +fd.maturityAmount > 0 && totalYears > 0) { P = Math.round(+fd.maturityAmount / fdAmountAt(1, rate, totalYears, comp)); pDerived = true; }
     if (!(rate > 0) && +fd.maturityAmount > P && P > 0) { var rr = fdSolveRate(P, +fd.maturityAmount, totalYears, comp); if (isFinite(rr)) { rate = rr; derived = true; } }
     var maturity = fdAmountAt(P, rate, totalYears, comp);
     var current = fdAmountAt(P, rate, elapsedYears, comp);
     return {
+      principalDerived: pDerived, principal: P,
       current: current,
       maturity: maturity,
       maturityDate: mat,
@@ -401,7 +405,7 @@
       sub = (h.folio ? 'Folio ' + h.folio + ' · ' : '') + fmtNum(h.units, 3) + ' units' + (h.sipActive ? ' · SIP · ' + (h.sipFrequency === 'weekly' ? 'weekly' : 'monthly') : (h.sipInstallment ? ' · SIP' : ''));
     } else if (h.type === 'fd') {
       var f = fdValue(h, asOf);
-      var fP = pnum(h.principal) || 0;
+      var fP = pnum(h.principal) || (f.principalDerived ? f.principal : 0);
       if (!isFinite(f.current)) f.current = fP;
       if (!isFinite(f.interestEarned)) f.interestEarned = f.current - fP;
       // 2.8.0: a matured FD is NOT closed automatically. It keeps counting in net worth at its maturity value

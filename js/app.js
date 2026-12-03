@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.19.17';
+  var APP_VERSION = '2.19.18';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -3409,7 +3409,10 @@
           // Rate blank but maturity amount known -> rate worked out; principal blank but rate + maturity amount known -> principal worked out.
           var P0 = +g('f_p'), R0 = +g('f_rate'), M0 = +g('f_mamt'), tmv = +g('f_tm'), tdv = +g('f_td'), comp = g('f_comp') || 'quarterly';
           var yrs = (tmv || 0) / 12 + (tdv || 0) / 365, note = '';
-          if (!(P0 > 0) && R0 > 0 && M0 > 0 && yrs > 0) { P0 = Math.round(M0 / C.fdAmountAt(1, R0, yrs, comp)); note = 'Principal worked out from the maturity amount: <b>' + C.fmtINR(P0, 0) + '</b> <button type="button" class="btn sm ghost" id="f_useP">Use it</button><br>'; }
+          // 2.19.18: principal blank -> worked out and put in the box straight away (marked, editable)
+          var pBox = $('#f_p', body);
+          if (pBox && pBox.dataset.auto === '1' && !(R0 > 0 && M0 > 0 && yrs > 0)) { pBox.value = ''; delete pBox.dataset.auto; P0 = 0; }
+          if ((!(P0 > 0) || (pBox && pBox.dataset.auto === '1')) && R0 > 0 && M0 > 0 && yrs > 0) { P0 = Math.round(M0 / C.fdAmountAt(1, R0, yrs, comp)); if (pBox) { pBox.value = P0; pBox.dataset.auto = '1'; if (!pBox._autoBound) { pBox._autoBound = 1; pBox.addEventListener('input', function (e) { if (e.isTrusted) delete pBox.dataset.auto; }); } } note = 'Principal worked out from the maturity amount: <b>' + C.fmtINR(P0, 0) + '</b> (filled in, edit if your receipt shows another)<br>'; }
           if (!(P0 > 0)) { p.innerHTML = 'Enter the principal (or the rate and maturity amount) to calculate the FD.'; return; }
           if (!g('f_start') || !yrs) { p.innerHTML = 'Add the start date and the tenure or maturity date to calculate maturity and interest.'; return; }
           var f = C.fdValue({ principal: P0, rate: R0, maturityAmount: M0, startDate: g('f_start'), tenureMonths: tmv, tenureDays: tdv, compounding: comp });
@@ -7533,7 +7536,7 @@
     // 2.8.0: matured FDs still count in net worth, so they are always listed first until redeemed / renewed
     list = matured.slice().sort(function (a, b) { return a.m.fd.maturityDate - b.m.fd.maturityDate; }).concat(list);
     function fdCard(r) {
-      var f = r.m.fd || {}, h = r.h, p0 = +h.principal || 0, inact = C.fdInactive(h);
+      var f = r.m.fd || {}, h = r.h, p0 = +h.principal || (f.principalDerived ? f.principal : 0), inact = C.fdInactive(h);
       var prog = f.totalDays ? Math.min(100, f.elapsedDays / f.totalDays * 100) : 0;
       var miss = [];
       if (!h.startDate) miss.push('start date'); if (!(h.tenureMonths || h.tenureDays)) miss.push('tenure / maturity date'); if (!(f.rate > 0)) miss.push('rate (or maturity amount)');
