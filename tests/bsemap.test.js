@@ -14,3 +14,10 @@ assert.strictEqual(C.listedInfo('NOSUCHCO'), null);
 var r = C.localStockSearch('reliance ind', 3); assert.strictEqual(r[0].yahoo, 'RELIANCE.NS'); assert.strictEqual(r[0].bseCode, '500325');
 assert.strictEqual(C.localStockSearch('TCS', 1)[0].isin, 'INE467B01029');
 console.log('bsemap ok');
+// 2.19.13: broker short names
+assert.strictEqual(C.listedByName('LARSEN & TOUBR').yahoo, 'LT.NS');
+assert.strictEqual(C.listedByName('LARSENTOUBR').bseCode, '500510');
+assert.strictEqual(C.listedByName('RELIANCE INDUS').yahoo, 'RELIANCE.NS');
+assert.strictEqual(C.listedByName('TATA CONSULTAN').yahoo, 'TCS.NS');
+assert.strictEqual(C.listedByName('TATA'), null);
+console.log('names ok');

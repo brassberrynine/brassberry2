@@ -158,6 +158,25 @@
     if (!b && !n) return null;
     return { isin: isin, nse: n, bseCode: b ? b.code : '', name: b ? b.name : n, yahoo: n ? n + '.NS' : (b.ticker || b.code) + '.BO', bseTicker: b ? b.ticker : '' };
   }
+  // 2.19.13: a short / broker name ('LARSEN & TOUBR', 'LARSENTOUBR', 'TATA CONSULTAN') -> listedInfo, only when exactly one
+  // listed company's name starts with it (letters and digits compared, 'LTD' etc. ignored); else null
+  function listedByName(v) {
+    var k = function (x, amp) { return String(x || '').toUpperCase().replace(/&/g, amp).replace(/\b(LTD|LIMITED|THE|EQTY|EQ)\b/g, '').replace(/[^A-Z0-9]/g, ''); };
+    var I = bseIdx(), best = null;
+    ['AND', ''].forEach(function (amp) {
+      if (best) return;
+      var q = k(v, amp); if (q.length < 3) return;
+      var hits = [];
+      for (var i = 0; i < I.all.length && hits.length < 6; i++) { var nm = k(I.all[i].name, amp); if (nm.indexOf(q) === 0) hits.push({ o: I.all[i], n: nm }); }
+      var ex = hits.filter(function (h) { return h.n === q; });
+      if (ex.length === 1) { best = ex[0].o; return; }
+      if (q.length < 6 || !hits.length) return;
+      hits.sort(function (x, y) { return x.n.length - y.n.length; });
+      // one match, or a clear shortest one (a cut-off broker name such as RELIANCE INDUS)
+      if (hits.length === 1 || (hits[0].n.length <= q.length + 6 && hits[1].n.length > hits[0].n.length + 3)) best = hits[0].o;
+    });
+    return best ? listedInfo(best.isin) : null;
+  }
   // instant offline company search over the BSE list (+ NSE symbols): best matches first
   function localStockSearch(q, max) {
     var I = bseIdx(), Q = String(q || '').trim().toUpperCase(); if (Q.length < 2) return [];
@@ -2309,7 +2328,7 @@
     uid: uid, viewClass: viewClass, emptyState: emptyState, validateBackup: validateBackup, migrate: migrate, STATE_VERSION: STATE_VERSION, suggestOrganise: suggestOrganise, orgBase: orgBase, brokerCanon: brokerCanon, sameSource: sameSource,
     detectSource: detectSource, brokerLabels: brokerLabels, setCustomBrokers: setCustomBrokers, brokerKind: brokerKind, sheetMeta: sheetMeta, textMeta: textMeta, parseHoldingReport: parseHoldingReport, parseClientHoldingReport: parseClientHoldingReport, pickByPrice: pickByPrice, looksLikeClientHoldingReport: looksLikeClientHoldingReport, parseDematStatement: parseDematStatement, looksLikeHoldingStatement: looksLikeHoldingStatement, isinCheck: isinCheck, cleanSecName: cleanSecName, personNameGuess: personNameGuess, folderKindGuess: folderKindGuess, folderBrokerGuess: folderBrokerGuess,
     ENTITIES: ENTITIES, entityGuess: entityGuess, personKey: personKey, holdingKey: holdingKey, mergeDrafts: mergeDrafts, snapshotDiff: snapshotDiff,
-    parseNseQuote: parseNseQuote, parseBseHeader: parseBseHeader, parseBseSearch: parseBseSearch, listedInfo: listedInfo, localStockSearch: localStockSearch, parseBseSearchFull: parseBseSearchFull, needsCodes: needsCodes, parseIstStamp: parseIstStamp,
+    parseNseQuote: parseNseQuote, parseBseHeader: parseBseHeader, parseBseSearch: parseBseSearch, listedInfo: listedInfo, listedByName: listedByName, localStockSearch: localStockSearch, parseBseSearchFull: parseBseSearchFull, needsCodes: needsCodes, parseIstStamp: parseIstStamp,
     isIsin: isIsin, setIsinMap: setIsinMap, isCodeLike: isCodeLike, knownName: knownName, stockName: stockName, stockLabel: stockLabel, needsName: needsName, setNameMap: setNameMap, KNOWN_NAMES: KNOWN_NAMES,
     capOf: capOf, CAP_LARGE_LIST: CAP_LARGE.split(/\s+/).filter(Boolean), CAP_LABEL: CAP_LABEL, CAP_ORDER: CAP_ORDER, CAP_COLOR: CAP_COLOR, setMfMap: setMfMap, normFolio: normFolio,
     parseDemat: parseDemat, dematFields: dematFields, fmtDemat: fmtDemat, dematFromText: dematFromText, dematMeta: dematMeta, migrateDemat: migrateDemat,

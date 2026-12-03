@@ -1,11 +1,17 @@
 {
-  "version": "2.19.12",
+  "version": "2.19.13",
   "notes": [
-    "Prices for every share: a stock on NSE is fetched as SYMBOL.NS (e.g. RELIANCE.NS) and a stock listed only on BSE as its BSE symbol .BO (e.g. ANDHRAPET.BO; Yahoo has no data for code.BO such as 500012.BO, so a 6-digit BSE code is turned into its BSE symbol). A built-in BSE list (about 4,600 shares with code, ISIN and name) fills each stock's ISIN and BSE code by itself and fixes symbols that were an ISIN, a BSE ticker or a short name.",
-    "Search company in the stock form is now instant: it looks in the built-in list first (name, NSE symbol, BSE code or ISIN) and only asks Yahoo when nothing matches. Picking a result fills NSE symbol, BSE code and ISIN.",
-    "Every stock now shows its codes together (on its screen and in the stock form): NSE symbol, Yahoo NSE (SYMBOL.NS), BSE code (number, e.g. 500325), BSE symbol, Yahoo BSE (SYMBOL.BO, e.g. RELIANCE.BO) and ISIN."
+    "Fix: stocks saved with a broker's short name or symbol (e.g. LARSEN & TOUBR / LARSENTOUBR, RELIANCE INDUS, TATA CONSULTAN) and no ISIN now find their company in the built-in list, so they get the right NSE symbol (LT), BSE code (500510), BSE symbol and ISIN and their price. A name is matched only when one company clearly fits.",
+    "The stock form shows the codes already known, and its empty boxes now say what goes in them (6-digit number, BSE symbol, 12-character ISIN) instead of Reliance's codes, which looked like every stock had the same symbol."
   ],
   "history": [
+    {
+      "version": "2.19.13",
+      "notes": [
+        "Fix: stocks saved with a broker's short name or symbol (e.g. LARSEN & TOUBR / LARSENTOUBR, RELIANCE INDUS, TATA CONSULTAN) and no ISIN now find their company in the built-in list, so they get the right NSE symbol (LT), BSE code (500510), BSE symbol and ISIN and their price. A name is matched only when one company clearly fits.",
+        "The stock form shows the codes already known, and its empty boxes now say what goes in them (6-digit number, BSE symbol, 12-character ISIN) instead of Reliance's codes, which looked like every stock had the same symbol."
+      ]
+    },
     {
       "version": "2.19.12",
       "notes": [

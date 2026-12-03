@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.19.12';
+  var APP_VERSION = '2.19.13';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -58,7 +58,7 @@
       (S.holdings || []).forEach(function (h) {
         if (h.type !== 'stock') return;
         var sy = String(h.symbol || '').trim().toUpperCase();
-        var info = C.listedInfo(h.isin) || C.listedInfo(h.bseCode) || C.listedInfo(sy);
+        var info = C.listedInfo(h.isin) || C.listedInfo(h.bseCode) || C.listedInfo(sy) || C.listedByName(h.name) || C.listedByName(sy);
         if (!info) return;
         if (!isIsin(h.isin)) { h.isin = info.isin; ch = 1; }
         if (!/^\d{6}$/.test(String(h.bseCode || '')) && info.bseCode) { h.bseCode = info.bseCode; ch = 1; }
@@ -336,7 +336,7 @@
   }
   // 2.19.12: the four codes of a stock: NSE symbol (Yahoo .NS), BSE code (number), BSE symbol (Yahoo .BO), ISIN
   function stockCodes(h) {
-    var i = C.listedInfo(h.isin) || C.listedInfo(h.bseCode) || C.listedInfo(h.symbol) || {};
+    var i = C.listedInfo(h.isin) || C.listedInfo(h.bseCode) || C.listedInfo(h.symbol) || C.listedByName(h.name) || C.listedByName(h.symbol) || {};
     var sy = C.cleanSymbol(h.symbol || ''), nse = i.nse || ((h.exchange || 'NSE') !== 'BSE' && sy && !/^\d{6}$/.test(sy) && !/^IN[A-Z0-9]{10}$/.test(sy) ? sy : '');
     var bt = h.bseSymbol || i.bseTicker || ((h.exchange === 'BSE' && sy && !/^\d{6}$/.test(sy)) ? sy : '');
     return { nse: nse, yNs: nse ? nse + '.NS' : '', bseCode: h.bseCode || i.bseCode || '', bseSym: bt, yBo: bt ? bt + '.BO' : '', isin: h.isin || i.isin || '' };
@@ -3342,7 +3342,7 @@
       if (type === 'stock') {
         x += fld('Search company (NSE/BSE)', inp('f_search', '', 'search', 'placeholder="e.g. Reliance, TCS, HDFC Bank" autocomplete="off"') + '<div id="f_results"></div>');
         x += '<div class="grid2">' + fld('NSE symbol (Yahoo .NS)', inp('f_symbol', h.symbol, 'text', 'autocapitalize="characters" placeholder="RELIANCE"')) + fld('Exchange', '<select id="f_exch"><option' + (h.exchange !== 'BSE' ? ' selected' : '') + '>NSE</option><option' + (h.exchange === 'BSE' ? ' selected' : '') + '>BSE</option></select>') + '</div>';
-        x += '<div class="grid2">' + fld('BSE code (number)', inp('f_bse', h.bseCode || '', 'text', 'inputmode="numeric" placeholder="500325"')) + fld('BSE symbol (Yahoo .BO)', inp('f_bsesym', stockCodes(h).bseSym, 'text', 'autocapitalize="characters" placeholder="RELIANCE"')) + '</div><div class="grid2">' + fld('ISIN', inp('f_isin2', h.isin || '', 'text', 'autocapitalize="characters" placeholder="INE002A01018"')) + '</div>';
+        x += '<div class="grid2">' + fld('BSE code (number)', inp('f_bse', h.bseCode || stockCodes(h).bseCode, 'text', 'inputmode="numeric" placeholder="6-digit number"')) + fld('BSE symbol (Yahoo .BO)', inp('f_bsesym', stockCodes(h).bseSym, 'text', 'autocapitalize="characters" placeholder="BSE symbol"')) + '</div><div class="grid2">' + fld('ISIN', inp('f_isin2', h.isin || stockCodes(h).isin, 'text', 'autocapitalize="characters" placeholder="12-character ISIN"')) + '</div>';
         x += fld('Company name', inp('f_name', h.name));
         x += fld('Position', '<div class="seg" id="f_pos"><button type="button" data-v="long" class="' + (h.position !== 'short' ? 'on' : '') + '">Long (bought)</button><button type="button" data-v="short" class="short ' + (h.position === 'short' ? 'on' : '') + '">Short (sold)</button></div>');
         x += fld('Listing status', '<select id="f_status">' + [['', 'Auto-detect'], ['listed', 'Listed (always in main list)'], ['unlisted', 'Unlisted'], ['delisted', 'Delisted'], ['suspended', 'Suspended'], ['zero', 'Zero / near-zero value']].map(function (o) { return '<option value="' + o[0] + '"' + ((h.status || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>');

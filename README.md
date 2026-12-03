@@ -1,8 +1,11 @@
-# Dugar MarketView (web app) v2.19.12
+# Dugar MarketView (web app) v2.19.13
 
 **Dugar MarketView** · Dugar Family
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
+
+## New in 2.19.13
+- `Core.listedByName`: broker short names / squashed symbols resolve to one listed company (unique prefix or clear shortest match). Form placeholders no longer show Reliance codes.
 
 ## New in 2.19.12
 - `js/bsemap.js` (BSE bhavcopy 2026-12-03: code|ISIN|ticker|name). `Core.listedInfo`, `Core.localStockSearch`; `yahooSymbol` gives BSE TICKER.BO for ISINs not on NSE and for 6-digit codes (Yahoo has no CODE.BO). Load-time migration fills `isin` / `bseCode` and fixes ISIN / ticker / name symbols (not `symbolManual`). Stock form search is local-first.
