@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.19.16';
+  var APP_VERSION = '2.19.17';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -5725,6 +5725,8 @@
           function (e) { ocrProg = null; return Promise.resolve(w.setParameters({ tessedit_pageseg_mode: '3' })).then(function () { throw e; }); });
     });
   }
+  // 2.19.17: keep scanning (more passes) until the money fields are found, not just any five fields
+  function fdComplete(r) { return !!(r && r.bank && r.rate > 0 && r.startDate && r.maturityDate && (r.principal > 0 || r.maturityAmount > 0) && (r.maturityAmount > 0 || (r.principal > 0 && !r.principalDerived))); }
   // canvas (photo, or a rendered PDF page) -> OCR text for the FD parser
   function fdOcrCanvas(c, onStatus, label) {
     onStatus = onStatus || function () { };
@@ -5758,7 +5760,7 @@
       }, Promise.resolve()).then(function () { return 'FD table row: ' + vals.map(function (v) { return v || ''; }).join(' | '); });
     }).then(function (row) {
       var all = text + (row ? '\n' + row : '');
-      if (FO.fieldScore(parseFdText(all)) >= 5) return all;
+      if (fdComplete(parseFdText(all))) return all;
       // still thin: thresholded full page, then sparse text (cells anywhere on the page)
       onStatus('Reading the page again…');
       // 2.19.15: dark text only (thr 80) – tables with tinted label cells (Union Bank 'Fixed Deposit Details')
@@ -5766,7 +5768,7 @@
       var pd = new Uint8ClampedArray(orig); FO.prep(pd, W, H, { mode: 'binary', thr: 80 });
       return ocrRead(dataToCanvas(pd, W, H), 3).then(function (d0) {
         all += '\n' + (d0.text || '');
-        if (FO.fieldScore(parseFdText(all)) >= 6) return all;
+        if (fdComplete(parseFdText(all))) return all;
         return more();
       }, more);
       function more() {
@@ -5774,7 +5776,7 @@
       var pc = dataToCanvas(p2, W, H);
       return ocrRead(pc, 3).then(function (d5) {
         all += '\n' + (d5.text || '');
-        if (FO.fieldScore(parseFdText(all)) >= 5) return all;
+        if (fdComplete(parseFdText(all))) return all;
         return ocrRead(pc, 11).then(function (d6) { return all + '\n' + (d6.text || ''); });
       }).catch(function () { return all; });
       }
@@ -5788,7 +5790,7 @@
     if (isPdf) {
       onStatus('Reading PDF…');
       return readPdf(file).then(function (lines) { return (lines || []).join('\n'); }, function () { return ''; }).then(function (t) {
-        if (t.replace(/\s/g, '').length >= 40 && FO.fieldScore(parseFdText(t)) >= 4) return t;
+        if (t.replace(/\s/g, '').length >= 40 && fdComplete(parseFdText(t))) return t;
         onStatus('Scanned PDF · starting scanner…');
         return pdfToCanvases(file, 2, 3).then(function (cs) {
           var all = t, ch = Promise.resolve();
@@ -7266,6 +7268,7 @@
   }
   function fdLinksHtml(h) {
     var x = '', rf = fdById(h.renewedFrom), rt = fdById(h.renewedTo), docs = (h.renewalDocIds || []).length;
+    if (rt) { var nf = C.fdValue(rt); x += '<div class="fd-renewinfo"><b>↻ ' + (h.maturityInstr === 'renew' ? 'Auto-renewed' : 'Renewed') + (rt.startDate ? ' on ' + C.fmtDate(rt.startDate) : '') + '</b> · new rate <b>' + ((+rt.rate || nf.rate || 0).toFixed(2)) + '%</b> · new principal ' + C.fmtINR(+rt.principal || 0, 0) + ' · new maturity <b>' + C.fmtINR(+rt.maturityAmount > 0 ? +rt.maturityAmount : (nf.maturity || 0), 0) + '</b>' + (nf.maturityDate ? ' on ' + C.fmtDate(nf.maturityDate) : '') + '</div>'; }
     if (rf) x += '<span>↻ Renewal of <a href="#" data-fdact="goto" data-fid="' + esc(rf.id) + '">' + esc(fdName(rf)) + '</a></span>';
     if (rt) x += '<span>→ Renewed as <a href="#" data-fdact="goto" data-fid="' + esc(rt.id) + '">' + esc(fdName(rt)) + '</a></span>';
     var btn = '';
@@ -7546,6 +7549,15 @@
     }
     var seenFd = {};
     list = list.filter(function (r) { if (seenFd[r.id]) return false; seenFd[r.id] = 1; return true; });
+    // 2.19.17: a renewal is shown as a pair – the earlier FD on top (with its renewal: new rate and maturity), the
+    // renewed FD below it on a 10% darker background, so the two can be told apart
+    var rowById = {}; all0.forEach(function (r) { rowById[r.id] = r; });
+    var fdCard1 = fdCard;
+    fdCard = function (r) {
+      var h = r.h, o = h.renewedFrom && rowById[h.renewedFrom];
+      if (!o || !C.fdInactive(o.h)) return fdCard1(r);
+      return '<div class="fd-pair">' + fdCard1(o).replace('class="fd-card', 'class="fd-card fd-old') + '<div class="fd-pair-arrow small muted">↓ renewed ' + (h.startDate ? C.fmtDate(h.startDate) : '') + '</div>' + fdCard1(r).replace('class="fd-card', 'class="fd-card fd-renew') + '</div>';
+    };
     // 2.8.2: Person > Bank groups (default) or one list by maturity
     var grouped = S.settings.fdGroup !== 'list';
     if (list.length) x += '<div class="seg fd-gseg mt"><button type="button" data-fdg="person" class="' + (grouped ? 'on' : '') + '">Person › Bank</button><button type="button" data-fdg="list" class="' + (grouped ? '' : 'on') + '">By maturity</button></div>';

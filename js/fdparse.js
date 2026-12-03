@@ -259,6 +259,8 @@
     if (r.principal > 0 && r.maturityAmount > 0 && r.maturityAmount / r.principal > 3) delete r.principal;   // 2.8.1: a stray number, not the principal
     // rate from amounts when the receipt did not show it
     if (!r.rate && r.principal > 0 && r.maturityAmount > r.principal && r.startDate && r.maturityDate) r.rate = solveRate(r.principal, r.maturityAmount, (r.maturityDate - r.startDate) / (365 * DAYMS), cmp);
+    // 2.19.17: banks quote rates in steps of 0.05 – a solved 6.69 is the printed 6.7 (day-count rounding)
+    if (r.rate > 0 && r.principal > 0 && r.maturityAmount > 0) { var r5 = Math.round(r.rate * 20) / 20; if (Math.abs(r5 - r.rate) <= 0.025) r.rate = +r5.toFixed(2); }
     if (r.rate > 20) delete r.rate;
     // principal missing on the receipt: work it out from maturity amount + rate + tenure (bank style: full periods compounded,
     // leftover days simple). Editable in the form.

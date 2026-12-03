@@ -1,8 +1,12 @@
-# Dugar MarketView (web app) v2.19.16
+# Dugar MarketView (web app) v2.19.17
 
 **Dugar MarketView** · Dugar Family
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
+
+## New in 2.19.17
+- FD renewal pair (.fd-pair, .fd-old, .fd-renew 10% darker) and renewal info line on the earlier FD.
+- fdComplete(): OCR passes continue until rate, dates and money fields are found; solved rate snapped to 0.05.
 
 ## New in 2.19.16
 - FD parse: maturity amount from the only currency (or paise) amount on Union Bank details sheets without the label; INR OCR slips normalised.

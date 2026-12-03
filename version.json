@@ -1,9 +1,17 @@
 {
-  "version": "2.19.16",
+  "version": "2.19.17",
   "notes": [
-    "FD scan: Union Bank 'Fixed Deposit Details' now also fills the maturity amount (INR 10,85,320.00) and the principal worked out from it, even when the scanner does not read the 'Maturity Amount' label. OCR slips like 1NR, INR1085320.00 or 1085320,00 are understood."
+    "FD renewal shown as a pair: the earlier FD on top with its renewal (auto-renewed on, new rate, new principal, new maturity amount and date), and the renewed FD right below it on a 10% darker background, so the two are easy to tell apart.",
+    "Stronger FD scan: the scanner keeps making more passes (dark-text-only, thresholded, sparse text) until the rate, dates and the principal or maturity amount are all found, instead of stopping once any five fields are found. A rate worked out from the amounts is set to the bank's 0.05 step (6.69 -> 6.7)."
   ],
   "history": [
+    {
+      "version": "2.19.17",
+      "notes": [
+        "FD renewal shown as a pair: the earlier FD on top with its renewal (auto-renewed on, new rate, new principal, new maturity amount and date), and the renewed FD right below it on a 10% darker background, so the two are easy to tell apart.",
+        "Stronger FD scan: the scanner keeps making more passes (dark-text-only, thresholded, sparse text) until the rate, dates and the principal or maturity amount are all found, instead of stopping once any five fields are found. A rate worked out from the amounts is set to the bank's 0.05 step (6.69 -> 6.7)."
+      ]
+    },
     {
       "version": "2.19.16",
       "notes": [
