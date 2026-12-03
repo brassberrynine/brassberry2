@@ -117,6 +117,10 @@
     if (!symbol) return '';
     var s = String(symbol).trim().toUpperCase().replace(/\s+/g, '');
     if (ISIN_SYM[s] && /\.(NS|BO)$/.test(ISIN_SYM[s])) return ISIN_SYM[s];
+    if (/^IN[A-Z0-9]{9}\d$/.test(s)) { // 2.19.10: built-in NSE list (js/isinmap.js)
+      var G = typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : {});
+      if (G.ISIN_NSE && G.ISIN_NSE[s]) return String(G.ISIN_NSE[s]).toUpperCase() + '.NS';
+    }
     if (/\.(NS|BO)$/.test(s) || s.indexOf('^') === 0) return s;
     if (/^(NSE|BSE):/.test(s)) { exchange = s.slice(0, 3); s = s.slice(4); }
     s = s.replace(/-EQ$|-BE$/, '');

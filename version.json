@@ -1,9 +1,17 @@
 {
-  "version": "2.19.9",
+  "version": "2.19.10",
   "notes": [
-    "Stocks imported with only an ISIN (no NSE symbol) now get live prices and today's change: the app finds the NSE ticker for each ISIN once and remembers it."
+    "Prices for stocks imported with only an ISIN now come straight away: the app carries NSE's own ISIN-to-symbol list (about 2,600 shares), so it no longer has to look each one up online.",
+    "When the phone's storage for this site is full, the app drops saved charts and old candles instead of losing the latest prices."
   ],
   "history": [
+    {
+      "version": "2.19.10",
+      "notes": [
+        "Prices for stocks imported with only an ISIN now come straight away: the app carries NSE's own ISIN-to-symbol list (about 2,600 shares), so it no longer has to look each one up online.",
+        "When the phone's storage for this site is full, the app drops saved charts and old candles instead of losing the latest prices."
+      ]
+    },
     {
       "version": "2.19.9",
       "notes": [

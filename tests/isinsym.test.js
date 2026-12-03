@@ -11,3 +11,7 @@ check('bad map value ignored', function () { C.setIsinMap({ INE000A01011: 'junk'
 check('normal symbols unchanged', function () { C.setIsinMap({ INE000A01011: 'ABCD.NS' }); assert.strictEqual(C.yahooSymbol('TCS'), 'TCS.NS'); assert.strictEqual(C.yahooSymbol('500325'), '500325.BO'); });
 C.setIsinMap({});
 if (fails) { console.log(fails + ' failed'); process.exit(1); } else console.log('all ok');
+// 2.19.10: built-in NSE list
+global.ISIN_NSE = { INE000C01013: 'TESTCO' };
+(function () { var C2 = C, ok = C2.yahooSymbol('INE000C01013') === 'TESTCO.NS'; console.log((ok ? 'ok   ' : 'FAIL ') + 'built-in NSE list maps ISIN'); if (!ok) process.exit(1); })();
+delete global.ISIN_NSE;
