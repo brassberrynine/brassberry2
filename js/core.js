@@ -161,8 +161,14 @@
   // 2.19.13: a short / broker name ('LARSEN & TOUBR', 'LARSENTOUBR', 'TATA CONSULTAN') -> listedInfo, only when exactly one
   // listed company's name starts with it (letters and digits compared, 'LTD' etc. ignored); else null
   function listedByName(v) {
-    var k = function (x, amp) { return String(x || '').toUpperCase().replace(/&/g, amp).replace(/\b(LTD|LIMITED|THE|EQTY|EQ)\b/g, '').replace(/[^A-Z0-9]/g, ''); };
+    var k = function (x, amp) {
+      var t = String(x || '').toUpperCase()
+        .replace(/\(FV.*$/, '').replace(/[-\s]*(EQTY|EQUITY|EQ)(\b|\d|-|\s|\/).*$/, '').replace(/(LTD|IND|INDUSTR)EQ.*$/, '$1')
+        .replace(/[-\s]+(RE|RS)\.?\s*\d.*$/, '').replace(/\s*\d+(\.\d+)?\s*\/-?.*$/, '').replace(/\s+(NEW|SHARES?)\b.*$/, '');
+      return t.replace(/&/g, amp).replace(/\b(LTD|LIMITED|THE)\b/g, '').replace(/[^A-Z0-9]/g, '');
+    };
     var I = bseIdx(), best = null;
+    var sym = k(v, '&'); if (sym.length >= 2) { var li = listedInfo(sym); if (li) return li; } // 'BPCL EQUITY', 'ONGC-EQ-RS.5/-'
     ['AND', ''].forEach(function (amp) {
       if (best) return;
       var q = k(v, amp); if (q.length < 3) return;
@@ -173,7 +179,7 @@
       if (q.length < 6 || !hits.length) return;
       hits.sort(function (x, y) { return x.n.length - y.n.length; });
       // one match, or a clear shortest one (a cut-off broker name such as RELIANCE INDUS)
-      if (hits.length === 1 || (hits[0].n.length <= q.length + 6 && hits[1].n.length > hits[0].n.length + 3)) best = hits[0].o;
+      if (hits.length === 1 || (hits.length === 2 && hits[0].n.length <= q.length + 6 && hits[1].n.length > hits[0].n.length + 3)) best = hits[0].o;
     });
     return best ? listedInfo(best.isin) : null;
   }

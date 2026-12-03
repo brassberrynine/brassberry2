@@ -1,10 +1,17 @@
 {
-  "version": "2.19.13",
+  "version": "2.19.14",
   "notes": [
-    "Fix: stocks saved with a broker's short name or symbol (e.g. LARSEN & TOUBR / LARSENTOUBR, RELIANCE INDUS, TATA CONSULTAN) and no ISIN now find their company in the built-in list, so they get the right NSE symbol (LT), BSE code (500510), BSE symbol and ISIN and their price. A name is matched only when one company clearly fits.",
-    "The stock form shows the codes already known, and its empty boxes now say what goes in them (6-digit number, BSE symbol, 12-character ISIN) instead of Reliance's codes, which looked like every stock had the same symbol."
+    "Broker statement names are read better: endings like -EQ, EQUITY, EQ RE.1, RS 2/-, 10/- and (FV are ignored, and short names that are really symbols (BPCL EQUITY, ONGC-EQ-RS.5/-, MRPL-EQUITY) are found too. Checked against the family's Mehta holdings: with ISIN 160 of 190 match (the other 30 are delisted / suspended and not listed on BSE today); by name alone 145 match, all to the same company as their ISIN.",
+    "A cut-off name is only matched when one company clearly fits (e.g. HINDUSTAN CO is left alone, it could be Hindustan Copper or Hindustan Construction)."
   ],
   "history": [
+    {
+      "version": "2.19.14",
+      "notes": [
+        "Broker statement names are read better: endings like -EQ, EQUITY, EQ RE.1, RS 2/-, 10/- and (FV are ignored, and short names that are really symbols (BPCL EQUITY, ONGC-EQ-RS.5/-, MRPL-EQUITY) are found too. Checked against the family's Mehta holdings: with ISIN 160 of 190 match (the other 30 are delisted / suspended and not listed on BSE today); by name alone 145 match, all to the same company as their ISIN.",
+        "A cut-off name is only matched when one company clearly fits (e.g. HINDUSTAN CO is left alone, it could be Hindustan Copper or Hindustan Construction)."
+      ]
+    },
     {
       "version": "2.19.13",
       "notes": [

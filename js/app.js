@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.19.13';
+  var APP_VERSION = '2.19.14';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -58,7 +58,7 @@
       (S.holdings || []).forEach(function (h) {
         if (h.type !== 'stock') return;
         var sy = String(h.symbol || '').trim().toUpperCase();
-        var info = C.listedInfo(h.isin) || C.listedInfo(h.bseCode) || C.listedInfo(sy) || C.listedByName(h.name) || C.listedByName(sy);
+        var info = C.listedInfo(h.isin) || C.listedInfo(h.bseCode) || C.listedInfo(sy) || C.listedInfo(h.name) || C.listedByName(h.name) || C.listedByName(sy);
         if (!info) return;
         if (!isIsin(h.isin)) { h.isin = info.isin; ch = 1; }
         if (!/^\d{6}$/.test(String(h.bseCode || '')) && info.bseCode) { h.bseCode = info.bseCode; ch = 1; }
@@ -336,7 +336,7 @@
   }
   // 2.19.12: the four codes of a stock: NSE symbol (Yahoo .NS), BSE code (number), BSE symbol (Yahoo .BO), ISIN
   function stockCodes(h) {
-    var i = C.listedInfo(h.isin) || C.listedInfo(h.bseCode) || C.listedInfo(h.symbol) || C.listedByName(h.name) || C.listedByName(h.symbol) || {};
+    var i = C.listedInfo(h.isin) || C.listedInfo(h.bseCode) || C.listedInfo(h.symbol) || C.listedInfo(h.name) || C.listedByName(h.name) || C.listedByName(h.symbol) || {};
     var sy = C.cleanSymbol(h.symbol || ''), nse = i.nse || ((h.exchange || 'NSE') !== 'BSE' && sy && !/^\d{6}$/.test(sy) && !/^IN[A-Z0-9]{10}$/.test(sy) ? sy : '');
     var bt = h.bseSymbol || i.bseTicker || ((h.exchange === 'BSE' && sy && !/^\d{6}$/.test(sy)) ? sy : '');
     return { nse: nse, yNs: nse ? nse + '.NS' : '', bseCode: h.bseCode || i.bseCode || '', bseSym: bt, yBo: bt ? bt + '.BO' : '', isin: h.isin || i.isin || '' };
