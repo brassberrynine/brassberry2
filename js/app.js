@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.19.10';
+  var APP_VERSION = '2.19.11';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -36,6 +36,21 @@
     // 2.14.6: untouched copy of the data before SGBs / bonds were moved out of stocks / Other > Gold
     if (preDebt && S.settings.debt2146 && S.settings.debt2146.ids.length) { try { if (!localStorage.getItem(STATE_KEY + '_pre2146')) localStorage.setItem(STATE_KEY + '_pre2146', raw); localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (e) { } }
     C.setMfMap(S.mfCodeMap || {});
+    // 2.19.11: stocks imported with an ISIN (or a name like 'TRENT-EQTY') as symbol get their real NSE symbol
+    // from the built-in NSE list; the ISIN moves to h.isin. Yahoo had no data for 'INE....NS'.
+    (function () {
+      var M = window.ISIN_NSE || {}, ch = 0, isIsin = function (v) { return /^IN[A-Z0-9]{9}\d$/.test(String(v || '').trim().toUpperCase()); };
+      (S.holdings || []).forEach(function (h) {
+        if (h.type !== 'stock') return;
+        var sy = String(h.symbol || '').trim().toUpperCase();
+        var isin = String(h.isin || (isIsin(sy) ? sy : '')).trim().toUpperCase();
+        if (!isin || !M[isin]) return;
+        if (!h.isin) { h.isin = isin; ch = 1; }
+        if (h.symbolManual) return;
+        if (isIsin(sy) || (/[^A-Z0-9&-]|-EQTY$|-EQ$/.test(sy) && sy !== M[isin])) { h.symbol = M[isin]; h.exchange = 'NSE'; ch = 1; }
+      });
+      if (ch) { try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (e) { } }
+    })();
     // 2.8.2: FDs are grouped Person > Bank; every FD keeps a short bank name derived from its bank field
     if (window.FdGroup && FdGroup.migrateFds(S)) { try { localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (e) { } }
     // 2.13.10: exit confirmation is shown on every exit attempt.
@@ -3295,7 +3310,8 @@
       var x = type === 'fd' ? fdHolderHtml(h, isNew) : fld('Folder (person · account)', '<select id="f_member">' + memberOptions(h.memberId) + '</select>');
       if (type === 'stock') {
         x += fld('Search company (NSE/BSE)', inp('f_search', '', 'search', 'placeholder="e.g. Reliance, TCS, HDFC Bank" autocomplete="off"') + '<div id="f_results"></div>');
-        x += '<div class="grid2">' + fld('Symbol', inp('f_symbol', h.symbol, 'text', 'autocapitalize="characters" placeholder="RELIANCE"')) + fld('Exchange', '<select id="f_exch"><option' + (h.exchange !== 'BSE' ? ' selected' : '') + '>NSE</option><option' + (h.exchange === 'BSE' ? ' selected' : '') + '>BSE</option></select>') + '</div>';
+        x += '<div class="grid2">' + fld('NSE symbol (Yahoo .NS)', inp('f_symbol', h.symbol, 'text', 'autocapitalize="characters" placeholder="RELIANCE"')) + fld('Exchange', '<select id="f_exch"><option' + (h.exchange !== 'BSE' ? ' selected' : '') + '>NSE</option><option' + (h.exchange === 'BSE' ? ' selected' : '') + '>BSE</option></select>') + '</div>';
+        x += '<div class="grid2">' + fld('BSE code (Yahoo .BO)', inp('f_bse', h.bseCode || '', 'text', 'inputmode="numeric" placeholder="500325"')) + fld('ISIN', inp('f_isin2', h.isin || '', 'text', 'autocapitalize="characters" placeholder="INE002A01018"')) + '</div>';
         x += fld('Company name', inp('f_name', h.name));
         x += fld('Position', '<div class="seg" id="f_pos"><button type="button" data-v="long" class="' + (h.position !== 'short' ? 'on' : '') + '">Long (bought)</button><button type="button" data-v="short" class="short ' + (h.position === 'short' ? 'on' : '') + '">Short (sold)</button></div>');
         x += fld('Listing status', '<select id="f_status">' + [['', 'Auto-detect'], ['listed', 'Listed (always in main list)'], ['unlisted', 'Unlisted'], ['delisted', 'Delisted'], ['suspended', 'Suspended'], ['zero', 'Zero / near-zero value']].map(function (o) { return '<option value="' + o[0] + '"' + ((h.status || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>');
@@ -3461,7 +3477,11 @@
       $('#f_save', body).onclick = function () {
         h.memberId = g('f_member');
         if (type === 'stock') {
-          h.symbol = C.cleanSymbol(g('f_symbol')); h.exchange = g('f_exch'); h.name = g('f_name') || h.symbol; h.qty = +g('f_qty'); h.avgPrice = +g('f_avg'); h.buyDate = g('f_date'); h.position = pos; h.status = g('f_status') || '';
+          var bse2 = String(g('f_bse') || '').trim(), sym2 = C.cleanSymbol(g('f_symbol'));
+          if (sym2 !== h.symbol) h.symbolManual = true;
+          h.bseCode = bse2; h.isin = String(g('f_isin2') || '').trim().toUpperCase();
+          if (!sym2 && /^\d{6}$/.test(bse2)) { sym2 = bse2; }
+          h.symbol = sym2; h.exchange = /^\d{6}$/.test(sym2) ? 'BSE' : g('f_exch'); h.name = g('f_name') || h.symbol; h.qty = +g('f_qty'); h.avgPrice = +g('f_avg'); h.buyDate = g('f_date'); h.position = pos; h.status = g('f_status') || '';
           if (!h.symbol || !(h.qty > 0)) return toast('Symbol and quantity are required');
         } else if (type === 'mf') {
           var previousBaseInvested = isFinite(+h.sipBaseInvested) ? +h.sipBaseInvested : (+h.invested || 0);

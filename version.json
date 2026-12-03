@@ -1,10 +1,17 @@
 {
-  "version": "2.19.10",
+  "version": "2.19.11",
   "notes": [
-    "Prices for stocks imported with only an ISIN now come straight away: the app carries NSE's own ISIN-to-symbol list (about 2,600 shares), so it no longer has to look each one up online.",
-    "When the phone's storage for this site is full, the app drops saved charts and old candles instead of losing the latest prices."
+    "Stocks imported with an ISIN or a name as their symbol (for example INE002A01018 or TRENT-EQTY) now get their real NSE symbol automatically, so Yahoo finds their price (RELIANCE.NS instead of INE002A01018.NS).",
+    "The stock form has separate fields: NSE symbol (.NS), BSE code (.BO) and ISIN. If only the BSE code is filled, the BSE price is used."
   ],
   "history": [
+    {
+      "version": "2.19.11",
+      "notes": [
+        "Stocks imported with an ISIN or a name as their symbol (for example INE002A01018 or TRENT-EQTY) now get their real NSE symbol automatically, so Yahoo finds their price (RELIANCE.NS instead of INE002A01018.NS).",
+        "The stock form has separate fields: NSE symbol (.NS), BSE code (.BO) and ISIN. If only the BSE code is filled, the BSE price is used."
+      ]
+    },
     {
       "version": "2.19.10",
       "notes": [

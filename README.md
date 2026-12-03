@@ -1,8 +1,12 @@
-# Dugar MarketView (web app) v2.19.10
+# Dugar MarketView (web app) v2.19.11
 
 **Dugar MarketView** · Dugar Family
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
+
+## New in 2.19.11
+- On load, a stock whose symbol is an ISIN (or a name like `TRENT-EQTY`) and whose ISIN is in `ISIN_NSE` gets `symbol` = NSE symbol, `exchange` = NSE; the ISIN is kept in `h.isin`. A symbol the user typed (`symbolManual`) is never changed.
+- Stock form: NSE symbol (.NS), BSE code (.BO) and ISIN fields.
 
 ## New in 2.19.10
 - **Built-in ISIN list:** `js/isinmap.js` (NSE EQUITY_L.csv, 2026-12-03) sets `window.ISIN_NSE`; `Core.yahooSymbol` maps an ISIN-only symbol to `<NSE symbol>.NS` with no network call. The online lookup (`resolveIsinTickers`) is now only the fallback.
