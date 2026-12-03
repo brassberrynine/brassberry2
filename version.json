@@ -1,11 +1,15 @@
 {
-  "version": "2.19.15",
+  "version": "2.19.16",
   "notes": [
-    "FD scan: Union Bank 'Fixed Deposit Details' PDFs (light-blue table) fill again: maturity amount, tenure, maturity date, interest rate, start date and the principal (calculated). The scanner now also reads the page with dark text only, which the tinted table needs.",
-    "FD scan: the holder is the depositor's name, not the branch name (GUWAHATI MAIN); 'Branch Name' / 'Nominee Name' are no longer taken as the holder.",
-    "data/stock-codes.csv: every listed stock with Name, NSE symbol, Yahoo NSE (.NS), BSE code, BSE symbol, Yahoo BSE (.BO) and ISIN (4,768 rows, NSE + BSE lists of 2026-12-03)."
+    "FD scan: Union Bank 'Fixed Deposit Details' now also fills the maturity amount (INR 10,85,320.00) and the principal worked out from it, even when the scanner does not read the 'Maturity Amount' label. OCR slips like 1NR, INR1085320.00 or 1085320,00 are understood."
   ],
   "history": [
+    {
+      "version": "2.19.16",
+      "notes": [
+        "FD scan: Union Bank 'Fixed Deposit Details' now also fills the maturity amount (INR 10,85,320.00) and the principal worked out from it, even when the scanner does not read the 'Maturity Amount' label. OCR slips like 1NR, INR1085320.00 or 1085320,00 are understood."
+      ]
+    },
     {
       "version": "2.19.15",
       "notes": [

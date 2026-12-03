@@ -175,10 +175,18 @@
       if (!r.bank) { var gb = flat.match(/\b([A-Z][A-Za-z]{2,20}(?:\s+[A-Z][A-Za-z]{1,20}){0,2}\s+Bank(?:\s+of\s+[A-Z][a-z]+)?)\b/); if (gb && !/^(the|your|our|nominee|branch)\b/i.test(gb[1])) r.bank = gb[1]; } }
     r.maturityAmount = findAmount(s, MAT_LABEL);
     // table read column by column (labels first, values later): the only amount written with INR / Rs / ₹
-    if (!(r.maturityAmount > 0) && MAT_LABEL.test(flat)) {
+    // 2.19.16: OCR slips around the currency ('1NR', 'INR1085320.00', '1085320,00')
+    var fx = flat.replace(/\b[1lI|]NR\b/g, 'INR').replace(/\b(INR|Rs\.?|₹)\s*(?=\d)/gi, '$1 ').replace(/(INR |Rs\.? |₹ )(\d{4,}),(\d{2})(?!\d)/gi, '$1$2.$3');
+    if (!(r.maturityAmount > 0) && (MAT_LABEL.test(flat) || (/fixed\s*deposit\s*details|maturity|dric[\s-]*dep|reinvest/i.test(flat) && !PRIN_LABEL.test(flat)))) {
+      flat = fx;
       var cur = amountsIn(maskNonAmounts(flat)).filter(function (a) { return a.cur; });
       var distinct = cur.map(function (a) { return a.v; }).filter(function (v, k, arr) { return arr.indexOf(v) === k; });
       if (distinct.length === 1) r.maturityAmount = distinct[0];
+      // currency word lost: the one amount written with paise (1085320.00); phone / account numbers have none
+      if (!(r.maturityAmount > 0)) {
+        var pz = (flat.match(/(?<![\d.,])\d{1,3}(?:,\d{2,3})*\.\d{2}(?![\d.])|(?<![\d.,])\d{4,9}\.\d{2}(?![\d.])/g) || []).map(function (x) { return parseFloat(x.replace(/,/g, '')); }).filter(function (v, k, arr) { return v >= 1000 && arr.indexOf(v) === k; });
+        if (pz.length === 1) r.maturityAmount = pz[0];
+      }
     }
     // principal: same rules, with the maturity / interest amounts taken out first
     var noMat = s.replace(new RegExp(MAT_LABEL.source + '[^\\n\\d]{0,25}(rs\\.?|inr|₹)?\\s*[\\d,]+(\\.\\d+)?', 'ig'), function (m) { return blank(m); })

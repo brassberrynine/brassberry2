@@ -138,3 +138,10 @@ process.exit(fails ? 1 : 0);
   require('assert').strictEqual(r.maturityAmount, 1085320);
   console.log('union bank details ok');
 })();
+// 2.19.16: Union Bank details with no 'Maturity Amount' label read
+(function () {
+  var P = require('../js/fdparse.js'), A = require('assert');
+  var b = "FIXED DEPOSIT DETAILS\n: INDRA DEVI DUGAR Mobile No : 919435541212\n: 781001 FD Account No : 300103030069291\nUnion Bank of India\n", t = "\n456 Days\n07 May 2026\n7.8 %P.A\n05 Feb 2025\n";
+  ['INR 1085320.00', 'INR1085320.00', '1NR 1085320,00', '1085320.00'].forEach(function (a) { var r = P.parseFdText(b + a + t); A.strictEqual(r.maturityAmount, 1085320, a); A.ok(r.principal > 900000 && r.principalDerived, a); });
+  console.log('union bank no-label ok');
+})();
