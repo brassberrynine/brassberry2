@@ -43,7 +43,7 @@
  * 2.19.6 (brassberry2): own cache prefix b2-web- (fp-web- was shared with the main app); cached charts and source badges are in app.js.
  * 2.20.0: Signals page; js/barstore.js (daily candles in IndexedDB), js/mfrating.js + data/mf-cats.json (MF star rating).
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'b2-web-v2.20.0';
+var VERSION = 'b2-web-v2.21.0';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css', 'css/themes2.css', 'css/kits-2-18.css', 'js/market.js', 'js/commodities.js', 'js/mflist.js', 'data/mf-schemes.json', 'data/mf-cats.json', 'js/barstore.js', 'js/mfrating.js',

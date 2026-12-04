@@ -4,6 +4,9 @@
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
 
+## New in 2.21.0
+- Chart patterns split Bullish / Bearish / Neutral tabs (shared with one-day strategies).
+
 ## New in 2.20.0
 
 - New Signals page (📐, in the menu, the More sheet, search and the side panel): Chart patterns and One-day strategies moved out of Reports; old Reports links and side-panel pins open it.

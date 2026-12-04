@@ -6,7 +6,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
   var STATE_KEY = 'fp_state_v1', CACHE_KEY = 'fp_cache_v1';
-  var APP_VERSION = '2.20.0';
+  var APP_VERSION = '2.21.0';
   var APP_NAME = 'Dugar MarketView', APP_FAMILY = 'Dugar Family';
   var Bridge = window.AndroidBridge || null;
   // Web build: no native bridge, so HTTP goes through js/net.js (CORS relays, queue, cache)
@@ -2010,8 +2010,8 @@
   function strategySection(t) {
     var rows = sigRows(t, function (e) { return e.s; });
     var x = sigHead('strategy');
-    x += '<div class="chips sig-bias">' + [['bull', '🟢 Bullish'], ['bear', '🔴 Bearish']].map(function (b) { var n = rows.filter(function (r) { return r.hit.bias === b[0]; }).length; return '<button type="button" class="chip' + (sigBias === b[0] ? ' on' : '') + '" data-sigbias="' + b[0] + '">' + b[1] + ' · ' + n + '</button>'; }).join('') + '</div>';
-    Signals.STRATS.filter(function (s) { return s.bias === sigBias; }).forEach(function (s) {
+    x += '<div class="chips sig-bias">' + [['bull', '🟢 Bullish'], ['bear', '🔴 Bearish']].map(function (b) { var n = rows.filter(function (r) { return r.hit.bias === b[0]; }).length; return '<button type="button" class="chip' + ((sigBias === 'neutral' ? 'bull' : sigBias) === b[0] ? ' on' : '') + '" data-sigbias="' + b[0] + '">' + b[1] + ' · ' + n + '</button>'; }).join('') + '</div>';
+    Signals.STRATS.filter(function (s) { return s.bias === (sigBias === 'neutral' ? 'bull' : sigBias); }).forEach(function (s) {
       var rs = rows.filter(function (r) { return r.hit.k === s.k; });
       x += '<div class="card wide sig-card"><h3>' + s.icon + ' ' + esc(s.label) + ' <span class="muted small">' + rs.length + ' stock' + (rs.length === 1 ? '' : 's') + '</span></h3><p class="hint" style="margin-top:0">' + esc(s.what) + '</p>' + sigTable('sg_' + s.k, rs) + '</div>';
     });
@@ -2021,6 +2021,11 @@
     var rows = sigRows(t, function (e) { return e.p; });
     var x = sigHead('patterns');
     var stageCol = { k: 'st', label: 'Status', v: function (r) { return r.hit.stage; }, td: function (r) { var b = r.hit.bias, st = r.hit.stage; return '<td><span class="badge ' + (b === 'bull' ? 'pos' : b === 'bear' ? 'neg' : '') + '">' + esc(r.hit.name) + '</span><small>' + (st === 'breakout' ? '⬆ Breakout' : st === 'breakdown' ? '⬇ Breakdown' : '… Forming') + '</small></td>'; } };
+    // 2.21.0: patterns split Bullish / Bearish (and Neutral when a symmetrical triangle or flat channel has not broken yet)
+    var nNeu = rows.filter(function (r) { return r.hit.bias !== 'bull' && r.hit.bias !== 'bear'; }).length;
+    var pb = sigBias === 'neutral' && !nNeu ? 'bull' : sigBias;
+    x += '<div class="chips sig-bias">' + [['bull', '🟢 Bullish'], ['bear', '🔴 Bearish']].concat(nNeu ? [['neutral', '⚪ Neutral']] : []).map(function (b) { var n = rows.filter(function (r) { return b[0] === 'neutral' ? (r.hit.bias !== 'bull' && r.hit.bias !== 'bear') : r.hit.bias === b[0]; }).length; return '<button type="button" class="chip' + (pb === b[0] ? ' on' : '') + '" data-sigbias="' + b[0] + '">' + b[1] + ' · ' + n + '</button>'; }).join('') + '</div>';
+    rows = rows.filter(function (r) { return pb === 'neutral' ? (r.hit.bias !== 'bull' && r.hit.bias !== 'bear') : r.hit.bias === pb; });
     Signals.PATTERNS.forEach(function (P) {
       var rs = rows.filter(function (r) { return r.hit.k === P.k; }), open = !!patOpen[P.k];
       x += '<div class="card wide pat-card' + (open ? ' open' : '') + '"><button type="button" class="pat-head" data-patk="' + P.k + '"><span class="pat-ic">' + P.icon + '</span><span class="pat-t"><b>' + esc(P.label) + '</b><small>' + esc(P.what) + '</small></span><span class="pat-n">' + rs.length + ' stock' + (rs.length === 1 ? '' : 's') + ' ' + (open ? '▴' : '▾') + '</span></button>' +
