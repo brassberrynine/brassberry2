@@ -1,8 +1,16 @@
-# Dugar MarketView (web app) v3.13
+# Dugar MarketView (web app) v3.14
 
 **Dugar MarketView** · Dugar Family
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
+
+## New in 3.14
+- **Top holdings show what you invested.** Each row in Home's *Top holdings by value* (All / Stocks / Mutual funds / FDs chips) now reads value over **Inv ₹… · share %**, e.g. `₹15.01 L` / `Inv ₹12.30 L · 4.6%`. Stocks use their combined cost across folders, funds are summed by scheme, FDs use the **principal**. Blurred under *Hide amounts* like the value.
+- **Today's ₹ move per share / unit.** LTP minus the previous close (NAV minus the previous NAV for funds), e.g. previous close ₹1,002 → LTP ₹1,005 shows **+₹3.00**. Green / red; shown only when today's move is known (`dayKnown`: a current quote with a real previous close), otherwise **—**. Funds keep 4 decimals for moves under ₹1.
+  - Home **sorted by % change** list (Column style): the right side is three stacked lines in *Today* mode: ₹ move per share / unit, % change, total ₹ change today for the holding. The left side is name / holding value / LTP (NAV). *Overall P&L %* mode keeps two lines (%, overall ₹ P&L).
+  - Heatmap tiles (*Today*): large tiles show the ₹ move per share under the %.
+  - Stocks and Mutual funds screens: on phones the *Today* figure is the same three stacked lines (per share, %, total ₹); the desktop table's *Today* column shows the per-share move above the % (the *Day P&L* column has the total). The combined view adds it before "% today".
+- `Core` `mfMetrics` now returns `prevClose` (previous NAV). Helpers `unitMove`, `fmtUnitMove`, `unitMoveHtml`, `dayPctCell` live in `js/app/shell.js` (start-up). Tests: `tests/heatcols.test.js`.
 
 ## New in 3.13
 - **Faster start.** The app opens with only what Home needs: startup JavaScript drops from about 3.1 MB (≈1 MB gzipped) to about 1.05 MB (≈0.36 MB gzipped). SheetJS (`lib/xlsx.full.min.js`), pdf.js (`lib/pdf.min.js`), `js/pdfdocs.js`, `js/signals.js`, `js/barstore.js`, `js/stockanalysis.js`, `js/mfrating.js`, `js/fdparse.js`, `js/fdocr.js`, `js/gsearch.js` and `js/commodities.js` are no longer in `index.html`; they load the first time a feature needs them. Saved prices show on Home at once and the first price refresh now starts right after the first render.

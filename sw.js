@@ -50,7 +50,7 @@
  * 3.13: js/app.js split into js/app.js + js/app/*.js; index.html loads only what Home needs, the rest loads on first use
  *       (js/app/lazy.js). Every split file and library stays precached here, so screens still open offline.
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'b2-web-v3.13';
+var VERSION = 'b2-web-v3.14';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css', 'css/themes2.css', 'css/kits-2-18.css', 'js/market.js', 'js/commodities.js', 'js/mflist.js', 'data/mf-schemes.json', 'data/mf-cats.json', 'js/barstore.js', 'js/mfrating.js',

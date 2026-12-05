@@ -1,10 +1,17 @@
 {
-  "version": "3.13",
+  "version": "3.14",
   "notes": [
-    "Faster start: the app now loads only what the first screen needs, so Home and your latest saved prices appear sooner, and fresh prices start loading right away.",
-    "Reports, Signals, PDFs and Excel downloads, statement import, FD scanning and the other screens load the first time you open them (a brief “Loading…” the first time). Everything still works offline."
+    "Home › Top holdings now shows what you invested in each holding (Inv ₹…) next to its current value and share; for FDs this is the principal.",
+    "Home % change list: the right side now shows three lines for today: the price move per share (e.g. +₹3.00), the % change and your total ₹ gain or loss. Heatmap tiles and the Stocks and Mutual funds lists show the per-share / per-unit move too."
   ],
   "history": [
+    {
+      "version": "3.14",
+      "notes": [
+        "Home › Top holdings now shows what you invested in each holding (Inv ₹…) next to its current value and share; for FDs this is the principal.",
+        "Home % change list: the right side now shows three lines for today: the price move per share (e.g. +₹3.00), the % change and your total ₹ gain or loss. Heatmap tiles and the Stocks and Mutual funds lists show the per-share / per-unit move too."
+      ]
+    },
     {
       "version": "3.13",
       "notes": [
