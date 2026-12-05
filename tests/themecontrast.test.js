@@ -4,8 +4,8 @@
 'use strict';
 var assert = require('assert'), fs = require('fs'), path = require('path');
 var root = path.join(__dirname, '..');
-var css = ['css/app.css', 'css/themes2.css', 'css/kits-2-18.css'].map(function (f) { return fs.readFileSync(path.join(root, f), 'utf8'); }).join('\n');
-var app = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8');
+var css = ['css/app.css', 'css/themes2.css', 'css/kits-2-18.css', 'css/kits-3-15.css'].map(function (f) { return fs.readFileSync(path.join(root, f), 'utf8'); }).join('\n');
+var app = require('./appsrc')(root); // 3.13: js/app.js + js/app/*.js
 var fails = 0;
 function check(name, fn) { try { fn(); console.log('ok   ' + name); } catch (e) { fails++; console.log('FAIL ' + name + ': ' + e.message); } }
 
@@ -44,6 +44,26 @@ ids.forEach(function (id) {
     assert.ok(ratio(rgb(p.muted), bg) >= 4.5, 'muted/bg ' + ratio(rgb(p.muted), bg).toFixed(2));
     assert.ok(ratio(rgb(p.accent), card) >= 3, 'accent ' + ratio(rgb(p.accent), card).toFixed(2));
   });
+});
+var KITS315 = ['wallet', 'coral', 'lavsoft', 'graphite', 'mgold'];
+check('3.15: the five new kits are registered in THEMES and THEME_KITS, have a palette, a picker preview and green gain / red loss', function () {
+  KITS315.forEach(function (id) {
+    assert.ok(new RegExp("\\['" + id + "', '[^']+', (true|false), '#").test(block), id + ' not in THEMES');
+    assert.ok(/var THEME_KITS[\s\S]*?\];/.exec(app)[0].indexOf("['" + id + "', '") > 0, id + ' not in THEME_KITS');
+    assert.ok(ids.indexOf(id) >= 0, id + ' palette');
+    assert.ok(css.indexOf('.thp-' + id + ' .thp-m') > 0, id + ' preview CSS');
+    var p = pal(id), g = rgb(p.gain), l = rgb(p.loss), card = rgb(p.card);
+    assert.ok(g[1] > g[0] && g[1] > g[2], id + ' gain is green ' + p.gain);
+    assert.ok(l[0] > l[1] && l[0] > l[2], id + ' loss is red ' + p.loss);
+    assert.ok(ratio(g, card) >= 4.2 && ratio(l, card) >= 4.2, id + ' gain / loss readable on cards');
+  });
+});
+check('3.15: new kits use bundled fonts only (no Google Fonts / external font requests)', function () {
+  var k = fs.readFileSync(path.join(root, 'css/kits-3-15.css'), 'utf8');
+  assert.ok(!/fonts\.(googleapis|gstatic)\.com|@import/.test(k));
+  var sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(sw.indexOf("'css/kits-3-15.css'") > 0 && html.indexOf('href="css/kits-3-15.css"') > 0);
+  ['rajdhani-latin-500', 'rajdhani-latin-600', 'jost-latin-var'].forEach(function (f) { assert.ok(fs.existsSync(path.join(root, 'css/fonts/' + f + '.woff2')), f); assert.ok(sw.indexOf("'css/fonts/" + f + ".woff2'") > 0, f + ' precache'); });
 });
 check('High Contrast: muted >= 7:1 (AAA), gain and loss >= 4.5:1', function () {
   var p = pal('access'), card = rgb(p.card);
