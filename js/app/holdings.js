@@ -48,6 +48,14 @@ function legend(items) {
 }
 
 function hasImportedPnl(h, key) { return h[key] !== undefined && h[key] !== null && h[key] !== '' && isFinite(+h[key]); }
+// 3.14: today's ₹ move per share / unit of one holding row (LTP / NAV minus previous close); NaN when unknown
+function rowUnitMove(r) { return (r.type === 'stock' || r.type === 'mf') && r.m.hasPrice ? unitMove(r.m.price, r.m.prevClose, r.m.dayKnown) : NaN; }
+function day3Html(r) {
+  var u = rowUnitMove(r), known = r.m.dayKnown !== false;
+  return '<span class="day3"><span class="d3u ' + (isFinite(u) ? cls(unitMoveRound(u, r.type === 'mf').v) : 'muted') + '">' + fmtUnitMove(u, r.type === 'mf') + '</span>' +
+    '<span class="d3p ' + (known ? cls(r.dayChangePct) : 'muted') + '">' + (known ? C.fmtPct(r.dayChangePct) : '—') + '</span>' +
+    '<b class="' + (known ? cls(r.dayChange) : 'muted') + '">' + (known ? sgn(r.dayChange, function (v) { return C.fmtINR(v, 0); }) : '—') + '</b></span>';
+}
 function rowHtml(r, mode) {
   var icon = CLASS_ICON[r.cls] || '💼';
   var mkt = r.type === 'stock' || r.type === 'mf';
@@ -69,7 +77,8 @@ function rowHtml(r, mode) {
     // 2.18.1: three lines on the right: total value, today's change (middle), overall gain
     var val = r.type === 'stock' && r.h.position === 'short' ? r.m.marketValue : r.value;
     right = '<div class="metric-line"><small>Value</small><b>' + money0(val) + '</b></div>' +
-      '<div class="metric-line"><small>Today</small>' + (liveDay ? '<b class="' + cls(r.dayChange) + '">' + sgn(r.dayChange, money0) + ' ' + pc(r.dayChangePct) + '</b>' : '<b class="muted">—</b>') + '</div>' +
+      // 3.14: Today = 3 stacked rows: ₹ move per share / unit, % change, total ₹ change for the holding
+      '<div class="metric-line ml-day"><small>Today</small>' + (liveDay ? day3Html(r) : '<b class="muted">—</b>') + '</div>' +
       '<div class="metric-line"><small>Gain</small><b class="' + cls(r.pnl) + '">' + sgn(r.pnl, money0) + ' ' + pc(r.pnlPct) + '</b></div>';
   } else {
     right = '<b>' + money0(r.value) + '</b><span class="' + cls(r.pnl) + '">' + sgn(r.pnl, money0) + ' (' + C.fmtPct(r.pnlPct) + ')</span>';
@@ -268,7 +277,7 @@ function holdCols() {
     { k: 'qty', label: 'Qty', num: 1, v: function (r) { return +(r.h.qty || r.h.units) || 0; }, td: function (r) { return '<td class="num">' + C.fmtNum(r.h.qty || r.h.units, 3) + '</td>'; } },
     { k: 'avg', label: 'Avg cost', num: 1, v: function (r) { return +r.h.avgPrice || NaN; }, td: function (r) { return '<td class="num">' + (r.h.avgPrice ? C.fmtNum(r.h.avgPrice) : '—') + '</td>'; } },
     { k: 'ltp', label: 'LTP', num: 1, v: function (r) { return r.m.price; }, td: function (r) { return '<td class="num">' + (r.m.hasPrice ? C.fmtNum(r.m.price) : '—') + (r.type === 'stock' ? '<small>' + srcTag(CACHE.quotes[C.yahooSymbol(r.h.symbol, r.h.exchange)]) + '</small>' : '') + '</td>'; } },
-    { k: 'dayPct', label: 'Today', num: 1, v: function (r) { return r.m.hasPrice && r.m.dayKnown !== false ? r.dayChangePct : NaN; }, td: function (r) { return fmtPctCell(r.m.hasPrice && r.m.dayKnown !== false ? r.dayChangePct : NaN, 5); } },
+    { k: 'dayPct', label: 'Today', num: 1, v: function (r) { return r.m.hasPrice && r.m.dayKnown !== false ? r.dayChangePct : NaN; }, td: function (r) { return dayPctCell(r.m.hasPrice && r.m.dayKnown !== false ? r.dayChangePct : NaN, rowUnitMove(r), r.type === 'mf'); } },
     { k: 'day', label: 'Day P&amp;L', num: 1, v: function (r) { return r.dayChange; }, td: function (r) { return '<td class="num ' + cls(r.dayChange) + '">' + moneyS(r.dayChange) + '</td>'; } },
     { k: 'invested', label: 'Invested', num: 1, v: function (r) { return r.invested; }, td: function (r) { return '<td class="num">' + money(r.type === 'stock' ? r.m.exposure : r.invested) + '</td>'; } },
     { k: 'value', label: 'Value', num: 1, v: function (r) { return r.value; }, td: function (r) { return '<td class="num"><b>' + money(r.type === 'stock' && r.h.position === 'short' ? r.m.marketValue : r.value) + '</b></td>'; } },
@@ -405,6 +414,7 @@ function buildGroups(rows, keyOf) {
     g.quote = g.type === 'stock' ? CACHE.quotes[g.ys] : CACHE.navs[rep.h.schemeCode];
     g.price = rep.m.price; g.hasPrice = rep.m.hasPrice; g.priceSource = rep.m.priceSource;
     g.dayPct = rep.m.hasPrice && rep.m.dayKnown !== false ? (g.type === 'stock' && rep.h.position === 'short' ? -rep.dayChangePct : rep.dayChangePct) : NaN;
+    g.chg = rowUnitMove(rep); // 3.14: today's ₹ move per share / unit
     g.avg = g.longQty ? g.longCost / g.longQty : NaN;
     g.shortAvg = g.shortQty ? g.shortCost / g.shortQty : NaN;
     g.pnlPct = g.exposure ? g.pnl / g.exposure * 100 : 0;
@@ -457,7 +467,7 @@ function renderCombined(t) {
       { k: 'qty', label: 'Qty', num: 1, v: function (g) { return g.longQty - g.shortQty; }, td: function (g) { return '<td class="num"><b>' + groupQtyHtml(g) + '</b></td>'; } },
       { k: 'avg', label: 'Avg cost', num: 1, v: function (g) { return g.avg; }, td: function (g) { return '<td class="num">' + (isFinite(g.avg) ? C.fmtNum(g.avg, g.type === 'mf' ? 4 : 2) : (isFinite(g.shortAvg) ? C.fmtNum(g.shortAvg) + '<small>sell</small>' : '—')) + '</td>'; } },
       { k: 'ltp', label: 'LTP', num: 1, v: function (g) { return g.price; }, td: function (g) { return '<td class="num">' + (g.hasPrice ? C.fmtNum(g.price, g.type === 'mf' ? 4 : 2) : '—') + (g.type === 'stock' ? '<small>' + srcTag(g.quote) + '</small>' : '<small>NAV</small>') + '</td>'; } },
-      { k: 'dayPct', label: 'Today', num: 1, v: function (g) { return g.dayPct; }, td: function (g) { return fmtPctCell(g.dayPct, 5); } },
+      { k: 'dayPct', label: 'Today', num: 1, v: function (g) { return g.dayPct; }, td: function (g) { return dayPctCell(g.dayPct, g.chg, g.type === 'mf'); } },
       { k: 'invested', label: 'Invested', num: 1, v: function (g) { return g.exposure; }, td: function (g) { return '<td class="num">' + money(g.exposure) + '</td>'; } },
       { k: 'value', label: 'Value', num: 1, v: function (g) { return g.value; }, td: function (g) { return '<td class="num"><b>' + money(g.value) + '</b></td>'; } },
       { k: 'pnl', label: 'P&amp;L', num: 1, v: function (g) { return g.pnl; }, td: function (g) { return '<td class="num ' + cls(g.pnl) + '">' + moneyS(g.pnl) + '</td>'; } },
@@ -470,7 +480,7 @@ function renderCombined(t) {
         '<div class="grow"><div class="li-title">' + esc(g.type === 'stock' ? (g.label || g.symbol) : g.name) + (g.type === 'stock' ? priceTag(g.priceSource) : '') + '</div>' +
         (g.type === 'stock' ? '<div class="li-sub">' + esc(g.name) + '</div>' : '') +
         '<div class="li-sub">' + sub2 + '</div>' +
-        '<div class="li-sub cg-holders"><span class="pdots">' + personDots(g) + '</span>' + holdersText(g) + (isFinite(g.dayPct) ? ' · <span class="' + cls(g.dayPct) + '">' + C.fmtPct(g.dayPct) + ' today</span>' : '') + '</div></div>' +
+        '<div class="li-sub cg-holders"><span class="pdots">' + personDots(g) + '</span>' + holdersText(g) + (isFinite(g.dayPct) ? ' · ' + (isFinite(g.chg) ? unitMoveHtml(g.chg, g.type === 'mf') + ' · ' : '') + '<span class="' + cls(g.dayPct) + '">' + C.fmtPct(g.dayPct) + ' today</span>' : '') + '</div></div>' +
         '<div class="li-right"><b>' + C.fmtINR(g.value, 0) + '</b><span class="' + cls(g.pnl) + '">' + sgn(g.pnl, function (v) { return C.fmtINR(v, 0); }) + ' (' + C.fmtPct(g.pnlPct) + ')</span></div></div>';
     }).join('') + '</div>';
   }

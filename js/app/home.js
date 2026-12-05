@@ -406,12 +406,13 @@ function clsChipsHtml(k) { var cur = cardCls(k); return '<div class="chips cls-c
 function clsTitle(k) { var c = cardCls(k); return c ? ' · ' + esc(viewClsLabel(c)) : ''; }
 function topHoldingItems(tt, aggPre) {
   var out = [], agg = aggPre || A.aggregateStocks(tt.rows, CACHE.quotes, CACHE.stats);
-  agg.forEach(function (a) { out.push({ label: a.label || a.symbol, value: a.value, attr: ' data-sym="' + esc(a.ys) + '"' }); });
+  // 3.14: inv = invested (cost; FD principal) shown next to the current value
+  agg.forEach(function (a) { out.push({ label: a.label || a.symbol, value: a.value, inv: a.invested, attr: ' data-sym="' + esc(a.ys) + '"' }); });
   var mf = {};
   tt.rows.forEach(function (r) {
     if (r.type === 'stock' || !(r.value > 0)) return;
-    if (r.type === 'mf') { var k = 'mf:' + (r.h.schemeCode || r.name); if (!mf[k]) { mf[k] = { label: '🧺 ' + r.name, value: 0, attr: ' data-topid="' + esc(r.id) + '"' }; out.push(mf[k]); } mf[k].value += r.value; }
-    else out.push({ label: (r.type === 'fd' ? '🏦 ' + (r.h.bank || 'FD') + (r.m.fd && r.m.fd.maturityDate ? ' · ' + C.fmtDate(r.m.fd.maturityDate) : '') : (CLASS_ICON[r.cls] || '💼') + ' ' + r.name) + ' · ' + r.member, value: r.value, attr: ' data-topid="' + esc(r.id) + '"' });
+    if (r.type === 'mf') { var k = 'mf:' + (r.h.schemeCode || r.name); if (!mf[k]) { mf[k] = { label: '🧺 ' + r.name, value: 0, inv: 0, attr: ' data-topid="' + esc(r.id) + '"' }; out.push(mf[k]); } mf[k].value += r.value; mf[k].inv += r.invested || 0; }
+    else out.push({ label: (r.type === 'fd' ? '🏦 ' + (r.h.bank || 'FD') + (r.m.fd && r.m.fd.maturityDate ? ' · ' + C.fmtDate(r.m.fd.maturityDate) : '') : (CLASS_ICON[r.cls] || '💼') + ' ' + r.name) + ' · ' + r.member, value: r.value, inv: r.invested, attr: ' data-topid="' + esc(r.id) + '"' });
   });
   return out.sort(function (a, b) { return b.value - a.value; });
 }
@@ -600,7 +601,8 @@ function heatItemsFor(rows, mode, scope, n) {
       var pct = mode === 'day' ? (dayOk ? r.dayChangePct : NaN) : r.pnlPct;
       // 3.12: column rows also show the NAV (funds) and today's ₹ change, or the overall ₹ P&L in Overall mode
       var amt = mode === 'day' ? (dayOk ? r.dayChange : NaN) : (r.m.priceSource === 'cost' && r.type === 'mf' ? NaN : r.pnl);
-      out.push({ hid: r.id, label: r.type === 'fd' ? (r.h.bank || 'FD') + ' FD' : r.name, value: r.value, pct: pct, ltp: r.type === 'mf' && r.m.price > 0 ? r.m.price : NaN, ltpKind: r.type === 'mf' ? 'NAV' : '', amt: amt });
+      out.push({ hid: r.id, label: r.type === 'fd' ? (r.h.bank || 'FD') + ' FD' : r.name, value: r.value, pct: pct, ltp: r.type === 'mf' && r.m.price > 0 ? r.m.price : NaN, ltpKind: r.type === 'mf' ? 'NAV' : '', amt: amt, day: mode === 'day',
+        chg: mode === 'day' && dayOk ? unitMove(r.m.price, r.m.prevClose, true) : NaN }); // 3.14: today's NAV move per unit
     });
   }
   if (scope === 'all' || scope === 'stocks') {
@@ -609,7 +611,8 @@ function heatItemsFor(rows, mode, scope, n) {
       var pct = a.priceSource === 'cost' ? NaN : (mode === 'day' ? a.dayPct : (a.invested ? a.pnl / a.invested * 100 : NaN));
       // 3.12: LTP + today's ₹ gain (qty x (price - prev close), summed over the family's rows; unknown day move -> '—')
       var amt = a.priceSource === 'cost' ? NaN : (mode === 'day' ? (isFinite(a.dayPct) ? a.dayChange : NaN) : a.pnl);
-      out.push({ ys: a.ys, label: a.label || a.symbol, value: a.value, pct: pct, ltp: a.hasPrice && a.price > 0 ? a.price : NaN, ltpKind: 'LTP', amt: amt });
+      out.push({ ys: a.ys, label: a.label || a.symbol, value: a.value, pct: pct, ltp: a.hasPrice && a.price > 0 ? a.price : NaN, ltpKind: 'LTP', amt: amt, day: mode === 'day',
+        chg: mode === 'day' && a.priceSource !== 'cost' ? unitMove(a.price, a.prevClose, isFinite(a.dayPct)) : NaN }); // 3.14: today's ₹ move per share (LTP - prev close)
     });
   }
   return out.sort(function (a, b) { return b.value - a.value; }).slice(0, n || 80);

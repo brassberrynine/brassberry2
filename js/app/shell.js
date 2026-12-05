@@ -410,6 +410,8 @@ function retTint(pct) {
 }
 function tintCls(pct) { return dataStyle() === 'heat' && isFinite(pct) && pct ? ' ret-tint' : ''; }
 function fmtPctCell(v, cap) { return '<td class="num" style="' + heatBg(v, cap) + '"><span class="' + cls(v) + '">' + C.fmtPct(v) + '</span></td>'; }
+// 3.14: Today column: today's ₹ move per share / unit on top, % change under it (the Day P&L column next to it has the total)
+function dayPctCell(v, chg, nav) { return '<td class="num" style="' + heatBg(v, 5) + '">' + (isFinite(chg) ? '<small class="d-u">' + unitMoveHtml(chg, nav) + '</small>' : '') + '<span class="' + cls(v) + '">' + C.fmtPct(v) + '</span></td>'; }
 function money(v) { return C.fmtINR(v, 0); }
 function moneyS(v) { return sgn(v, function (x) { return C.fmtINR(x, 0); }); }
 function istDayKey(ms) { return new Date((ms || Date.now()) + 5.5 * 3600000).toISOString().slice(0, 10); }
@@ -475,14 +477,28 @@ function stockNameTd(a) {
   var nm = a.name && a.name !== a.label ? a.name : '', code = a.isin && C.isCodeLike(a.symbol) ? a.isin : (C.isCodeLike(a.symbol) ? C.cleanSymbol(a.symbol) : '');
   return '<td class="nm"><b>' + esc(a.label || a.symbol) + '</b>' + priceTag(a.priceSource) + '<small>' + esc([nm, code].filter(Boolean).join(' · ')) + (a.memberIds && a.memberIds.length && !memberFilter ? ' · ' + a.memberIds.map(memberDot).join('') : '') + '</small></td>';
 }
+// 3.14: today's move per share / unit in ₹ (LTP or NAV minus the previous close). NaN when the day move is unknown
+// (no current quote, no real previous close, implausible move), so it shows nothing rather than ₹0.
+function unitMove(price, prev, known) { return known && price > 0 && prev > 0 ? price - prev : NaN; }
+function unitMoveRound(d, nav) { var dec = nav && Math.abs(d) < 1 ? 4 : 2, f = Math.pow(10, dec), v = Math.round(d * f) / f; return { v: v === 0 ? 0 : v, dec: dec }; }
+function fmtUnitMove(d, nav) {
+  if (!isFinite(d)) return '—';
+  var u = unitMoveRound(d, nav);
+  return (u.v > 0 ? '+' : '') + C.fmtINR(u.v, u.dec);
+}
+function unitMoveHtml(d, nav, wrap) {
+  if (!isFinite(d)) return '';
+  var t = fmtUnitMove(d, nav);
+  return '<span class="umv ' + cls(unitMoveRound(d, nav).v) + '">' + (wrap ? '(' + t + ')' : t) + '</span>';
+}
 function barsHtml(items, fmt) {
   var max = Math.max.apply(null, items.map(function (i) { return Math.abs(i.value); }).concat([1]));
   return '<div class="bars">' + items.map(function (i) {
-    return '<div class="bar-row"' + (i.attr || '') + '><div class="bar-lbl" title="' + esc(i.label) + '">' + (i.dot || '') + esc(i.label) + '</div><div class="bar-track"><div class="bar-fill" style="width:' + Math.max(1, Math.abs(i.value) / max * 100).toFixed(1) + '%;background:' + esc(i.color || 'var(--accent)') + '"></div></div><div class="bar-v">' + (fmt || C.fmtShort)(i.value) + (i.sub ? '<small>' + i.sub + '</small>' : '') + '</div></div>';
+    return '<div class="bar-row"' + (i.attr || '') + '><div class="bar-lbl" title="' + esc(i.label) + '">' + (i.dot || '') + esc(i.label) + '</div><div class="bar-track"><div class="bar-fill" style="width:' + Math.max(1, Math.abs(i.value) / max * 100).toFixed(1) + '%;background:' + esc(i.color || 'var(--accent)') + '"></div></div><div class="bar-v">' + (fmt || C.fmtShort)(i.value) + ('inv' in i ? '<small class="bar-inv">Inv ' + (i.inv > 0 ? C.fmtShort(i.inv) : '—') + (i.sub ? ' · ' + i.sub : '') + '</small>' : (i.sub ? '<small>' + i.sub + '</small>' : '')) + '</div></div>';
   }).join('') + '</div>';
 }
 // Treemap: tile size = value, colour = % change (today's by default; cap = % for full colour).
-// items: {ys (stock) | hid (holding) | pid (person), label, value, pct}
+// items: {ys (stock) | hid (holding) | pid (person), label, value, pct, chg (3.14: today's ₹ move per share / unit, optional)}
 function drawTreemap(box, items, cap) {
   if (!box) return;
   var tkey = box.id || '';
@@ -496,7 +512,7 @@ function drawTreemap(box, items, cap) {
     var it = r.item, big = r.w > 64 && r.h > 34;
     var key = it.pid ? ' data-tpid="' + esc(it.pid) + '"' : (it.hid ? ' data-thid="' + esc(it.hid) + '"' : ' data-sym="' + esc(it.ys) + '"');
     return '<div class="tm-cell"' + key + ' title="' + esc(it.label + ' ' + C.fmtPct(it.pct) + ' · ' + C.fmtShort(it.value)) + '" style="left:' + r.x.toFixed(1) + 'px;top:' + r.y.toFixed(1) + 'px;width:' + Math.max(0, r.w - 2).toFixed(1) + 'px;height:' + Math.max(0, r.h - 2).toFixed(1) + 'px;background:' + A.heatColor(it.pct, cap || 4, dark) + '">' +
-      (big ? '<b>' + esc(it.label) + '</b><span>' + C.fmtPct(it.pct) + '</span>' : (r.w > 34 && r.h > 16 ? '<b class="s">' + esc(it.label) + '</b>' : '')) + '</div>';
+      (big ? '<b>' + esc(it.label) + '</b><span>' + C.fmtPct(it.pct) + '</span>' + (isFinite(it.chg) && r.h > 50 && r.w > 70 ? '<span class="tm-chg">' + fmtUnitMove(it.chg, it.ltpKind === 'NAV') + '</span>' : '') : (r.w > 34 && r.h > 16 ? '<b class="s">' + esc(it.label) + '</b>' : '')) + '</div>';
   }).join('');
   $$('.tm-cell', box).forEach(function (c) { c.onclick = function () { var pid = c.getAttribute('data-tpid'), hid = c.getAttribute('data-thid'); if (pid) setScope('person', pid); else if (hid) openHolding(hid); else openStockBySym(c.getAttribute('data-sym')); }; });
   if (tkey && rects.length) {
@@ -515,9 +531,13 @@ function drawColumns(box, items, cap) {
     var key = it.pid ? ' data-tpid="' + esc(it.pid) + '"' : (it.hid ? ' data-thid="' + esc(it.hid) + '"' : ' data-sym="' + esc(it.ys) + '"');
     var p = isFinite(it.pct) ? it.pct : 0, w = Math.min(100, Math.abs(p) / max * 100);
     var bar = '<span class="cr-bar"><i class="' + (p >= 0 ? 'up' : 'dn') + '" style="width:' + Math.max(2, w).toFixed(1) + '%"></i></span>', pv = '<b class="cr-v ' + cls(p) + '">' + (isFinite(it.pct) ? C.fmtPct(it.pct) : '—') + '</b>';
-    if ('amt' in it) { // 3.12: two lines - name, bar, % / value · LTP (or NAV), today's ₹ gain (overall ₹ P&L in Overall mode)
-      var lt = it.ltpKind && isFinite(it.ltp) ? '<span class="cr-ltp">' + it.ltpKind + ' ' + (it.ltpKind === 'NAV' ? '₹' + C.fmtNum(it.ltp, it.ltp < 100 ? 4 : 2) : C.fmtINR(it.ltp)) + '</span>' : '';
-      return '<div class="col-row cr2 tm-cell"' + key + '><span class="cr-l">' + esc(it.label) + '</span>' + bar + pv + '<span class="cr-2"><span class="cr-s"><span data-amt>' + C.fmtShort(it.value) + '</span>' + (lt ? ' · ' + lt : '') + '</span><span class="cr-a ' + (isFinite(it.amt) ? cls(it.amt) : 'muted') + '"' + (isFinite(it.amt) ? ' data-amt' : '') + '>' + (isFinite(it.amt) ? moneyS(it.amt) : '—') + '</span></span></div>';
+    if ('amt' in it) {
+      // 3.12 / 3.14: left = name, holding value, LTP (NAV for funds); right = 3 stacked rows: today's ₹ move per share / unit
+      // (Today mode only), % change, total ₹ change for the holding (overall ₹ P&L in Overall mode)
+      var lt = it.ltpKind && isFinite(it.ltp) ? '<small class="cr-ltp">' + it.ltpKind + ' ' + (it.ltpKind === 'NAV' ? '₹' + C.fmtNum(it.ltp, it.ltp < 100 ? 4 : 2) : C.fmtINR(it.ltp)) + '</small>' : '';
+      var u = it.day ? '<span class="cr-u ' + (isFinite(it.chg) ? cls(unitMoveRound(it.chg, it.ltpKind === 'NAV').v) : 'muted') + '">' + fmtUnitMove(it.chg, it.ltpKind === 'NAV') + '</span>' : '';
+      var a = '<span class="cr-a ' + (isFinite(it.amt) ? cls(it.amt) : 'muted') + '"' + (isFinite(it.amt) ? ' data-amt' : '') + '>' + (isFinite(it.amt) ? moneyS(it.amt) : '—') + '</span>';
+      return '<div class="col-row cr2 tm-cell"' + key + '><span class="cr-l">' + esc(it.label) + '<small data-amt>' + C.fmtShort(it.value) + '</small>' + lt + '</span>' + bar + '<span class="cr-r">' + u + pv + a + '</span></div>';
     }
     return '<div class="col-row tm-cell"' + key + '><span class="cr-l">' + esc(it.label) + '<small data-amt>' + C.fmtShort(it.value) + '</small></span>' + bar + pv + '</div>';
   }).join('') + '</div>';
@@ -527,7 +547,7 @@ function drawColumns(box, items, cap) {
 function treemapItems(rows, n) {
   var agg = A.aggregateStocks(rows, CACHE.quotes, CACHE.stats);
   return agg.filter(function (a) { return a.value > 0; }).sort(function (a, b) { return b.value - a.value; }).slice(0, n || 60)
-    .map(function (a) { return { ys: a.ys, label: a.label || a.symbol, value: a.value, pct: a.priceSource === 'cost' ? NaN : a.dayPct }; });
+    .map(function (a) { return { ys: a.ys, label: a.label || a.symbol, value: a.value, pct: a.priceSource === 'cost' ? NaN : a.dayPct, chg: a.priceSource === 'cost' ? NaN : unitMove(a.price, a.prevClose, isFinite(a.dayPct)) }; });
 }
 function priceStatusHtml(t, compact) {
   var x = '';
