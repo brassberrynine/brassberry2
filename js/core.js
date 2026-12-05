@@ -369,7 +369,8 @@
     var prev = nav ? realNum(nav.prevNav) : NaN;
     var dm = (!isNaN(n) && navIsCurrent(nav, now)) ? dayMove(units, n, prev, 1, MF_DAY_PCT_MAX) : { change: 0, pct: 0, known: false };
     return {
-      price: isNaN(n) ? fileNav : n, hasPrice: !isNaN(n), priceSource: isNaN(n) ? (fileNav > 0 ? 'file' : 'cost') : 'nav', invested: invested, value: value,
+      price: isNaN(n) ? fileNav : n, prevClose: prev > 0 ? prev : NaN, // 3.14: previous NAV (today's per-unit move = price - prevClose when dayKnown)
+      hasPrice: !isNaN(n), priceSource: isNaN(n) ? (fileNav > 0 ? 'file' : 'cost') : 'nav', invested: invested, value: value,
       pnl: value - invested, pnlPct: invested ? ((value - invested) / invested) * 100 : 0,
       dayChange: dm.change,
       dayChangePct: dm.pct,
