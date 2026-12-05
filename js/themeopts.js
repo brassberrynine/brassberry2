@@ -20,6 +20,8 @@
     ['dmsans', 'DM Sans', 'Clean modern fintech', '"DP DM Sans", "DM Sans", system-ui, sans-serif'],
     ['outfit', 'Outfit', 'Friendly display type', '"DP Outfit", "Outfit", system-ui, sans-serif'],
     ['manrope', 'Manrope', 'Compact modern grotesk', '"DP Manrope", "Manrope", system-ui, sans-serif'],
+    ['rajdhani', 'Rajdhani', 'Techno, squared letters (Graphite Neon)', '"DP Rajdhani", "Rajdhani", "DP Inter", system-ui, sans-serif'],
+    ['jost', 'Jost', 'Light elegant geometric (Midnight Gold)', '"DP Jost", "Jost", "DP Inter", system-ui, sans-serif'],
     ['lora', 'Lora', 'Elegant serif', '"DP Lora", "Lora", Georgia, "Times New Roman", serif'],
     ['mono', 'JetBrains Mono', 'Monospace, numbers line up', '"DP JetBrains Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace'],
     ['serif', 'Classic serif', 'Georgia / Times style', 'Georgia, "Times New Roman", "Noto Serif", serif'],
