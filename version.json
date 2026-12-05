@@ -1,9 +1,73 @@
 {
-  "version": "2.21.0",
+  "version": "3.13",
   "notes": [
-    "Signals: chart patterns are now split into Bullish and Bearish tabs (plus Neutral while a symmetrical triangle or flat channel has not broken out), the same way the one-day strategies are."
+    "Faster start: the app now loads only what the first screen needs, so Home and your latest saved prices appear sooner, and fresh prices start loading right away.",
+    "Reports, Signals, PDFs and Excel downloads, statement import, FD scanning and the other screens load the first time you open them (a brief “Loading…” the first time). Everything still works offline."
   ],
   "history": [
+    {
+      "version": "3.13",
+      "notes": [
+        "Faster start: the app now loads only what the first screen needs, so Home and your latest saved prices appear sooner, and fresh prices start loading right away.",
+        "Reports, Signals, PDFs and Excel downloads, statement import, FD scanning and the other screens load the first time you open them (a brief “Loading…” the first time). Everything still works offline."
+      ]
+    },
+    {
+      "version": "3.12",
+      "notes": [
+        "Home % change list now shows each stock's LTP and today's gain in ₹ (overall P&L in ₹ in Overall mode)."
+      ]
+    },
+    {
+      "version": "3.11",
+      "notes": [
+        "App is now called MarketView. Settings › App name lets you change the name and the line under it (Dugar Family)."
+      ]
+    },
+    {
+      "version": "3.10",
+      "notes": [
+        "Colours now follow the theme you pick: the Home banner (name, family line, market status and chart), the summary cards, the coloured tiles and the SIP box all change with your theme, including light, dark and High Contrast.",
+        "PDF downloads use your theme's colours for the header, section titles, table rows and bars, and keep the header text easy to read."
+      ]
+    },
+    {
+      "version": "3.05",
+      "notes": [
+        "Backup and restore now support selecting portfolio data, settings, documents and the API-key vault; restores can keep unchecked sections unchanged and offer an encrypted safety copy first.",
+        "Optional daily or weekly local snapshots can be restored in the app. Delete all data now requires two confirmations."
+      ]
+    },
+    {
+      "version": "3.04",
+      "notes": [
+        "Downloads now includes advanced options for selecting documents, choosing a custom export name and setting a version label. The selected version is shown in PDF footers and is remembered for the next export."
+      ]
+    },
+    {
+      "version": "3.03",
+      "notes": [
+        "Optional market cube portfolio face: when a person is selected, shows their combined account value and today's (or last session's) gain in rupees and percent. It is off by default and respects Hide amounts."
+      ]
+    },
+    {
+      "version": "3.02",
+      "notes": [
+        "Downloads no longer carries a permanent NEW badge.",
+        "The update screen labels changes since the installed version and lists only releases newer than that version."
+      ]
+    },
+    {
+      "version": "3.01",
+      "notes": [
+        "Signals › Chart patterns: new 🕯️ Candlestick Patterns group, kept in separate Bullish and Bearish tabs. Bullish: Hammer, Dragonfly doji, Bullish engulfing, Piercing line, Morning star, Three white soldiers. Bearish: Shooting star, Gravestone doji, Bearish engulfing, Dark cloud cover, Evening star, Three black crows. Each uses the exact rule from the Candlestick, RSI & VWAP playbook, on the latest true daily candle.",
+        "Each candle row shows where it formed: 📍 at the 20 / 50-day EMA, the anchored VWAP (from the 52-week low or high) or 20-day support / resistance, plus the RSI zone, RSI divergence and the weekly RSI. ⭐ Confluence when location + RSI divergence + the VWAP side all agree. A help card explains every pattern and the weekly RSI regime (bull 40–80, bear 20–60).",
+        "Signals › Chart patterns: new 📶 RSI Signals group, also split Bullish / Bearish (Wilder RSI 14). Bullish: bullish RSI divergence, weekly 40–45 buy zone in a bull regime, RSI breaking above 60 (bear ceiling broken), healthy uptrend 55–62 with RSI rising. Bearish: bearish RSI divergence, weekly bear ceiling 53–62 turning down, bull-regime breakdown below 38, and a ⚠ warning when RSI is 20–35 in a bear regime (an oversold trap, not a buy).",
+        "Bearish tab: 🗓️ Weekly Bearish Screener (weekly close below the 50-week EMA, weekly RSI 53–62, weekly high touching the 20 / 50-week EMA, plus a weekly bearish engulfing, shooting star or dark cloud cover).",
+        "Single candles and the weekly screener do not change the Hold / Watch / Review trend verdict in Suggestions; they are listed as extra points.",
+        "The app now runs at brassberryeight.github.io (copy of brassberry2 2.21.0 with these changes)."
+      ]
+    },
     {
       "version": "2.21.0",
       "notes": [

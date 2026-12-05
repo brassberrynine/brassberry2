@@ -1,4 +1,4 @@
-/* Dugar MarketView service worker.
+/* MarketView service worker.
  * App shell + libraries: cache-first (precached on install, versioned).
  * Everything cross-origin (prices, NAVs, news, relays, and since 2.9.0 accounts.google.com, *.googleapis.com):
  * not intercepted -> network only, never cached.
@@ -42,12 +42,22 @@
  * 2.19.5: js/foldtree.js (collapsible folder groups in Holdings); Home hero gold cube replaces the ticker strip.
  * 2.19.6 (brassberry2): own cache prefix b2-web- (fp-web- was shared with the main app); cached charts and source badges are in app.js.
  * 2.20.0: Signals page; js/barstore.js (daily candles in IndexedDB), js/mfrating.js + data/mf-cats.json (MF star rating).
+ * 3.01 (brassberryeight.github.io): candlestick patterns + weekly bearish screener in Signals; also clears this site's old app cache fp-web-v2.8.2.
+ * 3.02: refreshes this site's shell after removing the stale Downloads badge and clarifying update notes.
+ * 3.03: optional selected-person portfolio value and day change in the market cube.
+ * 3.04: advanced Downloads options: document selection, custom export name and export version label.
+ * 3.05: selective backup/restore, encrypted pre-restore safety copies, weekly/daily local snapshots, and double-confirmed data deletion.
+ * 3.13: js/app.js split into js/app.js + js/app/*.js; index.html loads only what Home needs, the rest loads on first use
+ *       (js/app/lazy.js). Every split file and library stays precached here, so screens still open offline.
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'b2-web-v2.21.0';
+var VERSION = 'b2-web-v3.13';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/app.css', 'css/themes2.css', 'css/kits-2-18.css', 'js/market.js', 'js/commodities.js', 'js/mflist.js', 'data/mf-schemes.json', 'data/mf-cats.json', 'js/barstore.js', 'js/mfrating.js',
-  'js/config.js', 'js/holidays.js', 'js/mfcodes.js', 'js/isinmap.js', 'js/bsemap.js', 'js/core.js', 'js/vault.js', 'js/secure.js', 'js/account.js', 'js/gdrive.js', 'js/sectors.js', 'js/analytics.js', 'js/pdfdocs.js', 'js/net.js', 'js/livedata.js', 'js/charts.js', 'js/fdparse.js', 'js/fdocr.js', 'js/fdgroup.js', 'js/gsearch.js', 'js/stockanalysis.js', 'js/signals.js', 'js/themeopts.js', 'js/herochart.js', 'js/datacheck.js', 'js/foldtree.js', 'js/app.js',
+  'js/config.js', 'js/holidays.js', 'js/mfcodes.js', 'js/isinmap.js', 'js/bsemap.js', 'js/core.js', 'js/vault.js', 'js/secure.js', 'js/account.js', 'js/gdrive.js', 'js/sectors.js', 'js/analytics.js', 'js/pdfdocs.js', 'js/net.js', 'js/livedata.js', 'js/charts.js', 'js/fdparse.js', 'js/fdocr.js', 'js/fdgroup.js', 'js/gsearch.js', 'js/stockanalysis.js', 'js/signals.js', 'js/themeopts.js', 'js/herochart.js', 'js/datacheck.js', 'js/foldtree.js', 'js/appname.js', 'js/app.js',
+  // 3.13: start-up part of the app (index.html), then the parts js/app/lazy.js loads on first use
+  'js/app/lazy.js', 'js/app/prices.js', 'js/app/shell.js', 'js/app/common.js', 'js/app/sheets.js', 'js/app/holdings.js', 'js/app/home.js', 'js/app/folders.js', 'js/app/lock.js', 'js/app/reminders.js', 'js/app/nav.js', 'js/app/account.js', 'js/app/mfcodes.js', 'js/app/boot.js',
+  'js/app/reports.js', 'js/app/news.js', 'js/app/signals.js', 'js/app/mfstars.js', 'js/app/detail.js', 'js/app/fds.js', 'js/app/fdscan.js', 'js/app/forms.js', 'js/app/debt.js', 'js/app/stocks.js', 'js/app/import.js', 'js/app/themes.js', 'js/app/settings.js', 'js/app/organise.js', 'js/app/family.js', 'js/app/profiles.js', 'js/app/analysis.js', 'js/app/fundamentals.js', 'js/app/acctui.js', 'js/app/downloads.js',
   'css/fonts/poppins-latin-400.woff2', 'css/fonts/poppins-latin-600.woff2', 'css/fonts/poppins-latin-700.woff2',
   'css/fonts/montserrat-latin-500.woff2', 'css/fonts/montserrat-latin-700.woff2', 'css/fonts/montserrat-latin-800.woff2',
   'css/fonts/inter-latin-var.woff2', 'css/fonts/nunito-latin-var.woff2', 'css/fonts/dmsans-latin-var.woff2', 'css/fonts/outfit-latin-var.woff2',
@@ -70,7 +80,7 @@ self.addEventListener('install', function (e) {
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return (k.indexOf('b2-web-') === 0 && k !== VERSION) || k === 'fp-web-v2.13.17'; /* this app's last fp-web- build; never another app's caches */ }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(keys.filter(function (k) { return (k.indexOf('b2-web-') === 0 && k !== VERSION) || k === 'fp-web-v2.13.17' || k === 'fp-web-v2.8.2'; /* this app's last fp-web- build; never another app's caches */ }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }).then(function () {
     // 2.14.3: open windows still run the old build; reload them once so the new version shows right away
     return self.clients.matchAll({ type: 'window' }).then(function (cs) {
