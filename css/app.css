@@ -2874,3 +2874,25 @@ html.dark .mf-stars .st.h { background: linear-gradient(90deg, #f2a900 50%, rgba
 .col-row.cr2 .cr-a.muted { color: var(--muted); font-weight: 500; }
 /* the floating + sits over the right edge of the screen: let the last rows scroll clear of it on phones */
 @media (max-width: 760px) { .cols-list { padding-bottom: 72px; } }
+
+/* ================= 3.14 ================= */
+/* Home "sorted by % change" rows: left = name / holding value / LTP (NAV); right = 3 stacked rows:
+   today's ₹ move per share / unit, % change, total ₹ change today (overall ₹ P&L in Overall mode) */
+.cols-list > .col-row.cr2.tm-cell { grid-template-columns: minmax(0, 40%) minmax(0, 1fr) minmax(70px, auto); column-gap: 10px; align-items: center; }
+.col-row.cr2 .cr-l small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.col-row.cr2 .cr-l small.cr-ltp { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 1px; }
+.col-row.cr2 .cr-r { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; min-width: 0; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.col-row.cr2 .cr-r .cr-u { font-size: 12px; font-weight: 600; }
+.col-row.cr2 .cr-r .cr-v { font-size: 14px; min-width: 0; }
+.col-row.cr2 .cr-r .cr-a { font-size: 12.5px; font-weight: 700; }
+.col-row.cr2 .cr-r .muted { color: var(--muted); font-weight: 500; }
+/* heatmap tile (Today): ₹ move per share under the % */
+.tm-cell span.tm-chg { font-size: 10.5px; opacity: .9; font-variant-numeric: tabular-nums; }
+/* Stocks / Mutual funds rows: Today = ₹ per share / unit, %, total ₹ stacked */
+.li-right.three-lines .metric-line.ml-day { align-items: flex-start; }
+.metric-line .day3 { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; min-width: 0; font-variant-numeric: tabular-nums; }
+.metric-line .day3 .d3u, .metric-line .day3 .d3p { font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.metric-line .day3 .muted { color: var(--muted); font-weight: 500; }
+/* Top holdings: invested under the current value */
+.bar-v small.bar-inv { white-space: nowrap; }
+.tbl td small.d-u { margin: 0 0 1px; }
