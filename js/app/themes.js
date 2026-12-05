@@ -7,7 +7,10 @@ var THEME_KITS = [['auto', 'Default', 'Classic look, light or dark with your pho
   ['ledger', 'Ledger Paper', 'Cream paper, serif type, ink rules: an old-school ledger'], ['terminal', 'Terminal', 'Green phosphor on black, monospace, blinking cursor'],
   ['royal', 'Royal Gold', 'Deep navy, gold hairlines, elegant serif headings'], ['sakura', 'Sakura Pop', 'Pastel pink, round and bouncy, friendly type'], ['cyber', 'Cyber Edge', 'Neon yellow and cyan, cut corners, condensed caps'],
   ['nordic', 'Nordic Frost', 'Calm frosty blues, quiet shadows, easy on the eyes'], ['solar', 'Solar Flare', 'Bold orange, thick outlines, hard shadows that press in'],
-  ['saffron', 'Saffron Ivory', 'Warm ivory, saffron + maroon, Hindi-friendly Mukta type'], ['slate', 'Monsoon Slate', 'Flat dark blue-grey, teal + amber, easy night reading'], ['access', 'High Contrast', 'Black / white / yellow, big type, thick outlines, no animation']];
+  ['saffron', 'Saffron Ivory', 'Warm ivory, saffron + maroon, Hindi-friendly Mukta type'], ['slate', 'Monsoon Slate', 'Flat dark blue-grey, teal + amber, easy night reading'], ['access', 'High Contrast', 'Black / white / yellow, big type, thick outlines, no animation'],
+  ['wallet', 'Wallet Night', 'Slate-navy stacked cards, vivid orange glow, bold caps'], ['coral', 'Coral Teal', 'Coral header sheet, white cards, teal buttons, amber badges'],
+  ['lavsoft', 'Lavender Soft', 'Soft neumorphic lavender, purple cards, coral round buttons'], ['graphite', 'Graphite Neon', 'Charcoal raised panels, mint + amber glowing lines, techno type'],
+  ['mgold', 'Midnight Gold', 'Blue-black, golden glow and mountain, thin gold numbers']];
 function themesPickerHtml() {
   var cur = S.settings.theme || 'auto';
   return '<div class="thp-grid">' + THEME_KITS.map(function (k) {

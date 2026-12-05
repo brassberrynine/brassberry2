@@ -94,7 +94,13 @@ var THEMES = [
   // 2.18.0: three more kits (css/kits-2-18.css): warm Indian ivory with Hindi-friendly type, a dark flat "night reading" slate, and an AAA high-contrast theme
   ['saffron', 'Saffron Ivory', false, '#8c2f12', ['#fff8ec', '#b4520a', '#e8870e']],
   ['slate', 'Monsoon Slate', true, '#0b121a', ['#0f1720', '#2dd4bf', '#f59e0b']],
-  ['access', 'High Contrast', false, '#000000', ['#ffffff', '#0033cc', '#ffd400']]
+  ['access', 'High Contrast', false, '#000000', ['#ffffff', '#0033cc', '#ffd400']],
+  // 3.15: five kits modelled on the user's reference screens (css/kits-3-15.css)
+  ['wallet', 'Wallet Night', true, '#2b2f45', ['#2b2f45', '#ff5a1f', '#ff8a3d']],
+  ['coral', 'Coral Teal', false, '#ff7a5c', ['#f7f2ef', '#ff7a5c', '#00897b']],
+  ['lavsoft', 'Lavender Soft', false, '#e9e8f5', ['#e9e8f5', '#6c2bd9', '#ff4d5e']],
+  ['graphite', 'Graphite Neon', true, '#1c1e21', ['#1c1e21', '#2ee6b0', '#ff9a3c']],
+  ['mgold', 'Midnight Gold', true, '#1a1d24', ['#1a1d24', '#f2b53a', '#ffd27a']]
 ];
 var FX3D = ['neon3d', 'dialglow', 'lav3d'];
 function themeInfo(id) { return THEMES.filter(function (t) { return t[0] === id; })[0] || THEMES[0]; }
