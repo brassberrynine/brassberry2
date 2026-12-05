@@ -1,8 +1,18 @@
-# Dugar MarketView (web app) v3.14
+# Dugar MarketView (web app) v3.15
 
 **Dugar MarketView** · Dugar Family
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
+
+## New in 3.15
+- **Five new theme kits** (Settings › Theme › Colour theme kits, also in *All colour themes*), modelled on reference screens. Styles live in `css/kits-3-15.css` (loaded after `css/kits-2-18.css`); ids are registered in `THEMES` (`js/app/shell.js`, start-up) and `THEME_KITS` (`js/app/themes.js`, on demand).
+  - **Wallet Night** (`wallet`, dark): slate-navy `#2b2f45` page with an orange `#ff5a1f` corner blob, darker raised cards with stacked-card offsets, uppercase letter-spaced Montserrat headings with an orange underline, orange round + button, white-ring hero accent.
+  - **Coral Teal** (`coral`, light): coral `#ff7a5c` top bar flowing into a curved header band, white cards on a pale peach-grey page, teal `#00897b` hero / buttons / chips, amber `#f6b33c` and coral KPI tiles, underlined inputs, Roboto.
+  - **Lavender Soft** (`lavsoft`, light): neumorphic lavender `#e9e8f5` (light + shadow raised cards, inset inputs and segmented controls), purple `#6c2bd9` hero / chips / buttons, coral-red `#ff4d5e` round actions, 28 px corners, Poppins.
+  - **Graphite Neon** (`graphite`, dark): charcoal `#1c1e21` with soft raised panels, mint `#2ee6b0` and amber `#ff9a3c` glowing thin borders, rings and dots, Rajdhani.
+  - **Midnight Gold** (`mgold`, dark): blue-black `#1a1d24` with a radial golden glow, an inline-SVG golden mountain ridge in the net-worth card, thin gold numerals, light Jost.
+- **Fonts stay offline.** Rajdhani (500/600) and Jost (variable 300–600) Latin subsets are bundled in `css/fonts/` (SIL OFL, see `FONTS-LICENSE.txt`), precached by `sw.js` (`b2-web-v3.15`) and added to the font picker. No Google Fonts requests.
+- Gain stays green and loss red in every new kit; the palettes pass `tests/themecontrast.test.js` (text, muted, accent, gain / loss contrast) and `tests/themecolors.test.js` (banner, cube, KPI, PDF header).
 
 ## New in 3.14
 - **Top holdings show what you invested.** Each row in Home's *Top holdings by value* (All / Stocks / Mutual funds / FDs chips) now reads value over **Inv ₹… · share %**, e.g. `₹15.01 L` / `Inv ₹12.30 L · 4.6%`. Stocks use their combined cost across folders, funds are summed by scheme, FDs use the **principal**. Blurred under *Hide amounts* like the value.

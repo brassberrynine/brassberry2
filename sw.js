@@ -49,11 +49,12 @@
  * 3.05: selective backup/restore, encrypted pre-restore safety copies, weekly/daily local snapshots, and double-confirmed data deletion.
  * 3.13: js/app.js split into js/app.js + js/app/*.js; index.html loads only what Home needs, the rest loads on first use
  *       (js/app/lazy.js). Every split file and library stays precached here, so screens still open offline.
+ * 3.15: css/kits-3-15.css (five new theme kits) + bundled Rajdhani and Jost fonts (no Google Fonts requests).
  * Bump VERSION whenever any shell file changes so clients pick up the new build. */
-var VERSION = 'b2-web-v3.14';
+var VERSION = 'b2-web-v3.15';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest',
-  'css/app.css', 'css/themes2.css', 'css/kits-2-18.css', 'js/market.js', 'js/commodities.js', 'js/mflist.js', 'data/mf-schemes.json', 'data/mf-cats.json', 'js/barstore.js', 'js/mfrating.js',
+  'css/app.css', 'css/themes2.css', 'css/kits-2-18.css', 'css/kits-3-15.css', 'js/market.js', 'js/commodities.js', 'js/mflist.js', 'data/mf-schemes.json', 'data/mf-cats.json', 'js/barstore.js', 'js/mfrating.js',
   'js/config.js', 'js/holidays.js', 'js/mfcodes.js', 'js/isinmap.js', 'js/bsemap.js', 'js/core.js', 'js/vault.js', 'js/secure.js', 'js/account.js', 'js/gdrive.js', 'js/sectors.js', 'js/analytics.js', 'js/pdfdocs.js', 'js/net.js', 'js/livedata.js', 'js/charts.js', 'js/fdparse.js', 'js/fdocr.js', 'js/fdgroup.js', 'js/gsearch.js', 'js/stockanalysis.js', 'js/signals.js', 'js/themeopts.js', 'js/herochart.js', 'js/datacheck.js', 'js/foldtree.js', 'js/appname.js', 'js/app.js',
   // 3.13: start-up part of the app (index.html), then the parts js/app/lazy.js loads on first use
   'js/app/lazy.js', 'js/app/prices.js', 'js/app/shell.js', 'js/app/common.js', 'js/app/sheets.js', 'js/app/holdings.js', 'js/app/home.js', 'js/app/folders.js', 'js/app/lock.js', 'js/app/reminders.js', 'js/app/nav.js', 'js/app/account.js', 'js/app/mfcodes.js', 'js/app/boot.js',
@@ -66,6 +67,7 @@ var SHELL = [
   'css/fonts/mukta-latin-400.woff2', 'css/fonts/mukta-latin-600.woff2', 'css/fonts/mukta-latin-700.woff2',
   'css/fonts/mukta-devanagari-400.woff2', 'css/fonts/mukta-devanagari-600.woff2', 'css/fonts/mukta-devanagari-700.woff2',
   'css/fonts/notosansdevanagari-latin-var.woff2', 'css/fonts/notosansdevanagari-devanagari-var.woff2',
+  'css/fonts/rajdhani-latin-500.woff2', 'css/fonts/rajdhani-latin-600.woff2', 'css/fonts/jost-latin-var.woff2',
   'lib/xlsx.full.min.js', 'lib/pdf.min.js', 'lib/pdf.worker.min.js',
   'lib/jspdf.umd.min.js', 'lib/jspdf.plugin.autotable.min.js', 'lib/pdf-fonts.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png',

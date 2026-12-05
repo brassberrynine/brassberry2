@@ -1,10 +1,17 @@
 {
-  "version": "3.14",
+  "version": "3.15",
   "notes": [
-    "Home › Top holdings now shows what you invested in each holding (Inv ₹…) next to its current value and share; for FDs this is the principal.",
-    "Home % change list: the right side now shows three lines for today: the price move per share (e.g. +₹3.00), the % change and your total ₹ gain or loss. Heatmap tiles and the Stocks and Mutual funds lists show the per-share / per-unit move too."
+    "Five new themes in Settings › Theme: Wallet Night (slate-navy stacked cards with a vivid orange glow), Coral Teal (coral header, white cards, teal buttons, amber badges), Lavender Soft (soft 3D lavender with purple cards and coral round buttons), Graphite Neon (charcoal panels with mint and amber glowing lines) and Midnight Gold (blue-black with a golden glow, mountain ridge and thin gold numbers).",
+    "Each new theme brings its own colours, card shape, shadows, background glow and font (Montserrat, Roboto, Poppins, and new Rajdhani and Jost, which are also in the font list). Gains stay green and losses red, and everything works offline."
   ],
   "history": [
+    {
+      "version": "3.15",
+      "notes": [
+        "Five new themes in Settings › Theme: Wallet Night (slate-navy stacked cards with a vivid orange glow), Coral Teal (coral header, white cards, teal buttons, amber badges), Lavender Soft (soft 3D lavender with purple cards and coral round buttons), Graphite Neon (charcoal panels with mint and amber glowing lines) and Midnight Gold (blue-black with a golden glow, mountain ridge and thin gold numbers).",
+        "Each new theme brings its own colours, card shape, shadows, background glow and font (Montserrat, Roboto, Poppins, and new Rajdhani and Jost, which are also in the font list). Gains stay green and losses red, and everything works offline."
+      ]
+    },
     {
       "version": "3.14",
       "notes": [
