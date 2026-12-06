@@ -72,14 +72,15 @@ function renderDashboard(el) {
   if (!isScoped()) h += personsCardHtml(t);
   if (!memberFilter) {
     h += '<div class="card"><h3>' + (personFilter ? esc(scopeName()) + ' · folders' : 'Folders / accounts') + '</h3>';
+    var fh = '', fn = 0;
     S.members.filter(function (m) { return inScope(m.id); }).map(function (m) { return { m: m, t: summarizeForRender({ memberId: m.id }) }; }).sort(function (a, b) { return b.t.value - a.t.value; }).forEach(function (x) {
-      var m = x.m, mt = x.t;
-      h += '<div class="list-item' + tintCls(mt.pnlPct) + '" data-report="' + esc(m.id) + '"' + retTint(mt.pnlPct) + '><div class="avatar" style="background:' + esc(m.color || '#999') + '">' + esc(initials(m.name)) + '</div>';
-      h += '<div class="grow"><div class="li-title">' + esc(m.name) + '</div><div class="li-sub">' + (personFilter ? '' : esc((person(m.personId) || {}).name || '') + ' · ') + mt.rows.length + ' holdings · <span class="' + cls(mt.dayChange) + '">' + sgn(mt.dayChange, C.fmtShort) + ' ' + dayWord(true) + '</span>' + (mt.unpriced ? ' · <span class="warn-t">' + mt.unpriced + ' at cost</span>' : '') + '</div>';
-      h += '<div class="mini-bar"><i style="width:' + (mt.value / (t.value || 1) * 100).toFixed(1) + '%;background:' + esc(m.color || '#999') + '"></i></div></div>';
-      h += '<div class="li-right"><b>' + C.fmtShort(mt.value) + '</b><span class="' + cls(mt.pnl) + '">' + sgn(mt.pnl, C.fmtShort) + ' (' + C.fmtPct(mt.pnlPct) + ')</span></div></div>';
+      var m = x.m, mt = x.t; fn++;
+      fh += '<div class="list-item' + tintCls(mt.pnlPct) + '" data-report="' + esc(m.id) + '"' + retTint(mt.pnlPct) + '><div class="avatar" style="background:' + esc(m.color || '#999') + '">' + esc(initials(m.name)) + '</div>';
+      fh += '<div class="grow"><div class="li-title">' + esc(m.name) + '</div><div class="li-sub">' + (personFilter ? '' : esc((person(m.personId) || {}).name || '') + ' · ') + mt.rows.length + ' holdings · <span class="' + cls(mt.dayChange) + '">' + sgn(mt.dayChange, C.fmtShort) + ' ' + dayWord(true) + '</span>' + (mt.unpriced ? ' · <span class="warn-t">' + mt.unpriced + ' at cost</span>' : '') + '</div>';
+      fh += '<div class="mini-bar"><i style="width:' + (mt.value / (t.value || 1) * 100).toFixed(1) + '%;background:' + esc(m.color || '#999') + '"></i></div></div>';
+      fh += '<div class="li-right"><b>' + C.fmtShort(mt.value) + '</b><span class="' + cls(mt.pnl) + '">' + sgn(mt.pnl, C.fmtShort) + ' (' + C.fmtPct(mt.pnlPct) + ')</span></div></div>';
     });
-    h += '</div>';
+    h += cboxHtml('home-folders', fh, fn) + '</div>'; // 4.01: compact box
   }
   // movers
   if (stocks.length) {

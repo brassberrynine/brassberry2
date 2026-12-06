@@ -75,3 +75,41 @@ function fmtLocal(d) { return d ? d.toLocaleDateString('en-IN', { day: 'numeric'
 // v2.3: "whose holdings and where" step for imports, brokers & banks
 // =====================================================================
 function titleCase(s) { return String(s || '').toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }).replace(/\bHuf\b/g, 'HUF'); }
+
+// =====================================================================
+// 4.01: standing UI helpers (CLAUDE.md › UI rules): "new" dots, closed blocks, compact holdings boxes
+// =====================================================================
+// New dot: each release lists its new item ids here. A dot shows on the item until it is opened or used once
+// (any element with data-seen="<id>"), then never again; seen ids are kept on this device (fp_seen_new).
+var NEW_THEMES = ['forest', 'vcream', 'neuteal', 'pearl', 'lilac', 'ocean', 'sage', 'orix']; // 3.16 (list later releases' new theme ids here too)
+var NEW_IDS = NEW_THEMES.map(function (t) { return 'th-' + t; }).concat(['carved', 'buy', 'sell', 'fdearly', 'cbox', 'blk-newthemes', 'blk-oldthemes', 'blk-allthemes', 'blk-set-look', 'blk-set-people', 'blk-set-tools', 'blk-set-data', 'blk-set-safe', 'blk-set-app', 'blk-sold']);
+var SEEN_KEY = 'fp_seen_new';
+function seenNew() { try { return JSON.parse(localStorage.getItem(SEEN_KEY)) || {}; } catch (e) { return {}; } }
+function newDot(id) { return NEW_IDS.indexOf(id) >= 0 && !seenNew()[id] ? '<i class="new-dot" data-newdot="' + id + '" role="img" aria-label="New" title="New"></i>' : ''; }
+function markSeen(id) {
+  var s = seenNew(); if (NEW_IDS.indexOf(id) < 0 || s[id]) return;
+  s[id] = 1; try { localStorage.setItem(SEEN_KEY, JSON.stringify(s)); } catch (e) { }
+  $$('[data-newdot="' + id + '"]').forEach(function (n) { n.remove(); });
+}
+document.addEventListener('click', function (e) { var n = e.target && e.target.closest && e.target.closest('[data-seen]'); if (n) markSeen(n.getAttribute('data-seen')); }, true);
+// Blocks: a big collection in closed blocks that open on a tap (kept open for the rest of the session)
+var blkOpen = {};
+function blockHtml(id, titleHtml, inner, subHtml) {
+  return '<details class="blk" data-blk="' + id + '"' + (blkOpen[id] ? ' open' : '') + '><summary data-seen="blk-' + id + '"><span class="blk-t">' + titleHtml + newDot('blk-' + id) + '</span>' + (subHtml ? '<small>' + subHtml + '</small>' : '') + '</summary><div class="blk-b">' + inner + '</div></details>';
+}
+document.addEventListener('toggle', function (e) { var d = e.target; if (d && d.classList && d.classList.contains('blk')) blkOpen[d.getAttribute('data-blk')] = d.open; }, true);
+// Compact box: a long holdings list stays open but short (a few rows, scrolls inside); the side arrow shows all / fewer
+var cboxOpen = {}, CBOX_MIN = 5;
+function cboxHtml(key, inner, n, min) {
+  if (n <= (min || CBOX_MIN)) return inner;
+  var on = !!cboxOpen[key];
+  return '<div class="cbox' + (on ? ' open' : '') + '" data-cbox="' + esc(key) + '" data-n="' + n + '"><div class="cbox-in">' + inner + '</div><button type="button" class="cbox-tg" data-seen="cbox" aria-expanded="' + on + '" aria-label="' + (on ? 'Show fewer' : 'Show all ' + n) + '"><span class="cbox-ar" aria-hidden="true">⌄</span>' + newDot('cbox') + '</button></div>';
+}
+document.addEventListener('click', function (e) {
+  var b = e.target && e.target.closest && e.target.closest('.cbox-tg'); if (!b) return;
+  e.stopPropagation();
+  var box = b.parentNode, on = !box.classList.contains('open');
+  box.classList.toggle('open', on); cboxOpen[box.getAttribute('data-cbox')] = on;
+  b.setAttribute('aria-expanded', String(on)); b.setAttribute('aria-label', on ? 'Show fewer' : 'Show all ' + box.getAttribute('data-n'));
+  if (!on) { $('.cbox-in', box).scrollTop = 0; box.scrollIntoView({ block: 'nearest' }); }
+});

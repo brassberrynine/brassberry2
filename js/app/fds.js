@@ -12,8 +12,27 @@ function setFdStatus(id, st) {
   var md = C.fdValue(h).maturityDate, nm = (h.bank || 'FD') + (h.fdNo ? ' #' + h.fdNo : '');
   doChange((st ? (st === 'closed' ? 'Redeem' : 'Renew') : 'Reopen') + ' FD ' + nm, function () {
     if (st) { h.fdStatus = st; h.closedDate = h.closedDate || (md ? isoDay(md) : C.isoDate(new Date())); }
-    else { delete h.fdStatus; delete h.closedDate; }
+    else { delete h.fdStatus; delete h.closedDate; if (h.closedEarly) { delete h.closedEarly; delete h.closeAmount; delete h.realizedPnl; h.txns = (h.txns || []).filter(function (t) { return t.t !== 'close'; }); } }
   }, st ? nm + (st === 'closed' ? ' marked redeemed' : ' marked renewed') + ' · out of net worth' : nm + ' is active again');
+}
+// 4.01: close / sell an FD early: the date and the amount received; realised gain = amount received − principal (C.fdCloseEarly)
+function openFdEarly(id) {
+  var h = S.holdings.filter(function (x) { return x.id === id && x.type === 'fd'; })[0]; if (!h) return;
+  var f = C.fdValue(h), P = +h.principal || f.principal || 0, nm = (h.bank || 'FD') + (h.fdNo ? ' #' + h.fdNo : '');
+  openSheet('Close / sell early · ' + nm, function (body) {
+    body.innerHTML = '<div class="card"><div class="stats"><div><small>Principal</small><b>' + C.fmtINR(P, 0) + '</b></div><div><small>Value today (calculated)</small><b>' + C.fmtINR(f.value || P, 0) + '</b></div></div>' +
+      '<div class="grid2">' + fld('Closed on', inp('e_date', isoDay(new Date()), 'date')) + fld('Amount received (₹)', inp('e_amt', Math.round(f.value || P) || '', 'number', 'step="any" min="0" inputmode="decimal"')) + '</div>' +
+      '<p class="hint" id="e_prev" aria-live="polite"></p><button type="button" class="btn block" id="e_go">Close FD early</button>' +
+      '<p class="hint">Use the amount the bank actually paid (after any premature-withdrawal penalty). The FD leaves net worth; Mark active undoes it.</p></div>';
+    var prev = function () { var a = +$('#e_amt', body).value, o = $('#e_prev', body); o.innerHTML = a > 0 ? 'Realised gain <b class="' + cls(a - P) + '">' + sgn(a - P, function (v) { return C.fmtINR(v, 0); }) + '</b>' : ''; };
+    $('#e_amt', body).oninput = prev; prev();
+    $('#e_go', body).onclick = function () {
+      var d = $('#e_date', body).value, a = +$('#e_amt', body).value;
+      if (!d || !(a > 0)) return toast('Enter the date and the amount received');
+      closeTop();
+      doChange('Close FD early ' + nm, function () { C.fdCloseEarly(S.holdings.filter(function (x) { return x.id === id; })[0], d, a); }, nm + ' closed early · out of net worth');
+    };
+  }, '', { size: 'form' });
 }
 function openRenewedFd(id, file) {
   var o = S.holdings.filter(function (x) { return x.id === id && x.type === 'fd'; })[0]; if (!o) return;
@@ -122,8 +141,8 @@ function renderFds(el) {
       '<div class="fd-prog"><i style="width:' + prog.toFixed(1) + '%"></i></div><div class="row between small muted"><span>' + (h.startDate ? C.fmtDate(h.startDate) : '—') + '</span><span>' + (f.matured ? 'matured' : (f.maturityDate ? f.daysLeft + ' days left' : '')) + '</span><span>' + (f.maturityDate ? C.fmtDate(f.maturityDate) : '—') + '</span></div>' +
       (miss.length ? '<div class="warn-t small mt">Add ' + esc(miss.join(', ')) + ' to calculate.</div>' : '') +
       (Math.abs(diff) >= 2 ? '<div class="small muted mt">Receipt says ' + C.fmtINR(+h.maturityAmount, 0) + ' (' + (diff > 0 ? '+' : '') + C.fmtINR(diff, 0) + ' vs calculated: bank day-count / compounding may differ)</div>' : '') +
-      (inact ? '<div class="row wrap gap mt fd-acts"><span class="small muted grow">' + (h.fdStatus === 'renewed' ? 'Renewed' : 'Redeemed') + (h.closedDate ? ' on ' + C.fmtDate(h.closedDate) : '') + ' · not in net worth</span>' + (h.fdStatus === 'renewed' && !h.renewedTo ? '<button type="button" class="btn sm" data-fdact="renewadd" data-fid="' + esc(r.id) + '">+ Add renewed FD</button>' : '') + '<button type="button" class="btn sm ghost" data-fdact="reopen" data-fid="' + esc(r.id) + '">Mark active</button></div>'
-        : (f.matured ? fdAskHtml(h, f) : (h.maturityInstr ? '<div class="small muted mt">On maturity: ' + esc(fdInstrLabel(h.maturityInstr).toLowerCase()) + '</div>' : ''))) + fdLinksHtml(h) + '</div>';
+      (inact ? '<div class="row wrap gap mt fd-acts"><span class="small muted grow">' + (h.fdStatus === 'renewed' ? 'Renewed' : (h.closedEarly ? 'Closed early' : 'Redeemed')) + (h.closedDate ? ' on ' + C.fmtDate(h.closedDate) : '') + (h.closedEarly ? ' · received ' + C.fmtINR(+h.closeAmount, 0) + ' · realised <b class="' + cls(+h.realizedPnl) + '">' + sgn(+h.realizedPnl, function (v) { return C.fmtINR(v, 0); }) + '</b>' : '') + ' · not in net worth</span>' + (h.fdStatus === 'renewed' && !h.renewedTo ? '<button type="button" class="btn sm" data-fdact="renewadd" data-fid="' + esc(r.id) + '">+ Add renewed FD</button>' : '') + '<button type="button" class="btn sm ghost" data-fdact="reopen" data-fid="' + esc(r.id) + '">Mark active</button></div>'
+        : (f.matured ? fdAskHtml(h, f) : (h.maturityInstr ? '<div class="small muted mt">On maturity: ' + esc(fdInstrLabel(h.maturityInstr).toLowerCase()) + '</div>' : '') + '<div class="row mt fd-acts"><button type="button" class="btn sm ghost" data-fdact="early" data-fid="' + esc(r.id) + '" data-seen="fdearly">Close / sell early' + newDot('fdearly') + '</button></div>')) + fdLinksHtml(h) + '</div>';
   }
   var seenFd = {};
   list = list.filter(function (r) { if (seenFd[r.id]) return false; seenFd[r.id] = 1; return true; });
@@ -144,11 +163,11 @@ function renderFds(el) {
     x += gr.map(function (g) {
       var pn = g.person ? g.person.name : 'No person', col = (g.person && g.person.color) || '#999';
       return '<details class="fdg-person" open><summary class="fdg-ph" style="border-left-color:' + esc(col) + '"><b>' + esc(pn) + '</b><span class="muted small">' + g.count + ' FD' + (g.count === 1 ? '' : 's') + ' · ' + g.banks.length + ' bank' + (g.banks.length === 1 ? '' : 's') + '</span><b class="fdg-tot">' + C.fmtINR(g.total, 0) + '</b></summary>' +
-        g.banks.map(function (b) {
+        cboxHtml('fd-' + (g.person ? g.person.id : 'none'), g.banks.map(function (b) {
           return '<details class="fdg-bank" open><summary><span class="fdg-bn">🏦 ' + esc(b.bank) + '</span><span class="muted small">' + b.count + ' FD' + (b.count === 1 ? '' : 's') + '</span><b class="fdg-tot">' + C.fmtINR(b.total, 0) + '</b></summary><div class="fd-grid">' + b.items.map(function (it) { return fdCard(it.r); }).join('') + '</div></details>';
-        }).join('') + '</details>';
+        }).join(''), g.count, 2) + '</details>'; // 4.01: compact box
     }).join('');
-  } else x += '<div class="fd-grid">' + list.map(fdCard).join('') + '</div>';
+  } else x += cboxHtml('fd-list', '<div class="fd-grid">' + list.map(fdCard).join('') + '</div>', list.length, 2);
   if (matured.length) x += '<p class="hint mt">' + matured.length + ' matured FD' + (matured.length === 1 ? ' is' : 's are') + ' still counted in net worth at maturity value. Answer <b>Renewed or redeemed?</b> on each: <i>Mark redeemed</i> = paid out (then it leaves net worth); <i>Renewed</i> marks it renewed and opens <i>Add renewed FD</i>, where you can scan the renewal advice.</p>';
   if (closed.length) {
     var cv = closed.reduce(function (sm, r) { return sm + fdMaturityValue(r.h); }, 0);

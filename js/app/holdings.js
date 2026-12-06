@@ -177,6 +177,16 @@ function deadSectionHtml(dead) {
   return h + '</div>';
 }
 
+// 4.01: holdings sold in full stay in the data (C.soldOut) with their trades; listed here with the realised P&L
+function soldSectionHtml(lock) {
+  var sold = C.summarize(S, ctx(), Object.assign({}, scopeOpts(), { includeClosed: true })).rows.filter(function (r) { return C.soldOut(r.h) && (!lock || r.type === lock); });
+  if (!sold.length) return '';
+  var tot = 0; sold.forEach(function (r) { tot += +r.h.realizedPnl || 0; });
+  var money0 = function (v) { return C.fmtINR(v, 0); };
+  return '<div class="card" style="padding:4px 14px;margin-top:12px">' + blockHtml('sold', '✅ Sold holdings · ' + sold.length, sold.map(function (r) {
+    return '<div class="list-item" data-id="' + esc(r.id) + '"><div class="grow"><div class="li-title">' + esc(r.name) + '</div><div class="li-sub">' + esc(r.member) + ' · sold ' + C.fmtDate(r.h.soldOut) + '</div></div><div class="li-right"><b class="' + cls(+r.h.realizedPnl || 0) + '">' + sgn(+r.h.realizedPnl || 0, money0) + '</b><span class="muted">realised</span></div></div>';
+  }).join(''), 'Realised <b class="' + cls(tot) + '">' + sgn(tot, money0) + '</b> · tap one for its trades') + '</div>';
+}
 // opts (v2.5): { lock: 'stock' | 'mf', filter, top: html above the list, after: fn } for the Stocks / Mutual funds menus
 function renderHoldings(el, opts) {
   opts = opts || {};
@@ -225,21 +235,21 @@ function renderHoldings(el, opts) {
       h += '<div class="card wide">' + tableHtml('hold', holdCols(), rows, { sort: 'value', rowAttr: function (r) { return ' data-id="' + esc(r.id) + '"'; } }) + '</div>';
       h += '<p class="hint">Click a column to sort. Short positions add only their unrealised P&amp;L to net worth; the amount shown is market exposure.</p>';
     } else {
-    h += '<div class="card" style="padding:4px 14px">';
-    var lastGroup = null;
+    var lastGroup = null, lh = '';
     var shownRows = rows.slice(0, holdLimit);
     shownRows.forEach(function (r) {
-      if (S.settings.sort === 'member' && r.member !== lastGroup) { lastGroup = r.member; h += '<div class="section-title" style="margin:12px 0 0">' + esc(r.member) + '</div>'; }
-      if (S.settings.sort === 'broker' && brokerKeyOf(r) !== lastGroup) { lastGroup = brokerKeyOf(r); h += '<div class="section-title" style="margin:12px 0 0">' + esc(lastGroup.replace(/^~/, '')) + '</div>'; }
-      if (S.settings.sort === 'type' && r.cls !== lastGroup) { lastGroup = r.cls; h += '<div class="section-title" style="margin:12px 0 0">' + esc(C.CLASS_LABEL[r.cls] || r.cls) + '</div>'; }
-      h += rowHtml(r);
+      if (S.settings.sort === 'member' && r.member !== lastGroup) { lastGroup = r.member; lh += '<div class="section-title" style="margin:12px 0 0">' + esc(r.member) + '</div>'; }
+      if (S.settings.sort === 'broker' && brokerKeyOf(r) !== lastGroup) { lastGroup = brokerKeyOf(r); lh += '<div class="section-title" style="margin:12px 0 0">' + esc(lastGroup.replace(/^~/, '')) + '</div>'; }
+      if (S.settings.sort === 'type' && r.cls !== lastGroup) { lastGroup = r.cls; lh += '<div class="section-title" style="margin:12px 0 0">' + esc(C.CLASS_LABEL[r.cls] || r.cls) + '</div>'; }
+      lh += rowHtml(r);
     });
-    h += '</div>';
+    h += '<div class="card" style="padding:4px 14px">' + cboxHtml('hold-' + (lock || 'all'), lh, shownRows.length) + '</div>'; // 4.01: compact box
     if (rows.length > holdLimit) h += '<button class="btn block ghost" id="moreRows">Show more (' + (rows.length - holdLimit) + ' more)</button>';
     h += '<p class="hint">Short positions add only their unrealised P&amp;L to net worth; the amount shown is market exposure.</p>';
     }
   }
   if (!comb && holdFilter.cls !== 'dead') h += deadSectionHtml(deadRows);
+  if (!comb) h += soldSectionHtml(lock);
   el.innerHTML = h;
   bindTables(el, function () { again(); });
   bindCommon(el);
@@ -310,7 +320,7 @@ function foldTreeHtml(rows) {
       x += '<div class="fold fold-f' + (fo ? ' open' : '') + '"><button type="button" class="fold-h" data-fold="' + esc(f.key) + '" aria-expanded="' + fo + '" aria-controls="fd_f' + pi + '_' + fi + '"><span class="fold-chev" aria-hidden="true">›</span><i class="dot" style="background:' + esc((m && m.color) || '#999') + '"></i><span class="fold-nm"><b>' + esc(f.name) + '</b><small>' + (m && (m.broker || kindLabel(m.kind)) && (m.broker || kindLabel(m.kind)) !== f.name ? esc(m.broker || kindLabel(m.kind)) + ' · ' : '') + f.tot.n + (f.tot.n === 1 ? ' holding' : ' holdings') + '</small></span>' + foldTotsHtml(f.tot) + '</button>';
       x += '<div class="fold-b fold-rows" id="fd_f' + pi + '_' + fi + '"' + (fo ? '' : ' hidden') + '>';
       if (wide) x += tableHtml('hold', holdCols(), f.rows, { sort: 'value', rowAttr: function (r) { return ' data-id="' + esc(r.id) + '"'; } }).replace(/^<div class="tbl-sort">[\s\S]*?<\/div>/, '');
-      else x += f.rows.map(function (r) { return rowHtml(r); }).join('');
+      else x += cboxHtml('f-' + f.key, f.rows.map(function (r) { return rowHtml(r); }).join(''), f.rows.length); // 4.01: compact box
       x += '</div></div>';
     });
     x += '</div></section>';
@@ -499,6 +509,7 @@ function bindFdActs(el) {
       else if (a === 'goto') openHolding(id);
       else if (a === 'viewren') viewRenewalCopy(id);
       else if (a === 'attachren') attachRenewalCopy(id);
+      else if (a === 'early') openFdEarly(id); // 4.01
     };
   });
 }

@@ -179,6 +179,7 @@ function setupBack() {
 function openHolding(id) {
   var h = S.holdings.filter(function (x) { return x.id === id; })[0];
   if (!h) return;
-  if (h.type === 'stock' || h.type === 'mf') openStockSheet(h.id);
+  if (C.soldOut(h)) { if (h.type === 'stock') openStockDetail(h); else openMfDetail(h); } // 4.01: sold in full, no group sheet
+  else if (h.type === 'stock' || h.type === 'mf') openStockSheet(h.id);
   else openForm(h.type, h);
 }

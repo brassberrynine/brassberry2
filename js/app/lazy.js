@@ -85,6 +85,8 @@ function renderDebt() { return lazyCall('debt', 'renderDebt', this, arguments); 
 // detail
 function deleteHolding() { return lazyCall('detail', 'deleteHolding', this, arguments); }
 function openStockSheet() { return lazyCall('detail', 'openStockSheet', this, arguments); }
+function openMfDetail() { return lazyCall('detail', 'openMfDetail', this, arguments); }
+function openStockDetail() { return lazyCall('detail', 'openStockDetail', this, arguments); }
 // downloads
 function dlScopeVal() { return lazyCall('downloads', 'dlScopeVal', this, arguments); }
 function ensurePdfLib() { return lazyCall('downloads', 'ensurePdfLib', this, arguments); }
@@ -102,6 +104,7 @@ function fdChainHtml() { return lazyCall('fds', 'fdChainHtml', this, arguments);
 function fdCompLabel() { return lazyCall('fds', 'fdCompLabel', this, arguments); }
 function fdInstrLabel() { return lazyCall('fds', 'fdInstrLabel', this, arguments); }
 function linkRenewalDocs() { return lazyCall('fds', 'linkRenewalDocs', this, arguments); }
+function openFdEarly() { return lazyCall('fds', 'openFdEarly', this, arguments); }
 function openRenewedFd() { return lazyCall('fds', 'openRenewedFd', this, arguments); }
 function renderFds() { return lazyCall('fds', 'renderFds', this, arguments); }
 function setFdStatus() { return lazyCall('fds', 'setFdStatus', this, arguments); }
@@ -193,6 +196,8 @@ markStubs([
   renderDebt,
   deleteHolding,
   openStockSheet,
+  openMfDetail,
+  openStockDetail,
   dlScopeVal,
   ensurePdfLib,
   makePdf,
@@ -207,6 +212,7 @@ markStubs([
   fdCompLabel,
   fdInstrLabel,
   linkRenewalDocs,
+  openFdEarly,
   openRenewedFd,
   renderFds,
   setFdStatus,

@@ -100,7 +100,16 @@ var THEMES = [
   ['coral', 'Coral Teal', false, '#ff7a5c', ['#f7f2ef', '#ff7a5c', '#00897b']],
   ['lavsoft', 'Lavender Soft', false, '#e9e8f5', ['#e9e8f5', '#6c2bd9', '#ff4d5e']],
   ['graphite', 'Graphite Neon', true, '#1c1e21', ['#1c1e21', '#2ee6b0', '#ff9a3c']],
-  ['mgold', 'Midnight Gold', true, '#1a1d24', ['#1a1d24', '#f2b53a', '#ffd27a']]
+  ['mgold', 'Midnight Gold', true, '#1a1d24', ['#1a1d24', '#f2b53a', '#ffd27a']],
+  // 3.16: eight light-shadow kits modelled on the user's reference screens (css/kits-3-16.css)
+  ['forest', 'Forest Leaf', true, '#2f5d46', ['#2f5d46', '#8a5a3c', '#e8913a']],
+  ['vcream', 'Vision Cream', false, '#efe9e2', ['#efe9e2', '#f07f1d', '#0e7a5a']],
+  ['neuteal', 'Neu Teal', false, '#e4ebf1', ['#e4ebf1', '#43b4d6', '#1f7fa3']],
+  ['pearl', 'Pearl Glow', false, '#e6e8ef', ['#e6e8ef', '#1d2547', '#ffa860']],
+  ['lilac', 'Lilac Docs', false, '#dcdcf2', ['#dcdcf2', '#2e2d63', '#7a6bff']],
+  ['ocean', 'Ocean Glass', true, '#22406b', ['#22406b', '#a9bde0', '#f6c344']],
+  ['sage', 'Sage Productive', false, '#cfd9d7', ['#cfd9d7', '#18535c', '#f6a01a']],
+  ['orix', 'Orix', false, '#e9e5df', ['#e9e5df', '#312c51', '#f0c38e']]
 ];
 var FX3D = ['neon3d', 'dialglow', 'lav3d'];
 function themeInfo(id) { return THEMES.filter(function (t) { return t[0] === id; })[0] || THEMES[0]; }
@@ -274,12 +283,13 @@ function applyAppearance() {
   d.setAttribute('data-corners', a.corners);
   if (a.sideTone) d.setAttribute('data-side', a.sideTone); else d.removeAttribute('data-side');
   d.classList.toggle('side-rail', a.sidebar === 'rail');
+  d.classList.toggle('carved-title', a.carved === 'on'); // 3.16: opt-in carved app name (css/kits-3-16.css)
 }
 // what the inline script in index.html applies before the app loads (no flash of the wrong theme / font)
 function writeUiHint() {
   if (!S) return;
   var d = document.documentElement, a = window.ThemeOpts ? ThemeOpts.appearance(S.settings) : {};
-  try { localStorage.setItem('fp_ui_hint', JSON.stringify({ appName: APP_NAME, appSub: APP_FAMILY, dark: d.classList.contains('dark'), theme: d.getAttribute('data-theme') || '', layout: layoutName(), font: a.font || '', pattern: a.pattern || '', cstyle: a.cardStyle || '', corners: a.corners || '', side: a.sideTone || '', rail: a.sidebar === 'rail', menuColor: menuColorMode(), menuCustomColor: menuColorMode() === 'custom' ? menuCustomColor() : '', menuIconColor: menuIconColorMode(), menuDark: menuColorMode() === 'dark' })); } catch (e) { }
+  try { localStorage.setItem('fp_ui_hint', JSON.stringify({ appName: APP_NAME, appSub: APP_FAMILY, dark: d.classList.contains('dark'), theme: d.getAttribute('data-theme') || '', layout: layoutName(), font: a.font || '', pattern: a.pattern || '', cstyle: a.cardStyle || '', corners: a.corners || '', side: a.sideTone || '', rail: a.sidebar === 'rail', carved: a.carved === 'on', menuColor: menuColorMode(), menuCustomColor: menuColorMode() === 'custom' ? menuCustomColor() : '', menuIconColor: menuIconColorMode(), menuDark: menuColorMode() === 'dark' })); } catch (e) { }
 }
 // 2.13.0: appearance taps are saved on this device only, coalesced (one write for a burst of taps). They do not
 // mark the portfolio as changed, so no encrypted Google Drive upload of the whole portfolio runs per tap; the

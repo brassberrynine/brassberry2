@@ -10,12 +10,21 @@ var THEME_KITS = [['auto', 'Default', 'Classic look, light or dark with your pho
   ['saffron', 'Saffron Ivory', 'Warm ivory, saffron + maroon, Hindi-friendly Mukta type'], ['slate', 'Monsoon Slate', 'Flat dark blue-grey, teal + amber, easy night reading'], ['access', 'High Contrast', 'Black / white / yellow, big type, thick outlines, no animation'],
   ['wallet', 'Wallet Night', 'Slate-navy stacked cards, vivid orange glow, bold caps'], ['coral', 'Coral Teal', 'Coral header sheet, white cards, teal buttons, amber badges'],
   ['lavsoft', 'Lavender Soft', 'Soft neumorphic lavender, purple cards, coral round buttons'], ['graphite', 'Graphite Neon', 'Charcoal raised panels, mint + amber glowing lines, techno type'],
-  ['mgold', 'Midnight Gold', 'Blue-black, golden glow and mountain, thin gold numbers']];
+  ['mgold', 'Midnight Gold', 'Blue-black, golden glow and mountain, thin gold numbers'],
+  ['forest', 'Forest Leaf', 'Sage and forest green, leaf and tan tiles, orange button'], ['vcream', 'Vision Cream', 'Warm off-white, white cards, orange and emerald cards'],
+  ['neuteal', 'Neu Teal', 'Soft neumorphic blue-grey, inset fields, teal-blue buttons'], ['pearl', 'Pearl Glow', 'Pale pearl slab, deep-navy pills, warm peach glow'],
+  ['lilac', 'Lilac Docs', 'Lavender soft-clay cards, deep indigo cards, bright icons'], ['ocean', 'Ocean Glass', 'Navy-to-periwinkle, frosted glass panels, yellow buttons'],
+  ['sage', 'Sage Productive', 'Pale sage, white cards, dark-teal cards, orange ring'], ['orix', 'Orix', 'Warm grey page, dark purple cards, sand and peach tiles']];
 function themesPickerHtml() {
   var cur = S.settings.theme || 'auto';
-  return '<div class="thp-grid">' + THEME_KITS.map(function (k) {
-    return '<button type="button" class="thp thp-' + (k[0] === 'auto' ? 'default' : k[0]) + (cur === k[0] ? ' on' : '') + '" data-thk="' + k[0] + '" aria-pressed="' + (cur === k[0]) + '"><span class="thp-m"><i class="h"></i><i class="c"></i><i class="l1"></i><i class="l2"></i><i class="s"></i></span><b>' + esc(k[1]) + (cur === k[0] ? ' ✓' : '') + '</b><small>' + esc(k[2]) + '</small></button>';
-  }).join('') + '</div>';
+  var grid = function (list) {
+    return '<div class="thp-grid">' + list.map(function (k) {
+      return '<button type="button" class="thp thp-' + (k[0] === 'auto' ? 'default' : k[0]) + (cur === k[0] ? ' on' : '') + '" data-thk="' + k[0] + '" aria-pressed="' + (cur === k[0]) + '">' + newDot('th-' + k[0]) + '<span class="thp-m"><i class="h"></i><i class="c"></i><i class="l1"></i><i class="l2"></i><i class="s"></i></span><b>' + esc(k[1]) + (cur === k[0] ? ' ✓' : '') + '</b><small>' + esc(k[2]) + '</small></button>';
+    }).join('') + '</div>';
+  };
+  // 4.01: two closed blocks, "New themes" (3.16 + 4.01) and "Older themes"
+  var nw = THEME_KITS.filter(function (k) { return NEW_THEMES.indexOf(k[0]) >= 0; }), old = THEME_KITS.filter(function (k) { return NEW_THEMES.indexOf(k[0]) < 0; });
+  return blockHtml('newthemes', '✨ New themes', grid(nw), nw.length + ' themes from 3.16') + blockHtml('oldthemes', 'Older themes', grid(old), old.length + ' themes, Default first');
 }
 function themeSummary() {
   var T = window.ThemeOpts, st = S.settings;
@@ -38,10 +47,10 @@ function themesPageHtml() {
   x += '<div class="tp-jump" role="navigation" aria-label="Theme sections">' + TP_SECS.map(function (s) { return '<button type="button" data-tpjump="' + s[0] + '">' + esc(s[1]) + '</button>'; }).join('') + '</div>';
   // colour
   x += '<div class="card tp-sec" id="tp-colour"><h3>🎨 Colour theme kits <small>full looks: colours, fonts, buttons and menus</small></h3>' + themesPickerHtml() + '</div>';
-  x += '<div class="card tp-sec"><h3>All colour themes</h3><div class="theme-grid" id="thAll">' + THEMES.map(function (t) {
+  x += '<div class="card tp-sec">' + blockHtml('allthemes', 'All colour themes', '<div class="theme-grid" id="thAll">' + THEMES.map(function (t) {
     var w = t[4];
     return '<button type="button" data-v="' + t[0] + '" class="theme-opt' + (cur === t[0] ? ' on' : '') + '"><span class="th-prev" style="background:' + w[0] + '"><i style="background:linear-gradient(135deg,' + w[1] + ',' + w[2] + ')"></i></span><span>' + esc(t[1]) + '</span></button>';
-  }).join('') + '</div><div class="hint">“Classic” follows your phone’s light or dark appearance.</div></div>';
+  }).join('') + '</div>', THEMES.length + ' colour themes, just the colours') + '<div class="hint">“Classic” follows your phone’s light or dark appearance.</div></div>';
   // grid / layout
   x += '<div class="card tp-sec" id="tp-layout"><h3>▦ Grid / layout <small>how screens are arranged</small></h3><div class="layout-pick">' + LAYOUTS.map(function (l) {
     return '<button type="button" data-tp="layout" data-v="' + l[0] + '" class="opt-card layout-opt' + (layoutName() === l[0] ? ' on' : '') + '" aria-pressed="' + (layoutName() === l[0]) + '"><span class="lo-prev lo-' + l[0] + '"><i></i><i></i><i></i><i></i></span><b>' + esc(l[1]) + '</b><small>' + esc(l[2]) + '</small></button>';
@@ -64,6 +73,8 @@ function themesPageHtml() {
     x += '<div class="card tp-sec" id="tp-font"><h3>Aa Font <small>' + (T.FONTS.length - 1) + ' fonts, all work offline</small></h3><div class="tp-grid">' + T.FONTS.map(function (f) {
       var ff = f[3] ? ' style="font-family:' + esc(f[3]) + '"' : '';
       return tpOpt('font', f[0], st.font || '', '<span class="tp-aa"' + ff + '>Aa</span><span class="tp-num"' + ff + '>₹1,23,456.78</span>' + (/Devanagari/.test(f[3] || '') ? '<span class="tp-num" lang="hi"' + ff + '>दुगड़ परिवार</span>' : '') + '<b' + ff + '>' + esc(f[1]) + '</b><small>' + esc(f[2]) + '</small>', 'tp-font');
+    }).join('') + '</div><div class="section-title">Carved title' + newDot('carved') + '</div><div class="tp-row">' + T.CARVED.map(function (o) {
+      return tpOpt('carved', o[0], st.carved || '', '<b>' + esc(o[1]) + '</b><small>' + esc(o[2]) + '</small>');
     }).join('') + '</div></div>';
     x += '<div class="card tp-sec" id="tp-pattern"><h3>░ Background pattern</h3><div class="tp-grid">' + T.PATTERNS.map(function (o) {
       return tpOpt('pattern', o[0], st.pattern || '', '<span class="tp-pv tp-pat-' + o[0] + '"></span><b>' + esc(o[1]) + '</b><small>' + esc(o[2]) + '</small>');
@@ -83,7 +94,7 @@ function tpMark(root, key, v) {
   $$('[data-tp="' + key + '"]', root).forEach(function (b) { var on = b.getAttribute('data-v') === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
 }
 function setThemeChoice(v, root) {
-  S.settings.theme = v; saveUi(); applyTheme();
+  S.settings.theme = v; saveUi(); applyTheme(); markSeen('th-' + v);
   if (root) {
     $$('#thAll [data-v]', root).forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
     $$('[data-thk]', root).forEach(function (b) { var on = b.getAttribute('data-thk') === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); var t = $('b', b); if (t) t.textContent = t.textContent.replace(/ ✓$/, '') + (on ? ' ✓' : ''); });
@@ -121,6 +132,7 @@ function renderThemesTab(el) {
     b.onclick = function () {
       var k = b.getAttribute('data-tp'), v = b.getAttribute('data-v');
       S.settings[k] = v; saveUi(); tpMark(el, k, v);
+      if (k === 'carved') markSeen('carved');
       if (k === 'layout') { applyLayout(); toast(layoutInfo(v)[1] + ' layout'); }
       else if (k === 'menuLayout') { applyMenuLayout(); toast(menuLayoutInfo(v)[1] + ' navigation'); }
       else if (k === 'menuColor') {
@@ -145,7 +157,7 @@ function renderThemesTab(el) {
     var preview = $('.tp-color-custom .tp-side i', el); if (preview) preview.style.background = menuColorInput.value;
   };
   $('#tpReset', el).onclick = function () {
-    ['font', 'pattern', 'cardStyle', 'corners', 'sideTone'].forEach(function (k) { delete S.settings[k]; });
+    ['font', 'pattern', 'cardStyle', 'corners', 'sideTone', 'carved'].forEach(function (k) { delete S.settings[k]; });
     saveUi(); applyAppearance(); writeUiHint(); renderThemesTab(el); toast('Font, pattern and card style follow the theme again');
   };
 }

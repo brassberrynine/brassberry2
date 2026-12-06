@@ -175,6 +175,7 @@ function stockDetailInto(body, entry, h, o) {
   (function () {
     function draw() {
       if (!document.body.contains(body)) return;
+      h = holdingNow(h);
       var q = CACHE.quotes[ys];
       var r = C.holdingRow(h, { members: S.members, quotes: CACHE.quotes, navs: CACHE.navs });
       var m = r.m;
@@ -214,11 +215,12 @@ function stockDetailInto(body, entry, h, o) {
       if ((h.exchange || 'NSE') === 'NSE' && !/^0P/.test(h.symbol)) x += shareholdingCard(h.symbol);
       x += stockSugHtml(ys);
       x += '<div class="card"><h3>Latest news</h3><div id="snews" class="muted small">Loading…</div></div>';
+      if (!o.group) x += tradesHtml(h) + tradeBtnsHtml(h);
       if (!o.group) x += '<div class="row" style="gap:10px"><button class="btn ghost block" id="edit">Edit</button><button class="btn danger block" id="del">Delete</button></div>';
       else x += '<p class="hint">To edit or delete one folder\'s holding, open the Holders tab and tap that folder.</p>';
       body.innerHTML = x;
       $$('[data-rg]', body).forEach(function (b) { b.onclick = function () { range = b.getAttribute('data-rg'); draw(); }; });
-      if (!o.group) { $('#edit', body).onclick = function () { openForm('stock', h); }; $('#del', body).onclick = function () { deleteHolding(h); }; }
+      if (!o.group) { $('#edit', body).onclick = function () { openForm('stock', h); }; $('#del', body).onclick = function () { deleteHolding(h); }; bindTradeBtns(body, h); }
       var ssb = $('#stSugBtn', body); if (ssb) ssb.onclick = function () { runStockSuggest(ys, function () { if (document.body.contains(body)) draw(); }); };
       loadChart();
       loadNewsInto($('#snews', body), h, 8);
@@ -288,6 +290,7 @@ function mfDetailInto(body, entry, h, o) {
     var hist = null, range = 365;
     function draw() {
       if (!document.body.contains(body)) return;
+      h = holdingNow(h);
       var r = C.holdingRow(h, { members: S.members, quotes: CACHE.quotes, navs: CACHE.navs });
       var n = CACHE.navs[h.schemeCode] || {};
       var fk = MFC ? MFC.fundKey(h) : h.msId;
@@ -305,12 +308,14 @@ function mfDetailInto(body, entry, h, o) {
       if (!o.group) x += '<div><small>Units</small><b>' + C.fmtNum(h.units, 3) + '</b></div><div><small>Avg NAV</small><b>' + (h.units ? C.fmtNum(h.invested / h.units, 4) : '—') + '</b></div>';
       if (!o.group) x += '<div><small>Invested</small><b>' + C.fmtINR(r.invested, 0) + '</b></div><div><small>Current value</small><b>' + C.fmtINR(r.value, 0) + '</b></div>';
       if (!o.group) x += '<div><small>Returns</small><b class="' + cls(r.pnl) + '">' + sgn(r.pnl, function (v) { return C.fmtINR(v, 0); }) + ' (' + C.fmtPct(r.pnlPct) + ')</b></div><div><small>Day change</small><b class="' + cls(r.dayChange) + '">' + sgn(r.dayChange, function (v) { return C.fmtINR(v, 0); }) + '</b></div>';
+      if (!o.group && hasImportedPnl(h, 'realizedPnl')) x += '<div><small>Realised P&amp;L</small><b class="' + cls(+h.realizedPnl) + '">' + sgn(+h.realizedPnl, function (v) { return C.fmtINR(v, 0); }) + '</b></div>'; // 4.01
       if (!o.group) x += '<div><small>Member</small><b>' + esc(r.member) + '</b></div><div><small>Since</small><b>' + (h.buyDate ? C.fmtDate(h.buyDate) : '—') + '</b></div></div>';
       x += '<p class="hint">NAV source: mfapi.in (AMFI data), fallback AMFI NAVAll.txt.</p>' + (o.group ? '' : '</div>');
+      if (!o.group) x += tradesHtml(h) + tradeBtnsHtml(h);
       if (!o.group) x += '<div class="row" style="gap:10px"><button class="btn ghost block" id="edit">Edit</button><button class="btn danger block" id="del">Delete</button></div>';
       body.innerHTML = x;
       $$('[data-rg]', body).forEach(function (b) { b.onclick = function () { range = +b.getAttribute('data-rg'); draw(); }; });
-      if (!o.group) { $('#edit', body).onclick = function () { openForm('mf', h); }; $('#del', body).onclick = function () { deleteHolding(h); }; }
+      if (!o.group) { $('#edit', body).onclick = function () { openForm('mf', h); }; $('#del', body).onclick = function () { deleteHolding(h); }; bindTradeBtns(body, h); }
       bindMfSuggest(body, h, function () { if (document.body.contains(body)) draw(); });
       var msb = $('#mspick', body); if (msb) msb.onclick = function () { chooseMfScheme(fk, function () { var nh = S.holdings.filter(function (q) { return q.id === h.id; })[0]; if (nh) { h = nh; draw(); } }); };
       drawChart();
@@ -355,4 +360,58 @@ function deleteHolding(h) {
     while (sheetStack.length) closeTop();
     toast('Deleted'); render(true);
   });
+}
+
+// ---------------- 4.01: Buy more / Sell on one stock or fund holding (average-cost method, js/core.js) ----------------
+function holdingNow(h) { return S.holdings.filter(function (x) { return x.id === h.id; })[0] || h; }
+function tradesHtml(h) {
+  if (!h.txns || !h.txns.length) return '';
+  var mf = h.type === 'mf', money0 = function (v) { return C.fmtINR(v, 0); };
+  return '<div class="card"><h3>Trades <small class="muted">buy and sell history</small></h3>' + h.txns.slice().reverse().map(function (t) {
+    return '<div class="tx-row"><div class="grow"><b>' + (t.t === 'buy' ? 'Bought ' : 'Sold ') + C.fmtNum(t.qty, mf ? 3 : 4) + (mf ? ' units @ NAV ' + C.fmtNum(t.price, 4) : ' sh @ ' + C.fmtINR(t.price)) + '</b><small>' + (t.date ? C.fmtDate(t.date) : '—') + '</small></div>' +
+      (t.t === 'sell' ? '<div class="li-right"><b class="' + cls(t.pnl) + '">' + sgn(t.pnl, money0) + '</b><span class="muted">realised</span></div>' : '<div class="li-right"><b>' + money0(t.qty * t.price) + '</b><span class="muted">paid</span></div>') + '</div>';
+  }).join('') + '</div>';
+}
+function tradeBtnsHtml(h) {
+  if (h.position === 'short') return '';
+  var held = h.type === 'mf' ? +h.units > 0 : +h.qty > 0;
+  return '<div class="row trade-acts" style="gap:10px;margin-bottom:10px"><button type="button" class="btn block" id="tBuy" data-seen="buy">＋ Buy more' + newDot('buy') + '</button>' + (held ? '<button type="button" class="btn ghost block" id="tSell" data-seen="sell">− Sell' + newDot('sell') + '</button>' : '') + '</div>';
+}
+function bindTradeBtns(body, h) {
+  var b = $('#tBuy', body), s = $('#tSell', body);
+  if (b) b.onclick = function () { openTrade(h, 'buy'); };
+  if (s) s.onclick = function () { openTrade(h, 'sell'); };
+}
+function openTrade(h0, kind) {
+  var h = holdingNow(h0), mf = h.type === 'mf', sell = kind === 'sell';
+  var r = C.holdingRow(h, { members: S.members, quotes: CACHE.quotes, navs: CACHE.navs });
+  var held = mf ? +h.units || 0 : +h.qty || 0, avg = C.avgCost(h), uL = mf ? 'Units' : 'Quantity', pL = mf ? 'NAV per unit' : 'Price per share';
+  var nm = (mf ? h.name : C.stockName(h) || h.symbol) || '';
+  openSheet((sell ? 'Sell ' : 'Buy more ') + nm, function (body) {
+    body.innerHTML = '<div class="card"><div class="stats"><div><small>Held now</small><b>' + C.fmtNum(held, mf ? 3 : 4) + (mf ? ' units' : ' sh') + '</b></div><div><small>Average cost</small><b>' + (avg ? (mf ? C.fmtNum(avg, 4) : C.fmtINR(avg)) : '—') + '</b></div></div>' +
+      '<div class="grid2">' + fld(uL + (sell ? ' to sell' : ' bought'), inp('t_qty', '', 'number', 'step="any" min="0" inputmode="decimal"')) + fld(pL, inp('t_px', r.m.hasPrice ? +(+r.m.price).toFixed(mf ? 4 : 2) : '', 'number', 'step="any" min="0" inputmode="decimal"')) + '</div>' +
+      fld('Date', inp('t_date', isoDay(new Date()), 'date')) +
+      (sell ? '<button type="button" class="btn sm ghost" id="t_all">Sell all ' + C.fmtNum(held, mf ? 3 : 4) + '</button>' : '') +
+      '<p class="hint" id="t_prev" aria-live="polite"></p><button type="button" class="btn block" id="t_go">' + (sell ? 'Sell' : 'Buy') + '</button>' +
+      '<p class="hint">' + (sell ? 'Realised P&amp;L = (sell price − average cost) × quantity sold. Selling everything closes the holding; it stays under Sold holdings with its trades.' : 'The average cost becomes the quantity-weighted average of what you held and what you bought.') + '</p></div>';
+    var g = function (id) { return +$(id, body).value; };
+    var prev = function () {
+      var q = g('#t_qty'), p = g('#t_px'), out = $('#t_prev', body);
+      if (!(q > 0) || !(p > 0)) { out.textContent = ''; return; }
+      if (sell) out.innerHTML = q > held + 1e-9 ? '<span class="warn-t">You hold only ' + C.fmtNum(held, mf ? 3 : 4) + '.</span>' : 'Realised P&amp;L <b class="' + cls((p - avg) * q) + '">' + sgn((p - avg) * q, function (v) { return C.fmtINR(v, 0); }) + '</b>' + (q >= held - 1e-9 ? ' · closes the holding' : ' · ' + C.fmtNum(held - q, mf ? 3 : 4) + ' left');
+      else out.innerHTML = 'New average cost <b>' + (mf ? C.fmtNum((avg * held + q * p) / (held + q), 4) : C.fmtINR((avg * held + q * p) / (held + q))) + '</b> on ' + C.fmtNum(held + q, mf ? 3 : 4);
+    };
+    $('#t_qty', body).oninput = prev; $('#t_px', body).oninput = prev;
+    var all = $('#t_all', body); if (all) all.onclick = function () { $('#t_qty', body).value = held; prev(); };
+    $('#t_go', body).onclick = function () {
+      var q = g('#t_qty'), p = g('#t_px'), d = $('#t_date', body).value;
+      if (!(q > 0) || !(p > 0) || !d) return toast('Enter the ' + uL.toLowerCase() + ', the ' + (mf ? 'NAV' : 'price') + ' and the date');
+      if (sell && q > held + 1e-9) return toast('You hold only ' + C.fmtNum(held, mf ? 3 : 4));
+      closeTop();
+      doChange((sell ? 'Sell ' : 'Buy ') + nm, function () {
+        var hh = holdingNow(h);
+        if (sell) C.sellUnits(hh, Math.min(q, held), p, d); else C.buyMore(hh, q, p, d);
+      }, sell ? 'Sold ' + C.fmtNum(q, mf ? 3 : 4) + ' of ' + nm : 'Bought ' + C.fmtNum(q, mf ? 3 : 4) + ' more of ' + nm);
+    };
+  }, '', { size: 'form' });
 }

@@ -143,7 +143,8 @@ function renderReports(el) {
     body = '<div class="card wide"><h3>Portfolio summary <span class="muted small">tap a portfolio for its full report</span></h3>' + tableHtml('pf', cols, P, { sort: 'v', rowAttr: function (p) { return ' data-pf="' + esc(p.id) + '"'; }, foot: foot }) + '</div>';
     body += '<div class="card"><h3>Value by portfolio</h3>' + barsHtml(P.slice().sort(function (a, b) { return b.value - a.value; }).map(function (p) { return { label: p.name, value: p.value, color: p.color, sub: C.fmtPct(p.pnlPct), attr: ' data-pf="' + esc(p.id) + '"' }; })) + '</div>';
   } else if (sec === 'realised') {
-    var realisedRows = t.rows.filter(function (r) { return hasImportedPnl(r.h, 'realizedPnl'); }).sort(function (a, b) { return (+b.h.realizedPnl || 0) - (+a.h.realizedPnl || 0); });
+    // 4.01: also holdings sold in full and FDs closed early (out of the totals, kept with their realised P&L)
+    var realisedRows = t.rows.concat(C.summarize(S, ctx(), Object.assign({}, scopeOpts(), { includeClosed: true })).rows.filter(function (r) { return C.holdingInactive(r.h); })).filter(function (r) { return hasImportedPnl(r.h, 'realizedPnl'); }).sort(function (a, b) { return (+b.h.realizedPnl || 0) - (+a.h.realizedPnl || 0); });
     var realisedTotal = realisedRows.reduce(function (sum, r) { return sum + (+r.h.realizedPnl || 0); }, 0);
     body = '<div class="card"><h3>Realised profit / loss <span class="muted small">' + realisedRows.length + ' holdings</span></h3><div class="kpi"><small>Total realised P&amp;L</small><b class="' + cls(realisedTotal) + '">' + moneyS(realisedTotal) + '</b></div><p class="hint">Imported from statement headers. This is shown separately and is not added to current value or net worth.</p></div>';
     body += '<div class="card wide">' + tableHtml('realised', [

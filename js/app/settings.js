@@ -28,10 +28,18 @@ function renderSettings(el) {
     ['install', '⬇', 'Install app', isStandalone() ? 'Installed' : 'Phone home screen or PC app'],
     ['about', 'ℹ️', 'About', APP_NAME + ' ' + APP_VERSION]
   ];
-  var x = '<div class="card menu-list">' + rows.map(function (r) {
+  // 4.01: the long Settings list is split into closed blocks (CLAUDE.md › UI rules)
+  var SET_GROUPS = [['look', '🎨 Look & feel', ['theme', 'appname', 'sidepanel', 'appearance']], ['people', '👪 People, folders & accounts', ['account', 'family', 'manage', 'check', 'brokers']],
+    ['tools', '🧰 Holdings tools', ['downloads', 'nottrading', 'newlist', 'codes']], ['data', '⚡ Prices, data & reminders', ['prices', 'ticker', 'apikeys', 'reminders']],
+    ['safe', '🔒 Security & backup', ['security', 'backup']], ['app', 'ℹ️ App', ['update', 'install', 'about']]];
+  var rowHtml1 = function (r) {
     var pd = SET_DEST[r[0]];
     return '<button type="button" class="menu-row" data-set="' + r[0] + '"><span class="mr-ic">' + r[1] + '</span><span class="grow"><b>' + esc(r[2]) + '</b><small>' + esc(r[3]) + '</small></span>' + (pd ? pinHtml(pd) : '') + '<span class="muted">›</span></button>';
-  }).join('') + '</div>';
+  };
+  var x = SET_GROUPS.map(function (g) {
+    var rs = rows.filter(function (r) { return g[2].indexOf(r[0]) >= 0; });
+    return '<div class="card set-blk">' + blockHtml('set-' + g[0], esc(g[1]), '<div class="menu-list">' + rs.map(rowHtml1).join('') + '</div>', esc(rs.map(function (r) { return r[2].replace(/ \(NEW\)$/, ''); }).join(' · '))) + '</div>';
+  }).join('');
   x += debtSettingsHtml(); // 2.14.6: Show SGBs / Show Bonds
   x += '<div class="card hint">🔒 All portfolio data, profiles and documents are stored only in this browser on this device. Nothing is uploaded unless you turn on an account with Google Drive sync or Dropbox backup (both encrypted on this device first, into your own private app folder). API keys are encrypted here and sent only to the provider / relay you set for them.</div>';
   x += '<button class="btn danger block" id="wipe">Delete all data on this device</button>';
