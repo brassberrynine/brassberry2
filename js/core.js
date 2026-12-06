@@ -456,7 +456,44 @@
   function isBond(h) { return !!h && h.type === 'other' && h.subtype === 'bond'; }
   function isDebt(h) { return isSgb(h) || isBond(h); }
   function debtRedeemed(h) { return isDebt(h) && (h.debtStatus === 'redeemed' || h.debtStatus === 'closed'); }
-  function holdingInactive(h) { return fdInactive(h) || debtRedeemed(h); }
+  function holdingInactive(h) { return fdInactive(h) || debtRedeemed(h) || soldOut(h); }
+  // ---------- 4.01: buy more / sell a stock or fund, close an FD early (average-cost method) ----------
+  // Each trade is kept with the holding in h.txns: [{ t: 'buy' | 'sell' | 'close', qty, price, date, pnl, amount }], so
+  // it syncs like the rest. Holdings saved before 4.01 have no txns and work as before. A sell adds to h.realizedPnl
+  // (the field statements already import). Selling everything keeps the holding, marked soldOut (date), out of totals.
+  function heldUnits(h) { return h.type === 'mf' ? (+h.units || 0) : (+h.qty || 0); }
+  function soldOut(h) { return !!h && !!h.soldOut && (h.type === 'stock' || h.type === 'mf') && !(heldUnits(h) > 0); }
+  function avgCost(h) { var q = heldUnits(h); return h.type === 'mf' ? (q > 0 ? (+h.invested || 0) / q : 0) : (+h.avgPrice || 0); }
+  function rnd(v, d) { var f = Math.pow(10, d); return Math.round(v * f) / f; }
+  function tradeOk(h, qty, price) { return !!h && (h.type === 'stock' || h.type === 'mf') && h.position !== 'short' && +qty > 0 && +price > 0; }
+  function buyMore(h, qty, price, date) {
+    if (!tradeOk(h, qty, price)) return false;
+    qty = +qty; price = +price;
+    var q0 = heldUnits(h), cost = avgCost(h) * q0 + qty * price, q1 = rnd(q0 + qty, 6);
+    if (h.type === 'mf') { h.units = q1; h.invested = rnd(cost, 2); } else { h.qty = q1; h.avgPrice = rnd(cost / q1, 4); }
+    delete h.soldOut;
+    (h.txns = h.txns || []).push({ t: 'buy', qty: qty, price: price, date: date || '' });
+    return true;
+  }
+  function sellUnits(h, qty, price, date) {
+    if (!tradeOk(h, qty, price)) return null;
+    qty = +qty; price = +price;
+    var q0 = heldUnits(h); if (qty > q0 + 1e-9) return null;
+    var avg = avgCost(h), pnl = rnd((price - avg) * qty, 2), q1 = rnd(q0 - qty, 6);
+    if (q1 < 1e-9) q1 = 0;
+    if (h.type === 'mf') { h.units = q1; h.invested = rnd(avg * q1, 2); } else h.qty = q1;
+    h.realizedPnl = rnd((+h.realizedPnl || 0) + pnl, 2);
+    if (!q1) h.soldOut = date || isoDate(new Date());
+    (h.txns = h.txns || []).push({ t: 'sell', qty: qty, price: price, date: date || '', pnl: pnl });
+    return pnl;
+  }
+  function fdCloseEarly(h, date, amount) {
+    if (!h || h.type !== 'fd' || !(+amount > 0) || !date) return null;
+    var P = pnum(h.principal) || fdValue(h).principal || 0, gain = rnd(+amount - P, 2);
+    h.fdStatus = 'closed'; h.closedDate = date; h.closedEarly = 1; h.closeAmount = +amount; h.realizedPnl = gain;
+    (h.txns = h.txns || []).push({ t: 'close', date: date, amount: +amount, pnl: gain });
+    return gain;
+  }
   // "SGB" alone counts only with a year / series / gold / bond word after it (never "SGB Logistics Ltd")
   var SGB_NAME = /SOVEREIGN\s*GOLD|\bSOV\.?\s*GOLD\b|\bGOLD\s*BONDS?\b|\bSGBS?\b(?=.*(\d{2}|SERIES|\bSR\b|TRANCHE|GOLD|BOND))/i;
   var SGB_SYM = /^SGB[A-Z]{0,6}\d{2,4}[A-Z]{0,6}$/;
@@ -2341,7 +2378,7 @@
     detectDelimiter: detectDelimiter, parseCSV: parseCSV, unwrapQuotedLines: unwrapQuotedLines, decodeText: decodeText, sniffFormat: sniffFormat, readImportBytes: readImportBytes, bestSheet: bestSheet, mapHeader: mapHeader, findHeaderRow: findHeaderRow, autoMapping: autoMapping,
     tableToDrafts: tableToDrafts, tableAuto: tableAuto, parsePlainText: parsePlainText, pdfItemsToLines: pdfItemsToLines,
     cleanSymbol: cleanSymbol, guessType: guessType, FIELD_ALIASES: FIELD_ALIASES,
-    isSgb: isSgb, isBond: isBond, isDebt: isDebt, debtRedeemed: debtRedeemed, holdingInactive: holdingInactive, debtKind: debtKind, sgbSeriesInfo: sgbSeriesInfo, sgbInterest: sgbInterest, sgbMaturityDate: sgbMaturityDate, bondCoupon: bondCoupon, sgbMetrics: sgbMetrics, bondMetrics: bondMetrics, toDebt: toDebt, undoDebt: undoDebt, reclassifyDebt: reclassifyDebt, hasDebt: hasDebt, couponText: couponText, SGB_RATE: SGB_RATE, SGB_NAME: SGB_NAME, BOND_FREQ: BOND_FREQ,
+    isSgb: isSgb, isBond: isBond, isDebt: isDebt, debtRedeemed: debtRedeemed, holdingInactive: holdingInactive, soldOut: soldOut, avgCost: avgCost, buyMore: buyMore, sellUnits: sellUnits, fdCloseEarly: fdCloseEarly, debtKind: debtKind, sgbSeriesInfo: sgbSeriesInfo, sgbInterest: sgbInterest, sgbMaturityDate: sgbMaturityDate, bondCoupon: bondCoupon, sgbMetrics: sgbMetrics, bondMetrics: bondMetrics, toDebt: toDebt, undoDebt: undoDebt, reclassifyDebt: reclassifyDebt, hasDebt: hasDebt, couponText: couponText, SGB_RATE: SGB_RATE, SGB_NAME: SGB_NAME, BOND_FREQ: BOND_FREQ,
     uid: uid, viewClass: viewClass, emptyState: emptyState, validateBackup: validateBackup, migrate: migrate, STATE_VERSION: STATE_VERSION, suggestOrganise: suggestOrganise, orgBase: orgBase, brokerCanon: brokerCanon, sameSource: sameSource,
     detectSource: detectSource, brokerLabels: brokerLabels, setCustomBrokers: setCustomBrokers, brokerKind: brokerKind, sheetMeta: sheetMeta, textMeta: textMeta, parseHoldingReport: parseHoldingReport, parseClientHoldingReport: parseClientHoldingReport, pickByPrice: pickByPrice, looksLikeClientHoldingReport: looksLikeClientHoldingReport, parseDematStatement: parseDematStatement, looksLikeHoldingStatement: looksLikeHoldingStatement, isinCheck: isinCheck, cleanSecName: cleanSecName, personNameGuess: personNameGuess, folderKindGuess: folderKindGuess, folderBrokerGuess: folderBrokerGuess,
     ENTITIES: ENTITIES, entityGuess: entityGuess, personKey: personKey, holdingKey: holdingKey, mergeDrafts: mergeDrafts, snapshotDiff: snapshotDiff,
