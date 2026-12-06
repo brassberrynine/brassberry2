@@ -4,7 +4,7 @@
 'use strict';
 var assert = require('assert'), fs = require('fs'), path = require('path');
 var root = path.join(__dirname, '..');
-var css = ['css/app.css', 'css/themes2.css', 'css/kits-2-18.css', 'css/kits-3-15.css'].map(function (f) { return fs.readFileSync(path.join(root, f), 'utf8'); }).join('\n');
+var css = ['css/app.css', 'css/themes2.css', 'css/kits-2-18.css', 'css/kits-3-15.css', 'css/kits-3-16.css'].map(function (f) { return fs.readFileSync(path.join(root, f), 'utf8'); }).join('\n');
 var app = require('./appsrc')(root); // 3.13: js/app.js + js/app/*.js
 var fails = 0;
 function check(name, fn) { try { fn(); console.log('ok   ' + name); } catch (e) { fails++; console.log('FAIL ' + name + ': ' + e.message); } }
@@ -46,8 +46,9 @@ ids.forEach(function (id) {
   });
 });
 var KITS315 = ['wallet', 'coral', 'lavsoft', 'graphite', 'mgold'];
-check('3.15: the five new kits are registered in THEMES and THEME_KITS, have a palette, a picker preview and green gain / red loss', function () {
-  KITS315.forEach(function (id) {
+var KITS316 = ['forest', 'vcream', 'neuteal', 'pearl', 'lilac', 'ocean', 'sage', 'orix'];
+function kitChecks(list) {
+  list.forEach(function (id) {
     assert.ok(new RegExp("\\['" + id + "', '[^']+', (true|false), '#").test(block), id + ' not in THEMES');
     assert.ok(/var THEME_KITS[\s\S]*?\];/.exec(app)[0].indexOf("['" + id + "', '") > 0, id + ' not in THEME_KITS');
     assert.ok(ids.indexOf(id) >= 0, id + ' palette');
@@ -57,12 +58,17 @@ check('3.15: the five new kits are registered in THEMES and THEME_KITS, have a p
     assert.ok(l[0] > l[1] && l[0] > l[2], id + ' loss is red ' + p.loss);
     assert.ok(ratio(g, card) >= 4.2 && ratio(l, card) >= 4.2, id + ' gain / loss readable on cards');
   });
-});
+}
+check('3.15: the five new kits are registered in THEMES and THEME_KITS, have a palette, a picker preview and green gain / red loss', function () { kitChecks(KITS315); });
+check('3.16: the eight new kits are registered, have a palette, a picker preview, green gain / red loss, readable on cards', function () { kitChecks(KITS316); });
 check('3.15: new kits use bundled fonts only (no Google Fonts / external font requests)', function () {
   var k = fs.readFileSync(path.join(root, 'css/kits-3-15.css'), 'utf8');
   assert.ok(!/fonts\.(googleapis|gstatic)\.com|@import/.test(k));
   var sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   assert.ok(sw.indexOf("'css/kits-3-15.css'") > 0 && html.indexOf('href="css/kits-3-15.css"') > 0);
+  var k16 = fs.readFileSync(path.join(root, 'css/kits-3-16.css'), 'utf8');
+  assert.ok(!/fonts\.(googleapis|gstatic)\.com|@import|url\(\s*['"]?https?:/.test(k16), '3.16 kits: no external requests');
+  assert.ok(sw.indexOf("'css/kits-3-16.css'") > 0 && html.indexOf('href="css/kits-3-16.css"') > 0, '3.16 kits precached and linked');
   ['rajdhani-latin-500', 'rajdhani-latin-600', 'jost-latin-var'].forEach(function (f) { assert.ok(fs.existsSync(path.join(root, 'css/fonts/' + f + '.woff2')), f); assert.ok(sw.indexOf("'css/fonts/" + f + ".woff2'") > 0, f + ' precache'); });
 });
 check('High Contrast: muted >= 7:1 (AAA), gain and loss >= 4.5:1', function () {

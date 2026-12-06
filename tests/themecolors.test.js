@@ -5,7 +5,7 @@ var assert = require('assert'), fs = require('fs'), path = require('path');
 var root = path.join(__dirname, '..');
 var P = require('../js/pdfdocs.js');
 var appCss = fs.readFileSync(path.join(root, 'css/app.css'), 'utf8');
-var css = [appCss, fs.readFileSync(path.join(root, 'css/themes2.css'), 'utf8'), fs.readFileSync(path.join(root, 'css/kits-2-18.css'), 'utf8'), fs.readFileSync(path.join(root, 'css/kits-3-15.css'), 'utf8')].join('\n');
+var css = [appCss, fs.readFileSync(path.join(root, 'css/themes2.css'), 'utf8'), fs.readFileSync(path.join(root, 'css/kits-2-18.css'), 'utf8'), fs.readFileSync(path.join(root, 'css/kits-3-15.css'), 'utf8'), fs.readFileSync(path.join(root, 'css/kits-3-16.css'), 'utf8')].join('\n');
 var app = require('./appsrc')(root); // 3.13: js/app.js + js/app/*.js
 var fails = 0;
 function check(name, fn) { try { fn(); console.log('ok   ' + name); } catch (e) { fails++; console.log('FAIL ' + name + ': ' + e.message); } }
@@ -16,12 +16,12 @@ var verNewer = new Function(src + '; return verNewer;')();
 check('3.10 is newer than 3.05 and every 3.01-3.09', function () {
   for (var i = 1; i <= 9; i++) assert.ok(verNewer('3.10', '3.0' + i), '3.10 vs 3.0' + i);
   assert.ok(!verNewer('3.05', '3.10')); assert.ok(!verNewer('3.10', '3.10'));
-  assert.ok(verNewer('3.11', '3.10')); assert.ok(verNewer('3.12', '3.11')); assert.ok(verNewer('3.13', '3.12')); assert.ok(verNewer('3.14', '3.13')); assert.ok(verNewer('3.15', '3.14')); assert.ok(!verNewer('3.14', '3.15')); assert.ok(verNewer('3.10', '2.21.0'));
+  assert.ok(verNewer('3.11', '3.10')); assert.ok(verNewer('3.12', '3.11')); assert.ok(verNewer('3.13', '3.12')); assert.ok(verNewer('3.14', '3.13')); assert.ok(verNewer('3.15', '3.14')); assert.ok(verNewer('4.01', '3.15')); assert.ok(!verNewer('3.15', '4.01')); assert.ok(!verNewer('3.14', '3.15')); assert.ok(verNewer('3.10', '2.21.0'));
 });
 check('update screen lists only releases newer than the installed 3.05', function () {
   var hist = JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8')).history;
   var shown = hist.filter(function (h) { return verNewer(h.version, '3.05'); }).map(function (h) { return h.version; });
-  assert.deepStrictEqual(shown, ['3.15', '3.14', '3.13', '3.12', '3.11', '3.10']);
+  assert.deepStrictEqual(shown, ['4.01', '3.15', '3.14', '3.13', '3.12', '3.11', '3.10']);
 });
 check('APP_VERSION, sw.js VERSION and version.json agree', function () {
   var v = JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8')).version;
