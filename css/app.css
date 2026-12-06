@@ -2900,3 +2900,26 @@ html.dark .mf-stars .st.h { background: linear-gradient(90deg, #f2a900 50%, rgba
 /* Top holdings: invested under the current value */
 .bar-v small.bar-inv { white-space: nowrap; }
 .tbl td small.d-u { margin: 0 0 1px; }
+
+/* ===== 4.01: standing UI helpers (js/app/common.js): "new" dot, closed blocks, compact holdings box, trades ===== */
+.new-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ff9f1a; box-shadow: 0 0 0 2px color-mix(in srgb, #ff9f1a 22%, transparent); margin-left: 6px; vertical-align: 2px; flex-shrink: 0; }
+.thp { position: relative; } .thp > .new-dot { position: absolute; top: 6px; right: 6px; margin: 0; z-index: 1; }
+.blk > summary { list-style: none; cursor: pointer; display: flex; flex-direction: column; gap: 2px; padding: 10px 28px 10px 2px; position: relative; }
+.blk > summary::-webkit-details-marker { display: none; }
+.blk > summary::after { content: '›'; position: absolute; right: 6px; top: 50%; transform: translateY(-50%); font-size: 20px; color: var(--muted); transition: transform .2s; }
+.blk[open] > summary::after { transform: translateY(-50%) rotate(90deg); }
+.blk-t { font-weight: 700; font-size: 15px; } .blk > summary small { color: var(--muted); font-size: 12px; line-height: 1.3; }
+.blk-b { padding-top: 6px; }
+.set-blk { padding-top: 4px; padding-bottom: 4px; } .set-blk .menu-list { padding: 0; }
+.cbox { position: relative; }
+.cbox-in { max-height: 330px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-right: 22px; }
+.cbox:not(.open) .cbox-in { -webkit-mask-image: linear-gradient(#000 86%, transparent); mask-image: linear-gradient(#000 86%, transparent); }
+.fdg-person .cbox-in, .cbox[data-cbox="fd-list"] .cbox-in { max-height: 560px; }
+.cbox.open .cbox-in { max-height: none; overflow: visible; }
+.cbox-tg { position: absolute; right: -10px; top: 50%; transform: translateY(-50%); width: 30px; height: 44px; border-radius: 15px; border: 1px solid var(--line); background: var(--card2, var(--card)); color: var(--text); box-shadow: 0 4px 12px rgba(0, 0, 0, .12); display: grid; place-items: center; cursor: pointer; z-index: 2; padding: 0; }
+.cbox.open .cbox-tg { top: auto; bottom: 8px; transform: none; }
+.cbox-ar { font-size: 18px; line-height: 1; transition: transform .2s; } .cbox.open .cbox-ar { transform: rotate(180deg); }
+.cbox-tg .new-dot { position: absolute; top: -3px; right: -3px; margin: 0; }
+.tx-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.tx-row .grow { flex: 1; min-width: 0; } .tx-row small { display: block; color: var(--muted); font-size: 12px; }
+.tx-row .li-right { display: flex; flex-direction: column; align-items: flex-end; }
