@@ -73,3 +73,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - js/app.js is split into js/app/ with lazy loading (js/app/lazy.js). New code goes in startup files or uses need()/stand-ins.
 - Fonts are bundled locally (css/fonts/), with no external CDNs, so the app works offline.
 - Gains stay green and losses stay red in every theme.
+- UI rules (every release):
+  1. New dot: every item new in a release (themes, options, actions, blocks) shows a small "new" dot until the user opens or uses it once. List the ids in `NEW_IDS` / `NEW_THEMES` (js/app/common.js); use `newDot(id)` and `data-seen="id"` or `markSeen(id)`. Seen state is per id in local settings (`fp_seen_new`).
+  2. Blocks: big collections are split into blocks that stay closed until tapped (`blockHtml`), e.g. the theme picker ("New themes" for the latest releases, "Older themes"), long settings groups, version history.
+  3. Holdings lists stay open but compact: the main long lists (Home, Holdings / Stocks / Funds, FDs, each member's folder) sit in a short fixed-height box that scrolls inside, with a side arrow that expands to the full list and collapses again (`cboxHtml`). Small lists are left as they are.

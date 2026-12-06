@@ -1,8 +1,15 @@
-# Dugar MarketView (web app) v3.15
+# Dugar MarketView (web app) v4.01
 
 **Dugar MarketView** · Dugar Family
 
 Family portfolio tracker (stocks, MFs, FDs, PPF/EPF/NPS…). Static PWA: all data stays in the browser on the device; optional account (2.9.0) keeps an encrypted copy in the user's own Google Drive (no server).
+
+## New in 4.01
+(Includes the unpublished 3.16 work; there was no 3.16 release.)
+- **Eight theme kits from 3.16** in `css/kits-3-16.css`: Forest Leaf (`forest`), Vision Cream (`vcream`), Neu Teal (`neuteal`), Pearl Glow (`pearl`), Lilac Docs (`lilac`), Ocean Glass (`ocean`), Sage Productive (`sage`), Orix (`orix`). Light, soft shadows; bundled fonts only; gain green / loss red (checked by `tests/themecontrast.test.js`, `tests/themecolors.test.js`).
+- **Carved title** (`S.settings.carved = 'on'`, `html.carved-title`), opt-in, off by default (`js/themeopts.js`, `tests/themeopts.test.js`).
+- **Buy more / Sell** for stocks and MFs, **Close / sell early** for FDs. Pure logic in `js/core.js` (`buyMore`, `sellUnits`, `fdCloseEarly`, `avgCost`, `soldOut`), average-cost method. Trades are stored with the holding as `h.txns` (`{ t: 'buy'|'sell'|'close', qty, price, date, pnl, amount }`); a sell adds to `h.realizedPnl`; a full sell sets `h.soldOut` (date) and the holding leaves the totals but stays in the data (*Sold holdings* block, Reports › Realised). Old holdings without `txns` work unchanged. Tests: `tests/buysell.test.js`.
+- **UI rules (see CLAUDE.md):** “new” dots (`NEW_IDS`, `newDot`, `markSeen`, seen ids in `localStorage` `fp_seen_new`), closed blocks (`blockHtml`), compact holdings boxes (`cboxHtml`), all in `js/app/common.js` (start-up).
 
 ## New in 3.15
 - **Five new theme kits** (Settings › Theme › Colour theme kits, also in *All colour themes*), modelled on reference screens. Styles live in `css/kits-3-15.css` (loaded after `css/kits-2-18.css`); ids are registered in `THEMES` (`js/app/shell.js`, start-up) and `THEME_KITS` (`js/app/themes.js`, on demand).

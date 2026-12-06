@@ -1,10 +1,29 @@
 {
-  "version": "3.15",
+  "version": "4.01",
   "notes": [
-    "Five new themes in Settings › Theme: Wallet Night (slate-navy stacked cards with a vivid orange glow), Coral Teal (coral header, white cards, teal buttons, amber badges), Lavender Soft (soft 3D lavender with purple cards and coral round buttons), Graphite Neon (charcoal panels with mint and amber glowing lines) and Midnight Gold (blue-black with a golden glow, mountain ridge and thin gold numbers).",
-    "Each new theme brings its own colours, card shape, shadows, background glow and font (Montserrat, Roboto, Poppins, and new Rajdhani and Jost, which are also in the font list). Gains stay green and losses red, and everything works offline."
+    "Eight new themes in Settings › Theme (built for 3.16, first released here): Forest Leaf, Vision Cream, Neu Teal, Pearl Glow, Lilac Docs, Ocean Glass, Sage Productive and Orix, all with light, soft shadows. Gains stay green and losses red; fonts work offline.",
+    "New “Carved title” option (Settings › Theme › Font): the app name looks pressed out of the surface. Off by default; the default theme is unchanged.",
+    "Buy more and Sell on a stock or mutual fund (open the holding): quantity / units, price / NAV and date. Buy more updates the average cost; Sell records realised P&L = (sell price − average cost) × quantity. Selling everything closes the holding and keeps it under Sold holdings with its trades.",
+    "Fixed deposits: Close / sell early records the date and the amount received; realised gain = amount received − principal.",
+    "Each holding keeps its buy / sell history (synced with the rest of your data). Realised P&L shows in the holding and in Reports › Realised.",
+    "Themes and Settings are grouped in blocks that open on a tap (New themes, Older themes, All colour themes; Settings groups).",
+    "Long holdings lists (Holdings, Stocks, Funds, FDs, Home folders, each folder in the Folders view) show a few rows in a short box you can scroll; the side arrow shows the full list and taps again to close it.",
+    "New items carry a small orange “new” dot until you open or use them once."
   ],
   "history": [
+    {
+      "version": "4.01",
+      "notes": [
+        "Eight new themes in Settings › Theme (built for 3.16, first released here): Forest Leaf, Vision Cream, Neu Teal, Pearl Glow, Lilac Docs, Ocean Glass, Sage Productive and Orix, all with light, soft shadows. Gains stay green and losses red; fonts work offline.",
+        "New “Carved title” option (Settings › Theme › Font): the app name looks pressed out of the surface. Off by default; the default theme is unchanged.",
+        "Buy more and Sell on a stock or mutual fund (open the holding): quantity / units, price / NAV and date. Buy more updates the average cost; Sell records realised P&L = (sell price − average cost) × quantity. Selling everything closes the holding and keeps it under Sold holdings with its trades.",
+        "Fixed deposits: Close / sell early records the date and the amount received; realised gain = amount received − principal.",
+        "Each holding keeps its buy / sell history (synced with the rest of your data). Realised P&L shows in the holding and in Reports › Realised.",
+        "Themes and Settings are grouped in blocks that open on a tap (New themes, Older themes, All colour themes; Settings groups).",
+        "Long holdings lists (Holdings, Stocks, Funds, FDs, Home folders, each folder in the Folders view) show a few rows in a short box you can scroll; the side arrow shows the full list and taps again to close it.",
+        "New items carry a small orange “new” dot until you open or use them once."
+      ]
+    },
     {
       "version": "3.15",
       "notes": [
